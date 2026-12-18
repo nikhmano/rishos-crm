@@ -7,9 +7,21 @@
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-sans);
+  --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
-  --font-heading: var(--font-sans);
+  --font-heading: var(--font-display);
+  /* Signed-in app: dark only. pitch black, near-black cards, its own accents. */
+  --color-app: #000000;
+  --color-surface: #0e0e10;
+  --color-surface-2: #1a1a1d;
+  --color-ink: #f2f2f4;
+  --color-ink-soft: #9a9aa3;
+  --color-line: #222225;
+  --color-pillar: #4a6fe3;
+  --color-pillar-ink: #a3b7ff;
+  --color-sunflower: #f2c230;
+  --color-terracotta: #e2734f;
+  --color-lawn: #4fae4a;
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -118,13 +130,119 @@
 }
 
 @layer base {
+  html {
+    color-scheme: dark;
+    /* Room for the scrollbar is always kept, so going between a short page
+       and a long one never shifts everything sideways. */
+    scrollbar-gutter: stable;
+  }
   * {
     @apply border-border outline-ring/50;
   }
   body {
     @apply bg-background text-foreground;
   }
+  /* Nothing on screen can be selected, copied or dragged out (owner's rule).
+     Typing boxes stay normal so people can still fix what they type. */
+  html {
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+  }
+  img {
+    -webkit-user-drag: none;
+  }
+  input,
+  textarea,
+  [contenteditable="true"] {
+    -webkit-user-select: text;
+    user-select: text;
+  }
   html {
     @apply font-sans;
+  }
+}
+/*
+ * Frosted "liquid glass" panel. A web approximation of Apple's Liquid Glass
+ * (Apple only ships that material for its own platforms): bright frost,
+ * a specular top edge and a hairline inner rim. Pair with Tailwind
+ * backdrop-blur-* / backdrop-saturate-* on the element (the CSS pipeline
+ * drops a raw backdrop-filter declaration here).
+ */
+.glass {
+  position: relative;
+  isolation: isolate;
+  border: 1px solid rgb(255 255 255 / 0.75);
+  background:
+    linear-gradient(160deg, rgb(255 255 255 / 0.78), rgb(255 255 255 / 0.52) 60%, rgb(255 255 255 / 0.6)),
+    rgb(244 246 250 / 0.2);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.95),
+    inset 0 -1px 0 rgb(20 33 63 / 0.06),
+    0 1px 2px rgb(20 33 63 / 0.08),
+    0 24px 64px -12px rgb(11 25 60 / 0.35);
+}
+.glass::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background:
+    radial-gradient(90% 50% at 20% 0%, rgb(255 255 255 / 0.7), transparent 60%),
+    radial-gradient(70% 40% at 100% 100%, rgb(31 63 148 / 0.06), transparent 70%);
+  pointer-events: none;
+}
+.glass::after {
+  content: "";
+  position: absolute;
+  inset: 1px;
+  border-radius: inherit;
+  border: 1px solid rgb(255 255 255 / 0.5);
+  pointer-events: none;
+}
+@media (prefers-reduced-transparency: reduce) {
+  .glass {
+    background: rgb(250 251 253 / 0.97);
+  }
+}
+
+/* Dropdowns and pickers unroll from their top edge. */
+@keyframes menu-unroll {
+  from {
+    opacity: 0;
+    clip-path: inset(0 0 100% 0 round 12px);
+    transform: translateY(-6px) scaleY(0.96);
+  }
+  to {
+    opacity: 1;
+    clip-path: inset(0 0 0 0 round 12px);
+    transform: none;
+  }
+}
+@keyframes menu-roll-up {
+  from {
+    opacity: 1;
+    clip-path: inset(0 0 0 0 round 12px);
+  }
+  to {
+    opacity: 0;
+    clip-path: inset(0 0 100% 0 round 12px);
+  }
+}
+/* The tick when a payment comes in. */
+@keyframes pop {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-open], [data-closed] {
+    animation-duration: 1ms !important;
   }
 }

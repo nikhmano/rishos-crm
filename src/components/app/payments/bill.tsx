@@ -1,0 +1,426 @@
+"use client";
+
+import { Check, Minus, Plus, Search } from "lucide-react";
+import {
+  OFFERS,
+  PRICE_LIST,
+  SIZES,
+  isSized,
+  priceLines,
+  type OfferId,
+  type PriceItem,
+  type Size,
+} from "@/convex/lib/prices";
+import { formatInr, parseRupees } from "@/lib/inr";
+import { cn } from "@/lib/utils";
+import { Choice, field } from "../kit";
+
+export type Bill = {
+  qty: Record<string, number>; // item id -> how many; absent means not picked
+  size?: Size;
+  offer?: OfferId;
+  stay: boolean;
+  stayAmount: string; // rupees, as typed
+  other: string; // rupees, as typed
+};
+
+export const emptyBill = (stayRupees?: number, size?: Size): Bill => ({
+  qty: {},
+  size,
+  stay: stayRupees !== undefined && stayRupees > 0,
+  stayAmount: stayRupees ? String(stayRupees) : "",
+  other: "",
+});
+
+/** The bill as the server wants it, and its total, or why it can't be paid. */
+export function billFor(b: Bill, hasStay: boolean) {
+  const args = {
+    items: Object.entries(b.qty).map(([id, qty]) => ({ id, qty })),
+    size: b.size,
+    offer: b.offer,
+    stayPaise: hasStay && b.stay ? (parseRupees(b.stayAmount) ?? 0) : undefined,
+    customPaise: parseRupees(b.other) || undefined,
+  };
+  try {
+    const { lines, totalPaise } = priceLines(args);
+    return { args, lines, totalPaise, problem: null as string | null };
+  } catch (err) {
+    return {
+      args,
+      lines: [],
+      totalPaise: 0,
+      problem: err instanceof Error ? err.message : "Check the bill.",
+    };
+  }
+}
+
+const priceText = (i: PriceItem, size?: Size, qty = 1) => {
+  if (typeof i.price === "number") return formatInr(i.price * 100 * qty);
+  if (size) return formatInr(i.price[size] * 100 * qty);
+  const low = Math.min(...Object.values(i.price));
+  return `from ${formatInr(low * 100)}`;
+};
+
+/**
+ * Tick what the pet is paying for. Prices come from the lounge's menu, so
+ * the total works itself out.
+ */
+export function BillPicker({
+  bill,
+  onChange,
+  species,
+  duePaise,
+  search,
+  onSearch,
+}: {
+  bill: Bill;
+  onChange: (b: Bill) => void;
+  species: Set<string>;
+  duePaise: number | null; // null: not a booking, or no price on the stay
+  search: string;
+  onSearch: (q: string) => void;
+}) {
+  const t = search.trim().toLowerCase();
+  const fits = (i: PriceItem) =>
+    !i.species || species.size === 0 || species.has(i.species);
+  const groups = PRICE_LIST.map((g) => ({
+    ...g,
+    items: g.items.filter(
+      (i) =>
+        fits(i) &&
+        (!t ||
+          i.name.toLowerCase().includes(t) ||
+          g.name.toLowerCase().includes(t) ||
+          (i.note ?? "").toLowerCase().includes(t)),
+    ),
+  })).filter((g) => g.items.length > 0);
+
+  const picked = new Set(Object.keys(bill.qty));
+  const needsSize = PRICE_LIST.some((g) =>
+    g.items.some((i) => isSized(i) && fits(i)),
+  );
+  const groomingPicked = PRICE_LIST.some(
+    (g) => g.grooming && g.items.some((i) => picked.has(i.id)),
+  );
+
+  const toggle = (i: PriceItem) => {
+    const qty = { ...bill.qty };
+    if (qty[i.id]) delete qty[i.id];
+    else qty[i.id] = i.minQty ?? 1;
+    onChange({
+      ...bill,
+      qty,
+      // An offer only makes sense with grooming on the bill.
+      offer: PRICE_LIST.some(
+        (g) => g.grooming && g.items.some((x) => qty[x.id]),
+      )
+        ? bill.offer
+        : undefined,
+    });
+  };
+  const setQty = (i: PriceItem, n: number) =>
+    onChange({
+      ...bill,
+      qty: { ...bill.qty, [i.id]: Math.max(i.minQty ?? 1, Math.min(99, n)) },
+    });
+
+  return (
+    <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-6">
+      {duePaise !== null && duePaise > 0 && (
+        <div>
+          <p className="mb-2.5 text-[13px] font-semibold text-ink">Stay</p>
+          <div
+            className={cn(
+              "flex items-center gap-3 rounded-xl border px-3.5 py-2.5 transition-colors",
+              bill.stay ? "border-sunflower/50 bg-sunflower/6" : "border-line",
+            )}
+          >
+            <Tick
+              on={bill.stay}
+              label="Stay bill"
+              onClick={() => onChange({ ...bill, stay: !bill.stay })}
+            />
+            <button
+              type="button"
+              onClick={() => onChange({ ...bill, stay: !bill.stay })}
+              className="min-w-0 flex-1 cursor-pointer text-left"
+            >
+              <span className="block text-[14.5px] text-ink">Stay bill</span>
+              <span className="block text-[12.5px] text-ink-soft">
+                {formatInr(duePaise)} left to pay
+              </span>
+            </button>
+            {bill.stay && (
+              <div className="relative w-28 shrink-0">
+                <span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-[14px] text-ink-soft">
+                  ₹
+                </span>
+                <input
+                  aria-label="Stay amount"
+                  className={cn(field, "h-9 pl-7 text-right text-[14px] tabular-nums")}
+                  inputMode="decimal"
+                  value={bill.stayAmount}
+                  onChange={(e) =>
+                    onChange({
+                      ...bill,
+                      stayAmount: e.target.value.replace(/[^\d.]/g, ""),
+                    })
+                  }
+                  autoComplete="off"
+                />
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {needsSize && (
+        <div>
+          <p className="mb-2.5 text-[13px] font-semibold text-ink">
+            Dog size{" "}
+            <span className="font-normal text-ink-soft">
+              {bill.size
+                ? SIZES.find((s) => s.value === bill.size)!.hint
+                : "for grooming prices"}
+            </span>
+          </p>
+          <Choice
+            label="Dog size"
+            value={bill.size}
+            options={SIZES}
+            onChange={(size) => onChange({ ...bill, size })}
+          />
+        </div>
+      )}
+
+      <div>
+        <p className="mb-2.5 text-[13px] font-semibold text-ink">
+          What for
+        </p>
+        <label className="relative mb-2 block">
+          <span className="sr-only">Find a service</span>
+          <Search className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-ink-soft" />
+          <input
+            className={cn(field, "h-10 pl-10 text-[14px]")}
+            placeholder="Daycare, grooming, swim, vaccine"
+            value={search}
+            onChange={(e) => onSearch(e.target.value)}
+            autoComplete="off"
+          />
+        </label>
+        {groups.length === 0 ? (
+          <p className="px-1 py-2 text-[13.5px] text-ink-soft">
+            Nothing on the menu matches that.
+          </p>
+        ) : (
+          <div className="grid gap-4">
+            {groups.map((g) => (
+              <div key={g.id}>
+                <p className="px-1 pb-1 text-[12px] font-medium text-ink-soft">
+                  {g.name}
+                </p>
+                <ul className="grid">
+                  {g.items.map((i) => {
+                    const on = picked.has(i.id);
+                    const qty = bill.qty[i.id] ?? i.minQty ?? 1;
+                    return (
+                      <li
+                        key={i.id}
+                        className={cn(
+                          "flex items-center gap-3 rounded-xl px-1.5 py-1.5 transition-colors",
+                          on ? "bg-sunflower/6" : "hover:bg-surface-2",
+                        )}
+                      >
+                        <Tick on={on} label={i.name} onClick={() => toggle(i)} />
+                        <button
+                          type="button"
+                          onClick={() => toggle(i)}
+                          className="min-w-0 flex-1 cursor-pointer py-0.5 text-left"
+                        >
+                          <span className="block truncate text-[14px] text-ink">
+                            {i.name}
+                          </span>
+                          {i.note && (
+                            <span className="block truncate text-[12px] text-ink-soft">
+                              {i.note}
+                            </span>
+                          )}
+                        </button>
+                        {on && (
+                          <Stepper
+                            name={i.name}
+                            value={qty}
+                            min={i.minQty ?? 1}
+                            unit={i.per}
+                            onChange={(n) => setQty(i, n)}
+                          />
+                        )}
+                        <span
+                          className={cn(
+                            "w-24 shrink-0 pr-1.5 text-right text-[13.5px] tabular-nums",
+                            on ? "font-medium text-ink" : "text-ink-soft",
+                          )}
+                        >
+                          {priceText(i, bill.size, on ? qty : 1)}
+                          {i.per && !on && (
+                            <span className="text-[12px]"> /{i.per}</span>
+                          )}
+                        </span>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {groomingPicked && (
+        <div>
+          <p className="mb-2.5 text-[13px] font-semibold text-ink">
+            Offer{" "}
+            <span className="font-normal text-ink-soft">on grooming</span>
+          </p>
+          <div role="radiogroup" aria-label="Offer" className="grid gap-1.5">
+            {OFFERS.map((o) => {
+              const on = bill.offer === o.id;
+              return (
+                <button
+                  key={o.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={on}
+                  onClick={() =>
+                    onChange({ ...bill, offer: on ? undefined : o.id })
+                  }
+                  className={cn(
+                    "flex cursor-pointer items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5 text-left transition-colors",
+                    on
+                      ? "border-sunflower/60 bg-sunflower/8"
+                      : "border-line hover:bg-surface-2",
+                  )}
+                >
+                  <span className="min-w-0">
+                    <span className="block text-[14px] text-ink">{o.name}</span>
+                    <span className="block text-[12px] text-ink-soft">
+                      {o.note}
+                    </span>
+                  </span>
+                  <span
+                    className={cn(
+                      "shrink-0 text-[13.5px] font-medium",
+                      on ? "text-sunflower" : "text-ink-soft",
+                    )}
+                  >
+                    {o.percent}% off
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      <div>
+        <p className="mb-2.5 text-[13px] font-semibold text-ink">
+          Anything else{" "}
+          <span className="font-normal text-ink-soft">Optional</span>
+        </p>
+        <div className="relative">
+          <span className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-[15px] text-ink-soft">
+            ₹
+          </span>
+          <input
+            aria-label="Other amount"
+            className={cn(field, "pl-8 tabular-nums")}
+            inputMode="decimal"
+            placeholder="Not on the menu"
+            value={bill.other}
+            onChange={(e) =>
+              onChange({ ...bill, other: e.target.value.replace(/[^\d.]/g, "") })
+            }
+            autoComplete="off"
+          />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Tick({
+  on,
+  label,
+  onClick,
+}: {
+  on: boolean;
+  label: string;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      role="checkbox"
+      aria-checked={on}
+      aria-label={label}
+      onClick={onClick}
+      className={cn(
+        "grid size-5 shrink-0 cursor-pointer place-items-center rounded-md border transition-colors",
+        on
+          ? "border-sunflower bg-sunflower text-black"
+          : "border-[#3a4150] hover:border-ink-soft",
+      )}
+    >
+      {on && <Check className="size-3.5" strokeWidth={3} />}
+    </button>
+  );
+}
+
+/** How many. Shown on anything ticked, so two baths or three swims is one line. */
+function Stepper({
+  name,
+  value,
+  min,
+  unit,
+  onChange,
+}: {
+  name: string;
+  value: number;
+  min: number;
+  unit?: string;
+  onChange: (n: number) => void;
+}) {
+  const btn =
+    "grid size-7 cursor-pointer place-items-center rounded-lg text-ink-soft transition-colors hover:bg-surface-2 hover:text-ink disabled:cursor-default disabled:opacity-30";
+  return (
+    <div className="flex shrink-0 items-center gap-0.5 rounded-lg border border-line">
+      <button
+        type="button"
+        aria-label={`One less ${name}`}
+        className={btn}
+        disabled={value <= min}
+        onClick={() => onChange(value - 1)}
+      >
+        <Minus className="size-3.5" />
+      </button>
+      <span
+        aria-live="polite"
+        className={cn(
+          "text-center text-[13px] text-ink tabular-nums",
+          unit ? "min-w-14" : "min-w-6",
+        )}
+      >
+        {value}
+        {unit && ` ${unit}${value === 1 ? "" : "s"}`}
+      </span>
+      <button
+        type="button"
+        aria-label={`One more ${name}`}
+        className={btn}
+        onClick={() => onChange(value + 1)}
+      >
+        <Plus className="size-3.5" />
+      </button>
+    </div>
+  );
+}

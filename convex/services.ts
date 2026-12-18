@@ -1,71 +1,53 @@
 import { ConvexError, v } from "convex/values";
-import { mutation, query } from "./_generated/server";
-import { requireRole } from "./lib/auth";
-import { speciesValidator } from "./schema";
+import { internalMutation, mutation, query } from "./_generated/server";
+import { requireAdmin, requireStaff } from "./lib/auth";
 
-/** Public: active services and prices, for the booking form and landing page. */
-export const listActive = query({
+/** What can be booked. Prices only go to admins. */
+export const list = query({
   args: {},
   handler: async (ctx) => {
-    return await ctx.db
+    const me = await requireStaff(ctx);
+    const rows = await ctx.db
       .query("services")
       .withIndex("by_active", (q) => q.eq("active", true))
-      .take(50);
+      .take(20);
+    return rows.map(({ pricePaise, ...rest }) =>
+      me.access === "admin" ? { ...rest, pricePaise } : rest,
+    );
   },
 });
 
-export const listAll = query({
+export const setPrice = mutation({
+  args: { serviceId: v.id("services"), pricePaise: v.number() },
+  handler: async (ctx, { serviceId, pricePaise }) => {
+    await requireAdmin(ctx);
+    if (!Number.isInteger(pricePaise) || pricePaise < 100 || pricePaise > 10_000_000) {
+      throw new ConvexError("Price should be between ₹1 and ₹1,00,000.");
+    }
+    if (!(await ctx.db.get("services", serviceId))) throw new ConvexError("Service not found.");
+    await ctx.db.patch("services", serviceId, { pricePaise });
+  },
+});
+
+/** First run: the two things the lounge sells. Prices are left for an admin to fill. */
+export const seed = internalMutation({
   args: {},
   handler: async (ctx) => {
-    await requireRole(ctx, ["owner"]);
-    const rows = await ctx.db.query("services").take(100);
-    return rows.sort((a, b) => a.sortOrder - b.sortOrder);
-  },
-});
-
-const serviceFields = {
-  name: v.string(),
-  description: v.optional(v.string()),
-  pricePaise: v.number(),
-  unit: v.union(v.literal("night"), v.literal("day")),
-  species: v.array(speciesValidator),
-  active: v.boolean(),
-};
-
-function validate(args: { name: string; pricePaise: number; species: unknown[] }) {
-  if (!args.name.trim()) throw new ConvexError("Give the service a name.");
-  if (!Number.isInteger(args.pricePaise) || args.pricePaise < 100) {
-    throw new ConvexError("Price must be at least ₹1.");
-  }
-  if (args.species.length === 0) throw new ConvexError("Pick at least one species.");
-}
-
-export const create = mutation({
-  args: serviceFields,
-  handler: async (ctx, args) => {
-    await requireRole(ctx, ["owner"]);
-    validate(args);
-    const last = await ctx.db.query("services").order("desc").first();
-    return await ctx.db.insert("services", {
-      ...args,
-      name: args.name.trim(),
-      description: args.description?.trim() || undefined,
-      sortOrder: (last?.sortOrder ?? 0) + 1,
+    if (await ctx.db.query("services").first()) return "already set up";
+    await ctx.db.insert("services", {
+      name: "Boarding",
+      description: "Overnight stay, charged per night",
+      unit: "night",
+      active: true,
+      sortOrder: 1,
     });
-  },
-});
-
-export const update = mutation({
-  args: { serviceId: v.id("services"), ...serviceFields },
-  handler: async (ctx, { serviceId, ...args }) => {
-    await requireRole(ctx, ["owner"]);
-    validate(args);
-    const existing = await ctx.db.get("services", serviceId);
-    if (!existing) throw new ConvexError("Service not found.");
-    await ctx.db.patch("services", serviceId, {
-      ...args,
-      name: args.name.trim(),
-      description: args.description?.trim() || undefined,
+    await ctx.db.insert("services", {
+      name: "Day care",
+      description: "Drop off and pick up the same day",
+      unit: "day",
+      active: true,
+      sortOrder: 2,
     });
+    return "added Boarding and Day care";
   },
 });

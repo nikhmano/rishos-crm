@@ -1,0 +1,331 @@
+import { ConvexError, v } from "convex/values";
+import { mutation, query, type QueryCtx } from "./_generated/server";
+import type { Doc } from "./_generated/dataModel";
+import {
+  enquirySourceValidator,
+  enquiryStageValidator,
+  speciesValidator,
+} from "./schema";
+import { requireAdmin } from "./lib/auth";
+import { requireName, requirePhone, tidy } from "./lib/clean";
+import { isIsoDate, todayIst } from "./lib/dates";
+
+const STAGES = ["new", "visited", "booked", "lost"] as const;
+
+/** Adds the service's name, so screens don't need a second lookup. */
+async function named(ctx: QueryCtx, rows: Doc<"enquiries">[]) {
+  const services = await ctx.db.query("services").take(20);
+  const name = new Map(services.map((s) => [s._id, s.name]));
+  return rows.map((e) => ({
+    ...e,
+    serviceName: e.serviceId ? name.get(e.serviceId) : undefined,
+  }));
+}
+
+/** Every enquiry, newest first, grouped by stage. Admins only. */
+export const board = query({
+  args: {},
+  handler: async (ctx) => {
+    await requireAdmin(ctx);
+    const groups = await Promise.all(
+      STAGES.map((stage) =>
+        ctx.db
+          .query("enquiries")
+          .withIndex("by_stage", (q) => q.eq("stage", stage))
+          .order("desc")
+          .take(300),
+      ),
+    );
+    const [n, vis, b, l] = await Promise.all(groups.map((g) => named(ctx, g)));
+    return { new: n, visited: vis, booked: b, lost: l };
+  },
+});
+
+/** Visits booked between two days, for the calendar. Admins only. */
+export const visits = query({
+  args: { from: v.string(), to: v.string() },
+  handler: async (ctx, { from, to }) => {
+    await requireAdmin(ctx);
+    if (!isIsoDate(from) || !isIsoDate(to) || from > to)
+      throw new ConvexError("Bad dates.");
+    const rows = await ctx.db
+      .query("enquiries")
+      .withIndex("by_visitDate", (q) =>
+        q.gte("visitDate", from).lte("visitDate", to),
+      )
+      .take(500);
+    // Requests still waiting for a tick show too, drawn as an outline.
+    return await named(ctx, rows);
+  },
+});
+
+/** Visit requests from the public form, waiting for a tick or a cross. */
+export const approvals = query({
+  args: {},
+  handler: async (ctx) => {
+    await requireAdmin(ctx);
+    const rows = await ctx.db
+      .query("enquiries")
+      .withIndex("by_visitStatus", (q) => q.eq("visitStatus", "pending"))
+      .take(200);
+    return await named(ctx, rows);
+  },
+});
+
+/** Tick: the visit is on. It shows on the calendar. */
+export const approveVisit = mutation({
+  args: { id: v.id("enquiries") },
+  handler: async (ctx, { id }) => {
+    await requireAdmin(ctx);
+    const e = await ctx.db.get("enquiries", id);
+    if (!e?.visitDate) throw new ConvexError("That visit is gone.");
+    await ctx.db.patch("enquiries", id, { visitStatus: "confirmed" });
+  },
+});
+
+/** Cross: the visit is taken off. The person stays in Leads. */
+export const rejectVisit = mutation({
+  args: { id: v.id("enquiries") },
+  handler: async (ctx, { id }) => {
+    await requireAdmin(ctx);
+    if (!(await ctx.db.get("enquiries", id))) {
+      throw new ConvexError("That lead is gone.");
+    }
+    await ctx.db.patch("enquiries", id, {
+      visitDate: undefined,
+      visitTime: undefined,
+      visitStatus: undefined,
+    });
+  },
+});
+
+/** Undo for a tick or a cross: the request goes back to waiting. */
+export const reopenVisit = mutation({
+  args: { id: v.id("enquiries"), visitDate: v.string(), visitTime: v.string() },
+  handler: async (ctx, { id, visitDate, visitTime }) => {
+    await requireAdmin(ctx);
+    if (!(await ctx.db.get("enquiries", id))) {
+      throw new ConvexError("That lead is gone.");
+    }
+    if (!isIsoDate(visitDate) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(visitTime)) {
+      throw new ConvexError("Bad visit time.");
+    }
+    await ctx.db.patch("enquiries", id, {
+      visitDate,
+      visitTime,
+      visitStatus: "pending",
+    });
+  },
+});
+
+/** One enquiry, for its side panel. Null once deleted. */
+export const get = query({
+  args: { id: v.id("enquiries") },
+  handler: async (ctx, { id }) => {
+    await requireAdmin(ctx);
+    const e = await ctx.db.get("enquiries", id);
+    return e ? (await named(ctx, [e]))[0] : null;
+  },
+});
+
+const fields = {
+  name: v.string(),
+  phone: v.string(),
+  petName: v.optional(v.string()),
+  species: v.optional(speciesValidator),
+  breed: v.optional(v.string()),
+  serviceId: v.optional(v.id("services")),
+  from: v.optional(v.string()),
+  to: v.optional(v.string()),
+  visitDate: v.optional(v.string()),
+  visitTime: v.optional(v.string()),
+  source: enquirySourceValidator,
+  note: v.optional(v.string()),
+};
+
+type Fields = {
+  name: string;
+  phone: string;
+  petName?: string;
+  species?: Doc<"enquiries">["species"];
+  breed?: string;
+  serviceId?: Doc<"enquiries">["serviceId"];
+  from?: string;
+  to?: string;
+  visitDate?: string;
+  visitTime?: string;
+  source: Doc<"enquiries">["source"];
+  note?: string;
+};
+
+/**
+ * Checks and tidies the form. Every key is listed, even empty ones, so saving
+ * a cleared field really clears it.
+ */
+function prepare(args: Fields) {
+  const c = tidy(args);
+  for (const d of [c.from, c.to, c.visitDate]) {
+    if (d && !isIsoDate(d)) throw new ConvexError("Bad dates.");
+  }
+  if (c.from && c.to && c.from > c.to) {
+    throw new ConvexError("The stay can't end before it starts.");
+  }
+  if (c.visitTime && !/^([01]\d|2[0-3]):[0-5]\d$/.test(c.visitTime)) {
+    throw new ConvexError("Bad visit time.");
+  }
+  if (Boolean(c.visitDate) !== Boolean(c.visitTime)) {
+    throw new ConvexError("A visit needs both a day and a time.");
+  }
+  if (c.note && c.note.length > 1000) {
+    throw new ConvexError("That note is too long.");
+  }
+  return {
+    name: requireName(args.name, "The owner"),
+    phone: requirePhone(args.phone),
+    petName: c.petName,
+    species: c.species,
+    breed: c.breed,
+    serviceId: c.serviceId,
+    from: c.from,
+    // A single date is fine: it's a day care or an open-ended ask.
+    to: c.to ?? c.from,
+    visitDate: c.visitDate,
+    visitTime: c.visitTime,
+    source: c.source,
+    note: c.note,
+  };
+}
+
+export const create = mutation({
+  args: fields,
+  handler: async (ctx, args) => {
+    const me = await requireAdmin(ctx);
+    const fields = prepare(args);
+    return await ctx.db.insert("enquiries", {
+      ...fields,
+      // The team booked it themselves, so there's nothing to approve.
+      visitStatus: fields.visitDate ? "confirmed" : undefined,
+      stage: "new",
+      stageAt: Date.now(),
+      createdBy: me.id,
+    });
+  },
+});
+
+export const update = mutation({
+  args: { id: v.id("enquiries"), ...fields },
+  handler: async (ctx, { id, ...args }) => {
+    await requireAdmin(ctx);
+    const old = await ctx.db.get("enquiries", id);
+    if (!old) throw new ConvexError("That enquiry is gone.");
+    const fields = prepare(args);
+    const sameVisit =
+      fields.visitDate === old.visitDate && fields.visitTime === old.visitTime;
+    await ctx.db.patch("enquiries", id, {
+      ...fields,
+      // An admin setting a new time is the approval. Untouched, it keeps its status.
+      visitStatus: !fields.visitDate
+        ? undefined
+        : sameVisit
+          ? old.visitStatus
+          : "confirmed",
+    });
+  },
+});
+
+export const setStage = mutation({
+  args: {
+    id: v.id("enquiries"),
+    stage: enquiryStageValidator,
+    lostReason: v.optional(v.string()),
+  },
+  handler: async (ctx, { id, stage, lostReason }) => {
+    await requireAdmin(ctx);
+    if (!(await ctx.db.get("enquiries", id))) {
+      throw new ConvexError("That enquiry is gone.");
+    }
+    await ctx.db.patch("enquiries", id, {
+      stage,
+      stageAt: Date.now(),
+      lostReason:
+        stage === "lost" ? lostReason?.trim() || undefined : undefined,
+    });
+  },
+});
+
+export const remove = mutation({
+  args: { id: v.id("enquiries") },
+  handler: async (ctx, { id }) => {
+    await requireAdmin(ctx);
+    await ctx.db.delete("enquiries", id);
+  },
+});
+
+/* ------------------------------------------------------------------ */
+/* The public enquiry form (no sign-in)                                */
+/* ------------------------------------------------------------------ */
+
+/**
+ * A pet parent books a free visit from the public form. It lands in Leads
+ * as New and on the Visits calendar.
+ */
+export const submit = mutation({
+  args: {
+    name: v.string(),
+    phone: v.string(),
+    petName: v.optional(v.string()),
+    species: v.optional(speciesValidator),
+    breed: v.optional(v.string()),
+    serviceId: v.optional(v.id("services")),
+    from: v.optional(v.string()),
+    to: v.optional(v.string()),
+    visitDate: v.optional(v.string()),
+    visitTime: v.optional(v.string()),
+    note: v.optional(v.string()),
+    // Hidden field people never see. Bots fill it in.
+    website: v.optional(v.string()),
+  },
+  handler: async (ctx, { website, ...args }) => {
+    if (website) return null; // quietly ignore bots
+    // The form books a free visit, so a day and time are a must.
+    if (!args.visitDate || !args.visitTime) {
+      throw new ConvexError("Pick a day and time for your visit.");
+    }
+    if (!args.species) throw new ConvexError("Say if it's a dog or a cat.");
+    if (!args.breed?.trim()) throw new ConvexError("Pick your pet's breed.");
+    for (const t of [args.petName, args.breed]) {
+      if (t && t.length > 80) throw new ConvexError("That's too long.");
+    }
+    const fields = prepare({ ...args, source: "website" });
+    const now = todayIst();
+    if (fields.visitDate && fields.visitDate < now) {
+      throw new ConvexError("Pick a visit day from today on.");
+    }
+    if (fields.from && fields.from < now) {
+      throw new ConvexError("Pick stay dates from today on.");
+    }
+    if (fields.serviceId) {
+      const service = await ctx.db.get("services", fields.serviceId);
+      if (!service?.active) throw new ConvexError("Pick a service.");
+    }
+    // One enquiry per number every 10 minutes, so double taps don't pile up.
+    const last = await ctx.db
+      .query("enquiries")
+      .withIndex("by_phone", (q) => q.eq("phone", fields.phone))
+      .order("desc")
+      .first();
+    if (last && Date.now() - last._creationTime < 10 * 60_000) {
+      throw new ConvexError(
+        "We already have your enquiry. We'll call you soon.",
+      );
+    }
+    await ctx.db.insert("enquiries", {
+      ...fields,
+      visitStatus: "pending", // waits for an admin's tick
+      stage: "new",
+      stageAt: Date.now(),
+      createdBy: "form",
+    });
+    return { ok: true };
+  },
+});

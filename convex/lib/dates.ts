@@ -33,5 +33,14 @@ export function stayDates(
   unit: "night" | "day",
 ): string[] {
   const span = diffDays(checkIn, checkOut) + (unit === "day" ? 1 : 0);
-  return Array.from({ length: Math.max(span, 0) }, (_, i) => addDays(checkIn, i));
+  return Array.from({ length: Math.max(span, 0) }, (_, i) =>
+    addDays(checkIn, i),
+  );
+}
+
+/** Today in India, "YYYY-MM-DD". */
+export function todayIst(): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(
+    new Date(),
+  );
 }

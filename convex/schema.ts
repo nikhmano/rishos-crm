@@ -1,12 +1,6 @@
 import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
 
-export const roleValidator = v.union(
-  v.literal("owner"),
-  v.literal("staff"),
-  v.literal("customer"),
-);
-
 export const speciesValidator = v.union(
   v.literal("dog"),
   v.literal("cat"),
@@ -14,49 +8,75 @@ export const speciesValidator = v.union(
 );
 
 export const bookingStatusValidator = v.union(
-  v.literal("requested"), // customer asked, waiting on the business
-  v.literal("approved"), // business accepted, waiting on payment
-  v.literal("confirmed"), // paid
-  v.literal("checked_in"),
-  v.literal("checked_out"),
-  v.literal("declined"),
+  v.literal("booked"), // confirmed by the team, pet not here yet
+  v.literal("checked_in"), // pet is on site
+  v.literal("checked_out"), // stay finished
   v.literal("cancelled"),
 );
 
-export const careLogKindValidator = v.union(
+export const careKindValidator = v.union(
   v.literal("meal"),
   v.literal("walk"),
   v.literal("medication"),
-  v.literal("play"),
-  v.literal("grooming"),
   v.literal("note"),
   v.literal("incident"),
 );
 
-export default defineSchema({
-  users: defineTable({
-    // Clerk's tokenIdentifier: issuer + subject. Stable per user.
-    tokenIdentifier: v.string(),
-    name: v.string(),
-    email: v.string(),
-    phone: v.optional(v.string()),
-    imageUrl: v.optional(v.string()),
-    role: roleValidator,
-    active: v.boolean(),
-  })
-    .index("by_token", ["tokenIdentifier"])
-    .index("by_email", ["email"])
-    .index("by_role", ["role"]),
+export const enquiryStageValidator = v.union(
+  v.literal("new"), // just asked, nobody has come yet
+  v.literal("visited"), // came to see the place
+  v.literal("booked"),
+  v.literal("lost"),
+);
 
-  staffInvites: defineTable({
-    email: v.string(), // lowercased
-    role: v.union(v.literal("owner"), v.literal("staff")),
-    invitedBy: v.id("users"),
-    acceptedAt: v.optional(v.number()),
-  }).index("by_email", ["email"]),
+export const enquirySourceValidator = v.union(
+  v.literal("call"),
+  v.literal("walk_in"),
+  v.literal("whatsapp"),
+  v.literal("instagram"),
+  v.literal("google"),
+  v.literal("referral"),
+  v.literal("website"), // the public enquiry form
+  v.literal("other"),
+);
+
+// One line of a bill: a price-list item, the stay, an offer (negative) or
+// a typed-in extra. Saved with the payment so it shows what was paid for.
+export const billLineValidator = v.object({
+  itemId: v.string(),
+  name: v.string(),
+  qty: v.number(),
+  size: v.optional(
+    v.union(v.literal("small"), v.literal("medium"), v.literal("large")),
+  ),
+  amountPaise: v.number(),
+});
+
+export const paymentMethodValidator = v.union(
+  v.literal("upi"),
+  v.literal("cash"),
+  v.literal("card"),
+  v.literal("bank"),
+);
+
+export const slotValidator = v.union(v.literal("am"), v.literal("pm"));
+
+export default defineSchema({
+  // Pet parents. Saved by the team for now; customer logins come later.
+  customers: defineTable({
+    name: v.string(),
+    phone: v.string(), // digits only, e.g. "9876543210"
+    altPhone: v.optional(v.string()),
+    email: v.optional(v.string()),
+    address: v.optional(v.string()),
+    notes: v.optional(v.string()),
+    createdBy: v.string(), // staff id
+  })
+    .index("by_phone", ["phone"])
+    .searchIndex("search_name", { searchField: "name" }),
 
   pets: defineTable({
-    ownerId: v.id("users"),
+    customerId: v.id("customers"),
     name: v.string(),
     species: speciesValidator,
     breed: v.optional(v.string()),
@@ -64,82 +84,172 @@ export default defineSchema({
     birthDate: v.optional(v.string()), // YYYY-MM-DD
     weightKg: v.optional(v.number()),
     neutered: v.optional(v.boolean()),
-    vaccinationsUpToDate: v.boolean(),
+    vaccinated: v.boolean(),
     vaccinationNotes: v.optional(v.string()),
-    feedingNotes: v.optional(v.string()),
+    // What, how much and when. Shown on the feeding checklist.
+    feeding: v.optional(v.string()),
+    // Medicines to give during a stay. Filling this adds a meds task to Today.
+    medication: v.optional(v.string()),
     medicalNotes: v.optional(v.string()),
     behaviourNotes: v.optional(v.string()),
     vetName: v.optional(v.string()),
     vetPhone: v.optional(v.string()),
     archived: v.boolean(),
-  }).index("by_owner", ["ownerId", "archived"]),
+  })
+    .index("by_customer", ["customerId", "archived"])
+    .searchIndex("search_name", {
+      searchField: "name",
+      filterFields: ["archived"],
+    }),
 
   services: defineTable({
     name: v.string(),
     description: v.optional(v.string()),
-    // Price per pet per night (boarding) or per day (daycare), in paise.
-    pricePaise: v.number(),
+    // Per pet, per night (boarding) or per day (day care), in paise.
+    // Unset until an admin enters the price.
+    pricePaise: v.optional(v.number()),
     unit: v.union(v.literal("night"), v.literal("day")),
-    species: v.array(speciesValidator),
     active: v.boolean(),
     sortOrder: v.number(),
   }).index("by_active", ["active", "sortOrder"]),
 
   bookings: defineTable({
-    customerId: v.id("users"),
+    customerId: v.id("customers"),
     serviceId: v.id("services"),
     petIds: v.array(v.id("pets")),
     checkIn: v.string(), // YYYY-MM-DD
-    checkOut: v.string(), // YYYY-MM-DD
-    units: v.number(), // nights or days billed
-    // Snapshot of the price at booking time so later price edits don't change it.
-    unitPricePaise: v.number(),
-    totalPaise: v.number(),
+    checkOut: v.string(), // YYYY-MM-DD; same day for day care
+    units: v.number(), // nights or days, per pet
+    // Rate per pet per unit, copied at booking time so later price edits
+    // don't change old bookings. Unset if the service had no price yet.
+    unitPricePaise: v.optional(v.number()),
+    totalPaise: v.optional(v.number()),
     status: bookingStatusValidator,
-    customerNotes: v.optional(v.string()),
-    internalNotes: v.optional(v.string()),
-    declineReason: v.optional(v.string()),
-    paidAt: v.optional(v.number()),
+    notes: v.optional(v.string()),
+    // Which kennel or room each pet sleeps in. A pet left out is unassigned.
+    rooms: v.optional(
+      v.array(v.object({ petId: v.id("pets"), roomId: v.id("rooms") })),
+    ),
+    createdBy: v.string(),
     checkedInAt: v.optional(v.number()),
+    checkedInBy: v.optional(v.string()),
     checkedOutAt: v.optional(v.number()),
+    checkedOutBy: v.optional(v.string()),
+    cancelledAt: v.optional(v.number()),
+    cancelledBy: v.optional(v.string()),
   })
-    .index("by_customer", ["customerId"])
-    .index("by_status_checkIn", ["status", "checkIn"])
     .index("by_checkIn", ["checkIn"])
-    .index("by_checkOut", ["checkOut"]),
+    .index("by_status_checkIn", ["status", "checkIn"])
+    .index("by_customer", ["customerId"]),
 
+  // Money received, for a booking (paid in parts if need be) or as an advance
+  // from an enquiry. Admins only.
   payments: defineTable({
-    bookingId: v.id("bookings"),
-    customerId: v.id("users"),
-    razorpayOrderId: v.string(),
-    razorpayPaymentId: v.optional(v.string()),
+    // Paid for a booking, or an advance from an enquiry. Exactly one is set.
+    bookingId: v.optional(v.id("bookings")),
+    enquiryId: v.optional(v.id("enquiries")),
+    customerId: v.optional(v.id("customers")),
     amountPaise: v.number(),
-    currency: v.string(),
+    method: paymentMethodValidator,
+    paidOn: v.string(), // YYYY-MM-DD
+    note: v.optional(v.string()),
+    items: v.optional(v.array(billLineValidator)),
+    // Razorpay payment id when it came in through a QR code or link.
+    razorpayPaymentId: v.optional(v.string()),
+    createdBy: v.string(),
+    createdByName: v.string(),
+  })
+    .index("by_paidOn", ["paidOn"])
+    .index("by_booking", ["bookingId"])
+    .index("by_enquiry", ["enquiryId"]),
+
+  // A Razorpay QR code or payment link we're waiting on. Turns into a row in
+  // payments once Razorpay says the money arrived.
+  payRequests: defineTable({
+    bookingId: v.optional(v.id("bookings")),
+    enquiryId: v.optional(v.id("enquiries")),
+    kind: v.union(v.literal("qr"), v.literal("link")),
+    amountPaise: v.number(),
+    items: v.array(billLineValidator),
     status: v.union(
-      v.literal("created"),
+      v.literal("creating"),
+      v.literal("waiting"),
       v.literal("paid"),
+      v.literal("closed"),
       v.literal("failed"),
     ),
-    paidAt: v.optional(v.number()),
-  })
-    .index("by_booking", ["bookingId"])
-    .index("by_order", ["razorpayOrderId"])
-    .index("by_status_paidAt", ["status", "paidAt"]),
+    razorpayId: v.optional(v.string()), // qr_... or plink_...
+    url: v.optional(v.string()), // QR image, or the link to pay
+    error: v.optional(v.string()),
+    // Where Razorpay sent the link.
+    sentTo: v.optional(
+      v.object({ phone: v.string(), email: v.optional(v.string()) }),
+    ),
+    expiresAt: v.number(), // ms
+    paymentId: v.optional(v.id("payments")),
+    createdBy: v.string(),
+    createdByName: v.string(),
+  }).index("by_razorpayId", ["razorpayId"]),
 
+  // Kennels and rooms. Each row on the Bookings board is one of these.
+  rooms: defineTable({
+    name: v.string(), // "Kennel 1", "Cat room"
+    group: v.string(), // "Dog kennels", "Cat room": rows are grouped by this
+    species: speciesValidator, // who can stay in it
+    capacity: v.number(), // pets at once
+    sortOrder: v.number(),
+    active: v.boolean(),
+  }).index("by_active", ["active", "sortOrder"]),
+
+  // Everything the team does for a pet during a stay.
   careLogs: defineTable({
     bookingId: v.id("bookings"),
     petId: v.id("pets"),
-    authorId: v.id("users"),
-    kind: careLogKindValidator,
-    note: v.string(),
-  }).index("by_booking", ["bookingId"]),
+    date: v.string(), // YYYY-MM-DD, the day it happened
+    kind: careKindValidator,
+    slot: v.optional(slotValidator), // morning or evening round
+    note: v.optional(v.string()),
+    staffId: v.string(),
+    staffName: v.string(),
+  })
+    .index("by_date", ["date"])
+    .index("by_booking", ["bookingId"]),
+
+  // People who asked about a stay but haven't booked yet. Admins only.
+  enquiries: defineTable({
+    name: v.string(),
+    phone: v.string(), // digits only
+    petName: v.optional(v.string()),
+    species: v.optional(speciesValidator),
+    breed: v.optional(v.string()),
+    serviceId: v.optional(v.id("services")),
+    from: v.optional(v.string()), // YYYY-MM-DD, dates they asked about
+    to: v.optional(v.string()),
+    // When they're coming to see the place, in IST. Both set or neither.
+    visitDate: v.optional(v.string()), // YYYY-MM-DD
+    visitTime: v.optional(v.string()), // HH:MM, 24-hour
+    // Visits asked for on the public form wait for an admin's tick.
+    visitStatus: v.optional(
+      v.union(v.literal("pending"), v.literal("confirmed")),
+    ),
+    source: enquirySourceValidator,
+    note: v.optional(v.string()),
+    stage: enquiryStageValidator,
+    lostReason: v.optional(v.string()),
+    stageAt: v.number(), // when it last moved stage
+    createdBy: v.string(),
+  })
+    .index("by_stage", ["stage"])
+    .index("by_visitDate", ["visitDate"])
+    .index("by_visitStatus", ["visitStatus", "visitDate"])
+    .index("by_phone", ["phone"]),
 
   settings: defineTable({
     businessName: v.string(),
     phone: v.optional(v.string()),
     address: v.optional(v.string()),
-    // Max pets on the premises on any one night.
-    capacity: v.number(),
+    // Most pets on site on any one night. Unset means no limit warning.
+    capacity: v.optional(v.number()),
     checkInTime: v.string(), // "11:00"
     checkOutTime: v.string(), // "10:00"
   }),

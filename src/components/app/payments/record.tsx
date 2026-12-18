@@ -1,0 +1,542 @@
+"use client";
+
+import { useState, type FormEvent } from "react";
+import { useMutation, useQuery } from "convex/react";
+import type { FunctionReturnType } from "convex/server";
+import { QrCode, Search, Send } from "lucide-react";
+import { toast } from "sonner";
+import { api } from "@/convex/_generated/api";
+import type { Id } from "@/convex/_generated/dataModel";
+import { Calendar } from "@/components/ui/calendar";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
+import { SheetDescription, SheetTitle } from "@/components/ui/sheet";
+import { errorText } from "@/lib/convex-error";
+import { addDays, dayMonth, shortDay, stayLabel, today } from "@/lib/day";
+import { formatInr } from "@/lib/inr";
+import { cn } from "@/lib/utils";
+import { sizeFromKg } from "@/convex/lib/prices";
+import { Choice, Label, field } from "../kit";
+import {
+  outline,
+  primary,
+  quiet,
+  toDate,
+  toIso,
+  unroll,
+} from "../enquiries/shared";
+import { BillPicker, billFor, emptyBill, type Bill } from "./bill";
+import { PayRequest } from "./request";
+
+export type Balance = FunctionReturnType<typeof api.payments.balances>[number];
+type Enquiry = FunctionReturnType<typeof api.payments.enquiries>[number];
+type Pick =
+  | { kind: "booking"; id: Id<"bookings"> }
+  | { kind: "enquiry"; id: Id<"enquiries"> };
+
+const STAGE_TEXT: Record<Enquiry["stage"], string> = {
+  new: "New enquiry",
+  visited: "Visited",
+  booked: "Booked enquiry",
+  lost: "Lost enquiry",
+};
+export type Method = "upi" | "cash" | "card" | "bank";
+
+export const METHODS: { value: Method; label: string }[] = [
+  { value: "upi", label: "UPI" },
+  { value: "cash", label: "Cash" },
+  { value: "card", label: "Card" },
+  { value: "bank", label: "Bank transfer" },
+];
+export const methodLabel = (m: Method) =>
+  METHODS.find((x) => x.value === m)?.label ?? m;
+
+export const petsText = (pets: string[]) =>
+  pets.length === 0
+    ? "No pets"
+    : pets.length <= 2
+      ? pets.join(" and ")
+      : `${pets.slice(0, -1).join(", ")} and ${pets.at(-1)}`;
+
+/**
+ * Note down money a pet parent paid. Opens on a booking, or lets you pick any
+ * booking, or an enquiry paying an advance before they've booked.
+ */
+export function RecordPayment({
+  bookingId,
+  onDone,
+}: {
+  bookingId?: Id<"bookings">;
+  onDone: () => void;
+}) {
+  const balances = useQuery(api.payments.balances);
+  const enquiries = useQuery(api.payments.enquiries);
+  const record = useMutation(api.payments.record);
+  const remove = useMutation(api.payments.remove);
+  const startRequest = useMutation(api.razorpay.start);
+
+  const [picked, setPicked] = useState<Pick | undefined>(
+    bookingId ? { kind: "booking", id: bookingId } : undefined,
+  );
+  const [q, setQ] = useState("");
+  const [bill, setBill] = useState<Bill>(emptyBill());
+  const [menuQ, setMenuQ] = useState("");
+  // Paid in cash or some other way: note it down instead of asking Razorpay.
+  const [manual, setManual] = useState(false);
+  const [requestId, setRequestId] = useState<Id<"payRequests"> | undefined>();
+  const [method, setMethod] = useState<Method>("upi");
+  const [paidOn, setPaidOn] = useState(today);
+  const [dayOpen, setDayOpen] = useState(false);
+  const [note, setNote] = useState("");
+  const [saving, setSaving] = useState(false);
+
+  const booking =
+    picked?.kind === "booking"
+      ? balances?.find((b) => b.bookingId === picked.id)
+      : undefined;
+  const enquiry =
+    picked?.kind === "enquiry"
+      ? enquiries?.find((e) => e.enquiryId === picked.id)
+      : undefined;
+  const chosen = booking ?? enquiry;
+
+  // Start the bill the first time something is chosen: what's left on the
+  // stay, and the dog's size from its weight.
+  const [filledFor, setFilledFor] = useState<string | undefined>(undefined);
+  const chosenId = booking?.bookingId ?? enquiry?.enquiryId;
+  if (chosenId && filledFor !== chosenId) {
+    setFilledFor(chosenId);
+    const dog = booking?.petInfo.find((p) => p.species === "dog");
+    setBill(
+      emptyBill(
+        booking?.duePaise ? booking.duePaise / 100 : undefined,
+        sizeFromKg(dog?.weightKg ?? undefined),
+      ),
+    );
+    setMenuQ("");
+  }
+  const species = new Set<string>(
+    booking
+      ? booking.petInfo.map((p) => p.species)
+      : enquiry?.species
+        ? [enquiry.species]
+        : [],
+  );
+
+  const t = q.trim().toLowerCase();
+  const digits = t.replace(/\D/g, "");
+  const hit = (x: { owner: string; pets: string[]; phone: string }) =>
+    !t ||
+    x.owner.toLowerCase().includes(t) ||
+    x.pets.some((p) => p.toLowerCase().includes(t)) ||
+    (digits.length >= 3 && x.phone.includes(digits));
+  const bookingHits = (balances ?? [])
+    .filter(hit)
+    // Unpaid ones first, then the latest stays.
+    .sort(
+      (a, b) =>
+        Number((b.duePaise ?? 0) > 0) - Number((a.duePaise ?? 0) > 0) ||
+        b.checkIn.localeCompare(a.checkIn),
+    );
+  const enquiryHits = (enquiries ?? []).filter(hit);
+
+  const hasStay = (booking?.duePaise ?? 0) > 0;
+  const total = billFor(bill, hasStay);
+  const ready =
+    chosen !== undefined && total.problem === null && total.totalPaise > 0;
+  const forArgs = booking
+    ? { bookingId: booking.bookingId }
+    : enquiry
+      ? { enquiryId: enquiry.enquiryId }
+      : {};
+
+  const ask = async (kind: "qr" | "link") => {
+    if (!ready) return;
+    setSaving(true);
+    try {
+      setRequestId(await startRequest({ ...forArgs, bill: total.args, kind }));
+    } catch (err) {
+      toast.error(errorText(err));
+    }
+    setSaving(false);
+  };
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!manual || !ready || !chosen) return;
+    setSaving(true);
+    try {
+      const id = await record({
+        ...forArgs,
+        bill: total.args,
+        method,
+        paidOn,
+        note: note.trim() || undefined,
+      });
+      toast(`${formatInr(total.totalPaise)} from ${chosen.owner} saved`, {
+        action: { label: "Undo", onClick: () => void remove({ id }) },
+      });
+      onDone();
+    } catch (err) {
+      toast.error(errorText(err));
+      setSaving(false);
+    }
+  };
+
+  const header = (
+    <div className="px-6 pt-7 pb-6">
+      <SheetTitle className="font-heading text-[22px] font-semibold tracking-[-0.02em] text-ink">
+        Record payment
+      </SheetTitle>
+      <SheetDescription className="mt-1 text-[13.5px] text-ink-soft">
+        {requestId
+          ? "Through Razorpay."
+          : "Tick what they're paying for, then take the money."}
+      </SheetDescription>
+    </div>
+  );
+
+  if (requestId && chosen) {
+    return (
+      <div className="flex h-full min-h-0 flex-col">
+        {header}
+        <div className="min-h-0 flex-1">
+          <PayRequest
+            id={requestId}
+            who={chosen.owner}
+            pets={
+              booking
+                ? petsText(booking.pets)
+                : (enquiry!.pets[0] ?? "their pet")
+            }
+            onBack={() => setRequestId(undefined)}
+            onDone={onDone}
+          />
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <form onSubmit={submit} className="flex h-full min-h-0 flex-col">
+      {header}
+
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-7 px-6 pb-8">
+          <div>
+            <p className="mb-2.5 text-[13px] font-semibold text-ink">For</p>
+            {chosen ? (
+              <div className="flex items-center justify-between gap-3 rounded-xl border border-line bg-surface px-4 py-3">
+                {booking ? (
+                  <BookingLine b={booking} />
+                ) : (
+                  <EnquiryLine e={enquiry!} />
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPicked(undefined);
+                    setFilledFor(undefined);
+                    setManual(false);
+                  }}
+                  className="shrink-0 cursor-pointer text-[13px] font-medium text-ink-soft hover:text-ink"
+                >
+                  Change
+                </button>
+              </div>
+            ) : (
+              <div className="grid gap-2">
+                <label className="relative">
+                  <span className="sr-only">Find a booking</span>
+                  <Search className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-ink-soft" />
+                  <input
+                    autoFocus
+                    className={cn(field, "pl-10")}
+                    placeholder="Owner, pet or phone"
+                    value={q}
+                    onChange={(e) => setQ(e.target.value)}
+                    autoComplete="off"
+                  />
+                </label>
+                {balances === undefined || enquiries === undefined ? (
+                  <p className="px-1 py-2 text-[13.5px] text-ink-soft">
+                    Loading
+                  </p>
+                ) : bookingHits.length + enquiryHits.length === 0 ? (
+                  <p className="px-1 py-2 text-[13.5px] text-ink-soft">
+                    Nobody matches that.
+                  </p>
+                ) : (
+                  <>
+                    {bookingHits.length > 0 && (
+                      <PickList title="Bookings">
+                        {bookingHits.map((b) => (
+                          <li key={b.bookingId}>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setPicked({ kind: "booking", id: b.bookingId })
+                              }
+                              className={pickRow}
+                            >
+                              <BookingLine b={b} />
+                            </button>
+                          </li>
+                        ))}
+                      </PickList>
+                    )}
+                    {enquiryHits.length > 0 && (
+                      <PickList title="Enquiries">
+                        {enquiryHits.map((e) => (
+                          <li key={e.enquiryId}>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setPicked({ kind: "enquiry", id: e.enquiryId })
+                              }
+                              className={pickRow}
+                            >
+                              <EnquiryLine e={e} />
+                            </button>
+                          </li>
+                        ))}
+                      </PickList>
+                    )}
+                  </>
+                )}
+              </div>
+            )}
+          </div>
+
+          {chosen && (
+            <>
+              <BillPicker
+                bill={bill}
+                onChange={setBill}
+                species={species}
+                duePaise={booking?.duePaise ?? null}
+                search={menuQ}
+                onSearch={setMenuQ}
+              />
+            </>
+          )}
+
+          {chosen && manual && (
+            <>
+              <div>
+                <p className="mb-2.5 text-[13px] font-semibold text-ink">
+                  Paid by
+                </p>
+                <Choice
+                  label="Paid by"
+                  value={method}
+                  options={METHODS}
+                  onChange={setMethod}
+                />
+              </div>
+
+              <div>
+                <p className="mb-2.5 text-[13px] font-semibold text-ink">
+                  Paid on
+                </p>
+                <Popover open={dayOpen} onOpenChange={setDayOpen}>
+                  <PopoverTrigger
+                    aria-label="Paid on"
+                    className={cn(
+                      field,
+                      "flex cursor-pointer items-center text-left",
+                    )}
+                  >
+                    {paidOn === today()
+                      ? "Today"
+                      : paidOn === addDays(today(), -1)
+                        ? "Yesterday"
+                        : shortDay(paidOn)}
+                  </PopoverTrigger>
+                  <PopoverContent
+                    align="start"
+                    className={cn(
+                      "w-auto border border-line bg-surface p-3",
+                      unroll,
+                    )}
+                  >
+                    <Calendar
+                      mode="single"
+                      selected={toDate(paidOn)}
+                      onSelect={(d) => {
+                        if (d) setPaidOn(toIso(d));
+                        setDayOpen(false);
+                      }}
+                      defaultMonth={toDate(paidOn)}
+                      disabled={{ after: toDate(today()) }}
+                      showOutsideDays={false}
+                      className="bg-transparent"
+                    />
+                  </PopoverContent>
+                </Popover>
+              </div>
+
+              <div>
+                <Label htmlFor="pay-note" hint="Optional">
+                  Note
+                </Label>
+                <textarea
+                  id="pay-note"
+                  className={cn(field, "h-auto min-h-20 py-3")}
+                  placeholder="UPI reference, advance, anything to remember"
+                  value={note}
+                  onChange={(e) => setNote(e.target.value)}
+                  maxLength={300}
+                />
+              </div>
+            </>
+          )}
+        </div>
+      </div>
+
+      <div className="border-t border-line px-6 py-4">
+        {chosen && (
+          <div className="mb-3 flex items-baseline justify-between gap-3">
+            <span className="text-[13px] text-ink-soft">
+              {total.problem ??
+                (total.lines.length === 0
+                  ? "Tick something above"
+                  : `${total.lines.length} ${total.lines.length === 1 ? "thing" : "things"}`)}
+            </span>
+            <span className="font-heading text-[22px] font-semibold tracking-[-0.02em] text-ink tabular-nums">
+              {formatInr(total.totalPaise)}
+            </span>
+          </div>
+        )}
+        {manual ? (
+          <div className="flex items-center justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setManual(false)}
+              className={quiet}
+            >
+              Back
+            </button>
+            <button
+              type="submit"
+              disabled={!ready || saving}
+              className={cn(primary, "min-w-32")}
+            >
+              {saving ? "Saving" : "Save payment"}
+            </button>
+          </div>
+        ) : (
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={chosen ? () => setManual(true) : onDone}
+              className={cn(quiet, "mr-auto px-2.5 whitespace-nowrap")}
+            >
+              {chosen ? "Paid another way" : "Cancel"}
+            </button>
+            {chosen && (
+              <>
+                <button
+                  type="button"
+                  disabled={!ready || saving}
+                  onClick={() => void ask("qr")}
+                  className={cn(
+                    outline,
+                    "h-10 rounded-xl px-3.5 text-[14px] whitespace-nowrap",
+                  )}
+                >
+                  <QrCode className="size-4" />
+                  UPI QR code
+                </button>
+                <button
+                  type="button"
+                  disabled={!ready || saving}
+                  onClick={() => void ask("link")}
+                  className={cn(primary, "whitespace-nowrap")}
+                >
+                  <Send className="size-4" />
+                  Send payment link
+                </button>
+              </>
+            )}
+          </div>
+        )}
+      </div>
+    </form>
+  );
+}
+
+const pickRow =
+  "flex w-full cursor-pointer items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-left transition-colors hover:bg-surface-2";
+
+function PickList({
+  title,
+  children,
+}: {
+  title: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="mt-2">
+      <p className="px-3 pb-1 text-[12px] font-medium text-ink-soft">{title}</p>
+      <ul className="grid gap-1">{children}</ul>
+    </div>
+  );
+}
+
+function EnquiryLine({ e }: { e: Enquiry }) {
+  const pet =
+    e.pets[0] ??
+    e.breed ??
+    (e.species === "dog" ? "Dog" : e.species === "cat" ? "Cat" : "");
+  return (
+    <span className="flex min-w-0 flex-1 items-center justify-between gap-3">
+      <span className="min-w-0">
+        <span className="block truncate text-[14.5px] font-medium text-ink">
+          {e.owner}
+          {pet && <span className="font-normal text-ink-soft"> {pet}</span>}
+        </span>
+        <span className="block truncate text-[12.5px] text-ink-soft">
+          {STAGE_TEXT[e.stage]}
+          {e.from
+            ? `, ${dayMonth(e.from)}${e.to && e.to !== e.from ? ` to ${dayMonth(e.to)}` : ""}`
+            : ""}
+        </span>
+      </span>
+      <span className="shrink-0 text-[13px] text-ink-soft tabular-nums">
+        {e.paidPaise > 0 ? `${formatInr(e.paidPaise)} paid` : "Enquiry"}
+      </span>
+    </span>
+  );
+}
+
+function BookingLine({ b }: { b: Balance }) {
+  return (
+    <span className="flex min-w-0 flex-1 items-center justify-between gap-3">
+      <span className="min-w-0">
+        <span className="block truncate text-[14.5px] font-medium text-ink">
+          {b.owner}
+          <span className="font-normal text-ink-soft"> {petsText(b.pets)}</span>
+        </span>
+        <span className="block truncate text-[12.5px] text-ink-soft">
+          {b.service}, {stayLabel(b.checkIn, b.checkOut, b.unit)}
+        </span>
+      </span>
+      <span
+        className={cn(
+          "shrink-0 text-[13px] tabular-nums",
+          b.duePaise ? "font-semibold text-sunflower" : "text-ink-soft",
+        )}
+      >
+        {b.duePaise === null
+          ? "No price"
+          : b.duePaise > 0
+            ? `${formatInr(b.duePaise)} due`
+            : "Paid"}
+      </span>
+    </span>
+  );
+}

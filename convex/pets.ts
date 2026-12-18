@@ -1,6 +1,7 @@
 import { ConvexError, v } from "convex/values";
-import { mutation, query } from "./_generated/server";
-import { isStaffRole, requireRole, requireUser } from "./lib/auth";
+import { mutation } from "./_generated/server";
+import { requireStaff } from "./lib/auth";
+import { requireName, tidy } from "./lib/clean";
 import { isIsoDate } from "./lib/dates";
 import { speciesValidator } from "./schema";
 
@@ -12,102 +13,61 @@ const petFields = {
   birthDate: v.optional(v.string()),
   weightKg: v.optional(v.number()),
   neutered: v.optional(v.boolean()),
-  vaccinationsUpToDate: v.boolean(),
+  vaccinated: v.boolean(),
   vaccinationNotes: v.optional(v.string()),
-  feedingNotes: v.optional(v.string()),
+  feeding: v.optional(v.string()),
+  medication: v.optional(v.string()),
   medicalNotes: v.optional(v.string()),
   behaviourNotes: v.optional(v.string()),
   vetName: v.optional(v.string()),
   vetPhone: v.optional(v.string()),
 };
 
-type PetInput = {
-  name: string;
-  birthDate?: string;
-  weightKg?: number;
-  [k: string]: unknown;
-};
-
-function clean<T extends PetInput>(args: T): T {
-  const name = args.name.trim();
-  if (!name) throw new ConvexError("Your pet needs a name.");
-  if (args.birthDate && !isIsoDate(args.birthDate)) {
-    throw new ConvexError("Birth date isn't a valid date.");
+function prepare<T extends { name: string; birthDate?: string; weightKg?: number }>(args: T): T {
+  const fields = tidy(args);
+  if (fields.birthDate && !isIsoDate(fields.birthDate)) {
+    throw new ConvexError("Birthday isn't a real date.");
   }
-  if (args.weightKg !== undefined && (args.weightKg <= 0 || args.weightKg > 200)) {
-    throw new ConvexError("Weight looks wrong.");
+  if (fields.weightKg !== undefined && (fields.weightKg <= 0 || fields.weightKg > 150)) {
+    throw new ConvexError("Weight should be between 0 and 150 kg.");
   }
-  const out: Record<string, unknown> = { ...args, name };
-  for (const [k, val] of Object.entries(out)) {
-    if (typeof val === "string") out[k] = val.trim() || undefined;
-  }
-  out.name = name;
-  return out as T;
+  return { ...fields, name: requireName(args.name, "The pet") };
 }
 
-export const mine = query({
-  args: {},
-  handler: async (ctx) => {
-    const user = await requireUser(ctx);
-    return await ctx.db
-      .query("pets")
-      .withIndex("by_owner", (q) => q.eq("ownerId", user._id).eq("archived", false))
-      .take(100);
-  },
-});
-
-export const get = query({
-  args: { petId: v.id("pets") },
-  handler: async (ctx, args) => {
-    const user = await requireUser(ctx);
-    const pet = await ctx.db.get("pets", args.petId);
-    if (!pet) return null;
-    if (pet.ownerId !== user._id && !isStaffRole(user.role)) return null;
-    return pet;
-  },
-});
-
-export const forCustomer = query({
-  args: { customerId: v.id("users") },
-  handler: async (ctx, args) => {
-    await requireRole(ctx, ["owner", "staff"]);
-    return await ctx.db
-      .query("pets")
-      .withIndex("by_owner", (q) => q.eq("ownerId", args.customerId).eq("archived", false))
-      .take(100);
-  },
-});
-
 export const create = mutation({
-  args: petFields,
-  handler: async (ctx, args) => {
-    const user = await requireUser(ctx);
-    return await ctx.db.insert("pets", {
-      ...clean(args),
-      ownerId: user._id,
-      archived: false,
-    });
+  args: { customerId: v.id("customers"), ...petFields },
+  handler: async (ctx, { customerId, ...args }) => {
+    await requireStaff(ctx);
+    if (!(await ctx.db.get("customers", customerId))) {
+      throw new ConvexError("Owner not found.");
+    }
+    return await ctx.db.insert("pets", { ...prepare(args), customerId, archived: false });
   },
 });
 
 export const update = mutation({
   args: { petId: v.id("pets"), ...petFields },
   handler: async (ctx, { petId, ...args }) => {
-    const user = await requireUser(ctx);
-    const pet = await ctx.db.get("pets", petId);
-    if (!pet || (pet.ownerId !== user._id && !isStaffRole(user.role))) {
-      throw new ConvexError("Pet not found.");
-    }
-    await ctx.db.patch("pets", petId, clean(args));
+    await requireStaff(ctx);
+    if (!(await ctx.db.get("pets", petId))) throw new ConvexError("Pet not found.");
+    await ctx.db.patch("pets", petId, prepare(args));
   },
 });
 
+/** Hides a pet (passed away, rehomed). Old bookings keep pointing at it. */
 export const archive = mutation({
   args: { petId: v.id("pets") },
-  handler: async (ctx, args) => {
-    const user = await requireUser(ctx);
-    const pet = await ctx.db.get("pets", args.petId);
-    if (!pet || pet.ownerId !== user._id) throw new ConvexError("Pet not found.");
-    await ctx.db.patch("pets", pet._id, { archived: true });
+  handler: async (ctx, { petId }) => {
+    await requireStaff(ctx);
+    const pet = await ctx.db.get("pets", petId);
+    if (!pet) throw new ConvexError("Pet not found.");
+    const active = await ctx.db
+      .query("bookings")
+      .withIndex("by_customer", (q) => q.eq("customerId", pet.customerId))
+      .take(200);
+    if (active.some((b) => b.petIds.includes(petId) && (b.status === "booked" || b.status === "checked_in"))) {
+      throw new ConvexError(`${pet.name} has an open booking. Finish or cancel it first.`);
+    }
+    await ctx.db.patch("pets", petId, { archived: true });
   },
 });

@@ -43,3 +43,6 @@ next-env.d.ts
 # convex local backend data
 .convex/
 !.env.example
+
+# Convex local database
+.convex/

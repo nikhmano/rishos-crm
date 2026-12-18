@@ -11,6 +11,8 @@ export type Photo = {
   orientation: "landscape" | "portrait";
   /** Where this photo works best. */
   use: string;
+  /** Tiny base64 preview for next/image placeholder="blur". */
+  blur?: string;
 };
 
 const L = { width: 1448, height: 1086, orientation: "landscape" } as const;
@@ -18,7 +20,9 @@ const P = { width: 1086, height: 1448, orientation: "portrait" } as const;
 
 export const photos = {
   lawnPoolAerial: {
-    src: "/photos/location/location-01.png",
+    src: "/photos/location/location-01.jpg",
+    // 20px preview shown while the full photo loads
+    blur: "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAASABIAAD/4QBMRXhpZgAATU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAA6ABAAMAAAABAAEAAKACAAQAAAABAAAAFKADAAQAAAABAAAADwAAAAD/7QA4UGhvdG9zaG9wIDMuMAA4QklNBAQAAAAAAAA4QklNBCUAAAAAABDUHYzZjwCyBOmACZjs+EJ+/8AAEQgADwAUAwEiAAIRAQMRAf/EAB8AAAEFAQEBAQEBAAAAAAAAAAABAgMEBQYHCAkKC//EALUQAAIBAwMCBAMFBQQEAAABfQECAwAEEQUSITFBBhNRYQcicRQygZGhCCNCscEVUtHwJDNicoIJChYXGBkaJSYnKCkqNDU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6g4SFhoeIiYqSk5SVlpeYmZqio6Slpqeoqaqys7S1tre4ubrCw8TFxsfIycrS09TV1tfY2drh4uPk5ebn6Onq8fLz9PX29/j5+v/EAB8BAAMBAQEBAQEBAQEAAAAAAAABAgMEBQYHCAkKC//EALURAAIBAgQEAwQHBQQEAAECdwABAgMRBAUhMQYSQVEHYXETIjKBCBRCkaGxwQkjM1LwFWJy0QoWJDThJfEXGBkaJicoKSo1Njc4OTpDREVGR0hJSlNUVVZXWFlaY2RlZmdoaWpzdHV2d3h5eoKDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uLj5OXm5+jp6vLz9PX29/j5+v/bAEMABAQEBAQEBgQEBgkGBgYJDAkJCQkMDwwMDAwMDxIPDw8PDw8SEhISEhISEhUVFRUVFRkZGRkZHBwcHBwcHBwcHP/bAEMBBAUFBwcHDAcHDB0UEBQdHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHf/dAAQAAv/aAAwDAQACEQMRAD8A85t9FuIomsp0haORirt82XOcMXLKecdc4NaEWlpE8RhnV0dzFvRR5vB+XmQvjnBrt/7X1e2kGjNcJa31zKPLeVTOjE4+VWGNh758vHvW5deK00aCC0123W8s1mjW6m2JujY874z9/Ix06EZHU18vVpqlOMXFtPqlovXy+R7VbOcY5Nc9kttEv87feeLSab4fkYm7e5lkBIJDnHBPA2lBj8Pem/2T4W/u3X/fcn/xyvZdd0Q6PfCGO6ZI5kEyNANgdWJG5lBGG4wfoPpWN5Un/P8AXH5n/wCKq1RxCVvZv7kee8diG7uq/vf+Z//Z",
     alt: "Fenced lawn and splash pool seen from under the terracotta roof, coconut palms behind",
     ...L,
     use: "Landing hero, wide banners",
