@@ -161,6 +161,15 @@ export default defineSchema({
     // When they first became a customer, if before they were typed in here.
     addedAt: v.optional(v.number()),
     createdBy: v.string(), // staff id
+    // Parent app sign-in (Pet ID + 4-digit passcode). Until they set their
+    // own, the shared first-time passcode works and they must change it.
+    passHash: v.optional(v.string()), // PBKDF2, hex
+    passSalt: v.optional(v.string()), // hex
+    passFails: v.optional(v.number()), // wrong tries in a row
+    passLockedUntil: v.optional(v.number()),
+    // The team turned their app access off. Signing in is refused until a
+    // new link is sent from their profile.
+    appOff: v.optional(v.boolean()),
   })
     .index("by_phone", ["phone"])
     .searchIndex("search_name", { searchField: "name" }),
@@ -307,6 +316,9 @@ export default defineSchema({
       v.literal("failed"),
     ),
     razorpayId: v.optional(v.string()), // qr_... or plink_...
+    // Test keys can't make UPI QR codes, so a test QR is a payment link
+    // drawn as a QR. Scanning it opens Razorpay's test checkout.
+    qrFromLink: v.optional(v.boolean()),
     url: v.optional(v.string()), // QR image, or the link to pay
     error: v.optional(v.string()),
     // Where Razorpay sent the link.
@@ -333,6 +345,16 @@ export default defineSchema({
   // Ticks on the daily schedule (Lounge > Manage): one row per pet, task, day.
   // What a pet parent writes back to the team from their app. The team's side
   // of the chat is petUpdates, so photos and notes already sent show there too.
+  // Someone writing in a family's chat right now, so the other side sees
+  // "typing". One row per side; "until" runs out a few seconds after the
+  // last key press.
+  typing: defineTable({
+    customerId: v.id("customers"),
+    who: v.union(v.literal("team"), v.literal("parent")),
+    name: v.string(),
+    until: v.number(),
+  }).index("by_customer_who", ["customerId", "who"]),
+
   chatMessages: defineTable({
     customerId: v.id("customers"),
     // The stay they were on when they wrote, if any.
@@ -400,12 +422,16 @@ export default defineSchema({
     stageAt: v.number(), // when it last moved stage
     // When they first asked, if it was before the lead was typed in here.
     askedAt: v.optional(v.number()),
+    // From the website's free-visit form.
+    email: v.optional(v.string()),
+    websiteLeadId: v.optional(v.string()),
     createdBy: v.string(),
   })
     .index("by_stage", ["stage"])
     .index("by_visitDate", ["visitDate"])
     .index("by_visitStatus", ["visitStatus", "visitDate"])
-    .index("by_phone", ["phone"]),
+    .index("by_phone", ["phone"])
+    .index("by_websiteLead", ["websiteLeadId"]),
 
   // Shots a pet has had, and when the next one is due. Feeds Reminders.
   vaccinations: defineTable({

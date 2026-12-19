@@ -244,7 +244,113 @@ export function CustomersTable({
         </div>
       </div>
 
-      <div className="mt-4 overflow-x-auto rounded-2xl border border-line">
+      {/* Phones: one block per owner, with room between owners. */}
+      <ul className="mt-4 md:hidden">
+        {all === undefined ? (
+          [0, 1, 2].map((i) => (
+            <li key={i} className="py-4">
+              <Shimmer className="h-20 rounded-xl" />
+            </li>
+          ))
+        ) : rows.length === 0 ? (
+          <li className="py-14 text-center text-[14px] text-ink-soft">
+            {all.length === 0 ? "No customers yet." : "Nothing matches that."}
+          </li>
+        ) : (
+          [...groups.values()].map((pets) => (
+            <li
+              key={pets[0]._id}
+              className="border-b border-line py-5 first:pt-1 last:border-0"
+            >
+              <div className="flex items-baseline justify-between gap-3">
+                <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                  <span className="text-[16px] font-semibold text-ink">
+                    {pets[0].owner}
+                  </span>
+                  <TagChips tags={pets[0].tags} />
+                </span>
+                <span className="shrink-0 text-[13px] text-ink-soft tabular-nums">
+                  {formatPhone(pets[0].phone)}
+                </span>
+              </div>
+              <div className="mt-3 grid gap-3">
+                {pets.map((r) => (
+                  <button
+                    key={r._id}
+                    type="button"
+                    onClick={() => onOpen(r._id)}
+                    className="flex w-full cursor-pointer items-center gap-3 text-left"
+                  >
+                    <PetMark
+                      name={r.name}
+                      species={r.species}
+                      breed={r.breed}
+                      size={40}
+                    />
+                    <span className="min-w-0 flex-1">
+                      <span className="flex items-center gap-1.5 text-[14.5px]">
+                        <span className="mr-1 shrink-0 font-semibold text-sunflower tabular-nums">
+                          {r.code || "No ID"}
+                        </span>
+                        {r.status !== "new" && (
+                          <span
+                            role="img"
+                            aria-label={STATUS_DOT[r.status].text}
+                            className={cn(
+                              "inline-block size-2 shrink-0 rounded-full",
+                              STATUS_DOT[r.status].tone,
+                            )}
+                          />
+                        )}
+                        <span className="truncate">
+                          <span className="font-semibold text-ink">
+                            {r.name}
+                          </span>
+                          <span className="text-ink-soft">
+                            {" "}
+                            {r.breed ||
+                              (r.species === "dog"
+                                ? "Dog"
+                                : r.species === "cat"
+                                  ? "Cat"
+                                  : "")}
+                          </span>
+                        </span>
+                      </span>
+                      <span className="mt-0.5 block truncate text-[12.5px] text-ink-soft tabular-nums">
+                        {[
+                          r.lastStay
+                            ? `${dateText(r.lastStay, base)}${
+                                r.lastOut && r.lastOut !== r.lastStay
+                                  ? ` to ${dateText(r.lastOut, base)}`
+                                  : ""
+                              }`
+                            : r.nextStay
+                              ? `Coming ${dateText(r.nextStay, base)}`
+                              : null,
+                          r.lastKennel,
+                        ]
+                          .filter(Boolean)
+                          .join(", ")}
+                      </span>
+                    </span>
+                    <span
+                      className={cn(
+                        "shrink-0 text-[12.5px]",
+                        TONE_TEXT[r.summary.tone],
+                      )}
+                    >
+                      {r.summary.text}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </li>
+          ))
+        )}
+      </ul>
+
+      <div className="mt-4 overflow-x-auto rounded-2xl border border-line max-md:hidden">
         <table className="stack-table w-full min-w-[980px] table-fixed border-collapse text-left">
           <thead>
             <tr className="border-b border-line">

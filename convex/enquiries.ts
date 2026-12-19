@@ -1,5 +1,10 @@
 import { ConvexError, v } from "convex/values";
-import { mutation, query, type QueryCtx } from "./_generated/server";
+import {
+  internalMutation,
+  mutation,
+  query,
+  type QueryCtx,
+} from "./_generated/server";
 import type { Doc } from "./_generated/dataModel";
 import {
   enquirySourceValidator,
@@ -357,5 +362,93 @@ export const submit = mutation({
       createdBy: "form",
     });
     return { ok: true };
+  },
+});
+
+/* ------------------------------------------------------------------ */
+/* Leads from the website (rishospawlounge's own free-visit form)      */
+/* ------------------------------------------------------------------ */
+
+/** Where an ad click came from, in the CRM's own words. */
+function sourceOf(utmSource?: string, utmMedium?: string) {
+  const s = `${utmSource ?? ""} ${utmMedium ?? ""}`.toLowerCase();
+  if (/facebook|\bfb\b|instagram|\big\b|meta/.test(s))
+    return "meta_ads" as const;
+  if (/google/.test(s))
+    return /cpc|ads|paid/.test(s)
+      ? ("google_search" as const)
+      : ("google_business" as const);
+  return "website" as const;
+}
+
+/**
+ * The website saves a lead when the parent leaves their details, and again
+ * when they pick a visit slot. Both land on the same lead in the CRM.
+ */
+export const fromWebsite = internalMutation({
+  args: {
+    leadId: v.string(),
+    parentName: v.optional(v.string()),
+    phone: v.optional(v.string()),
+    email: v.optional(v.string()),
+    petName: v.optional(v.string()),
+    petType: v.optional(v.string()),
+    petWeight: v.optional(v.string()),
+    page: v.optional(v.string()),
+    utmSource: v.optional(v.string()),
+    utmMedium: v.optional(v.string()),
+    utmCampaign: v.optional(v.string()),
+    visitDate: v.optional(v.string()), // YYYY-MM-DD, IST
+    visitTime: v.optional(v.string()), // HH:MM, 24-hour
+  },
+  handler: async (ctx, a) => {
+    const found = await ctx.db
+      .query("enquiries")
+      .withIndex("by_websiteLead", (q) => q.eq("websiteLeadId", a.leadId))
+      .first();
+    const visit =
+      a.visitDate &&
+      isIsoDate(a.visitDate) &&
+      a.visitTime &&
+      /^([01]\d|2[0-3]):[0-5]\d$/.test(a.visitTime)
+        ? {
+            visitDate: a.visitDate,
+            visitTime: a.visitTime,
+            visitStatus: "pending" as const,
+          }
+        : {};
+    if (found) {
+      await ctx.db.patch("enquiries", found._id, visit);
+      return found._id;
+    }
+    if (!a.phone || !a.parentName) return null;
+    const species =
+      a.petType === "dog" || a.petType === "cat"
+        ? a.petType
+        : a.petType
+          ? "other"
+          : undefined;
+    const note = [
+      a.petWeight ? `Weight: ${a.petWeight}` : "",
+      a.utmCampaign ? `Campaign: ${a.utmCampaign}` : "",
+      a.page && a.page !== "home" ? `Page: ${a.page}` : "",
+    ]
+      .filter(Boolean)
+      .join("\n");
+    return await ctx.db.insert("enquiries", {
+      name: a.parentName.trim().slice(0, 80),
+      phone: a.phone.replace(/\D/g, "").slice(-10),
+      email: a.email?.trim().toLowerCase().slice(0, 120) || undefined,
+      petName: a.petName?.trim().slice(0, 60) || undefined,
+      species,
+      source: sourceOf(a.utmSource, a.utmMedium),
+      note: note || undefined,
+      stage: "new",
+      stageAt: Date.now(),
+      askedAt: Date.now(),
+      websiteLeadId: a.leadId,
+      createdBy: "website",
+      ...visit,
+    });
   },
 });

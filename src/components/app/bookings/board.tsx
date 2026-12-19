@@ -834,8 +834,11 @@ function Grid({
                   style={{ width: dayW }}
                 >
                   {days.map((d) => {
-                    const free =
-                      capacity - inGroup.filter((s) => inOn(s, d)).length;
+                    // Kennels in use, not pets: a family can share one.
+                    const used = new Set(
+                      inGroup.filter((s) => inOn(s, d)).map((s) => s.roomId),
+                    ).size;
+                    const free = Math.max(0, capacity - used);
                     return (
                       <div
                         key={d}

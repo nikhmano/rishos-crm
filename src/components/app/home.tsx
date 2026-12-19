@@ -119,7 +119,7 @@ export function Home() {
                 toggleShown={toggleShown}
               />
               <div className="lg:flex-1" />
-              <VisitApprovals className="mt-14 max-w-[680px]" />
+              <VisitApprovals className="mt-10 max-w-[680px] sm:mt-14" />
             </div>
             <Today date={date} spaced />
           </>
@@ -258,7 +258,7 @@ function Earnings({
         : `${dayMonth(range.from)} – ${dayMonth(range.to)}`;
 
   return (
-    <section aria-labelledby="earnings" className="mt-14">
+    <section aria-labelledby="earnings" className="mt-6 sm:mt-14">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-1.5">
           <h2 id="earnings" className="text-[14px] font-medium text-ink-soft">
@@ -599,7 +599,7 @@ function PetTree({
   const mid = (i: number) => ((i + 0.5) / live.length) * 100;
 
   return (
-    <div className="mt-10 grid max-w-[680px] grid-cols-[auto_minmax(56px,1fr)_minmax(0,auto)] items-center">
+    <div className="mt-6 grid max-w-[680px] sm:mt-10 grid-cols-[auto_minmax(56px,1fr)_minmax(0,auto)] items-center">
       <div className="rounded-xl border border-line px-4 py-3 sm:px-5 sm:py-4">
         <p className="font-heading text-[28px] leading-none font-semibold tracking-[-0.03em] text-ink tabular-nums sm:text-[34px]">
           <Odometer value={String(pets)} label={String(pets)} delay={0.15} />
@@ -793,7 +793,7 @@ function Today({ date, spaced }: { date: string; spaced: boolean }) {
       aria-labelledby="today"
       className={cn(
         spaced
-          ? "mt-16 border-t border-line pt-12 lg:mt-14 lg:flex lg:flex-col lg:border-t-0 lg:pt-0"
+          ? "mt-10 border-t border-line pt-8 sm:mt-16 sm:pt-12 lg:mt-14 lg:flex lg:flex-col lg:border-t-0 lg:pt-0"
           : "mt-14",
       )}
     >
@@ -1007,7 +1007,7 @@ function RevenueGraph({
   const every = Math.ceil(pts.length / 6);
 
   return (
-    <div className="mt-12 max-w-[680px]">
+    <div className="mt-8 max-w-[680px] sm:mt-12">
       <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
         <h3 className="text-[14px] font-medium text-ink-soft">Revenue trend</h3>
         <p className="text-[13px] text-ink-soft">

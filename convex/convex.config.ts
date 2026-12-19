@@ -16,6 +16,8 @@ const app = defineApp({
     RAZORPAY_KEY_ID: v.optional(v.string()),
     RAZORPAY_KEY_SECRET: v.optional(v.string()),
     RAZORPAY_WEBHOOK_SECRET: v.optional(v.string()),
+    // Shared with the website, which sends its free-visit leads here.
+    WEBSITE_LEADS_SECRET: v.optional(v.string()),
     RESEND_API_KEY: v.optional(v.string()),
     // "Risho's Paw Lounge <hello@yourdomain>" from a domain verified in Resend.
     EMAIL_FROM: v.optional(v.string()),

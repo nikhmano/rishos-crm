@@ -45,6 +45,9 @@ export const create = mutation({
       createdBy: me.id,
       revoked: false,
     });
+    // Sending a link turns their access back on.
+    if (customer.appOff)
+      await ctx.db.patch("customers", customerId, { appOff: undefined });
     return token;
   },
 });
@@ -66,5 +69,20 @@ export const revoke = mutation({
       .withIndex("by_customer", (q) => q.eq("customerId", customerId))
       .take(50);
     for (const s of subs) await ctx.db.delete("pushSubs", s._id);
+    await ctx.db.patch("customers", customerId, { appOff: true });
+  },
+});
+
+/** Forgot their passcode: back to the first-time one, to change on sign-in. */
+export const resetPasscode = mutation({
+  args: { customerId: v.id("customers") },
+  handler: async (ctx, { customerId }) => {
+    await requireAdmin(ctx);
+    await ctx.db.patch("customers", customerId, {
+      passHash: undefined,
+      passSalt: undefined,
+      passFails: undefined,
+      passLockedUntil: undefined,
+    });
   },
 });

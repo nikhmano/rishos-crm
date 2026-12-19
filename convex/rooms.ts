@@ -162,6 +162,9 @@ export async function checkRoom(
     b.checkOut === b.checkIn ? b.checkOut : addDays(b.checkOut, -1),
   );
   for (const o of overlapping) {
+    // Pets from the same family can share a kennel, so only other
+    // families' pets fill it up.
+    if (o.customerId === b.customerId) continue;
     const inRoom = (o.rooms ?? []).filter(
       (r) => r.roomId === roomId && !(o._id === bookingId && r.petId === petId),
     ).length;

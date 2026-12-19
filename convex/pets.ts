@@ -163,7 +163,12 @@ export const profile = query({
       owner,
       others: family
         .filter((p) => p._id !== petId)
-        .map((p) => ({ _id: p._id, name: p.name, species: p.species })),
+        .map((p) => ({
+          _id: p._id,
+          name: p.name,
+          species: p.species,
+          breed: p.breed,
+        })),
       vaccinations,
       stays,
     };

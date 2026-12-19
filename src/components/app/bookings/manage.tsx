@@ -124,7 +124,7 @@ export function Manage({
     <section aria-label="Today's schedule" className="mt-10">
       <div
         ref={sheet}
-        className="isolate max-h-[calc(100dvh-240px)] min-h-[320px] overflow-auto overscroll-contain rounded-xl border border-line"
+        className="isolate max-h-[calc(100dvh-240px)] min-h-[320px] overflow-auto rounded-xl border border-line"
       >
         <table className="w-max min-w-full border-separate border-spacing-0 text-[13.5px]">
           <thead>

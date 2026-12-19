@@ -71,4 +71,47 @@ http.route({
   }),
 });
 
+// The website sends each free-visit lead here, with the shared secret.
+http.route({
+  path: "/website/lead",
+  method: "POST",
+  handler: httpAction(async (ctx, req) => {
+    const secret = env.WEBSITE_LEADS_SECRET;
+    if (!secret) return new Response("Not set up", { status: 503 });
+    const given = req.headers.get("x-website-secret") ?? "";
+    let diff = given.length ^ secret.length;
+    for (let i = 0; i < Math.min(given.length, secret.length); i++)
+      diff |= given.charCodeAt(i) ^ secret.charCodeAt(i);
+    if (diff !== 0) return new Response("Wrong secret", { status: 401 });
+    let lead: Record<string, unknown>;
+    try {
+      lead = (await req.json()) as Record<string, unknown>;
+    } catch {
+      return new Response("Bad body", { status: 400 });
+    }
+    const str = (k: string) =>
+      typeof lead[k] === "string" && lead[k]
+        ? (lead[k] as string).slice(0, 200)
+        : undefined;
+    const leadId = str("leadId");
+    if (!leadId) return new Response("No lead", { status: 400 });
+    await ctx.runMutation(internal.enquiries.fromWebsite, {
+      leadId,
+      parentName: str("parentName"),
+      phone: str("phone"),
+      email: str("email"),
+      petName: str("petName"),
+      petType: str("petType"),
+      petWeight: str("petWeight"),
+      page: str("page"),
+      utmSource: str("utmSource"),
+      utmMedium: str("utmMedium"),
+      utmCampaign: str("utmCampaign"),
+      visitDate: str("visitDate"),
+      visitTime: str("visitTime"),
+    });
+    return new Response("ok");
+  }),
+});
+
 export default http;

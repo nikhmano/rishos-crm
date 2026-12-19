@@ -7,9 +7,9 @@ import { diffDays } from "@/lib/day";
 // Small pieces shared by the parent app's screens.
 
 const TONE = {
-  dog: "bg-[#e6ecfc] text-[#2f4fb8]",
-  cat: "bg-[#fbe6de] text-[#b4502f]",
-  other: "bg-[#e3f1e2] text-[#2f7a2b]",
+  dog: "bg-pillar/15 text-pillar-ink",
+  cat: "bg-terracotta/15 text-[#f0a184]",
+  other: "bg-lawn/15 text-[#8fd08b]",
 } as const;
 
 /** A pet's initial in a soft disc, until we have their photo. */

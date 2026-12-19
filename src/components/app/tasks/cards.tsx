@@ -77,7 +77,12 @@ export function PetCareCard({
         <div className="flex -space-x-2">
           {stay.pets.slice(0, 3).map((p) => (
             <span key={p._id} className="rounded-full ring-2 ring-surface">
-              <PetMark name={p.name} species={p.species} size={32} />
+              <PetMark
+                name={p.name}
+                species={p.species}
+                breed={p.breed}
+                size={32}
+              />
             </span>
           ))}
         </div>

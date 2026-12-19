@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useMutation } from "convex/react";
-import { Plus, X } from "lucide-react";
+import { Pencil, Plus, X } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "@/convex/_generated/api";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
@@ -41,6 +41,7 @@ export function Vaccines({
   const add = useMutation(api.vaccinations.add);
   const remove = useMutation(api.vaccinations.remove);
   const [adding, setAdding] = useState(false);
+  const [editing, setEditing] = useState<Id<"vaccinations"> | null>(null);
 
   const base = today();
   const current = new Set(latestShots(shots).map((s) => s._id));
@@ -71,7 +72,14 @@ export function Vaccines({
       <div className="mb-3 flex h-8 items-center justify-between">
         <p className="text-[12.5px] text-ink-soft">Vaccines</p>
         {!adding && (
-          <button type="button" onClick={() => setAdding(true)} className={small}>
+          <button
+            type="button"
+            onClick={() => {
+              setEditing(null);
+              setAdding(true);
+            }}
+            className={small}
+          >
             <Plus className="size-3.5" strokeWidth={2.4} />
             Add vaccine
           </button>
@@ -89,6 +97,17 @@ export function Vaccines({
               ? shotState(s.dueOn, base)
               : "renewed";
             const pill = PILL[state];
+            if (editing === s._id)
+              return (
+                <li key={s._id} className="pb-4">
+                  <ShotForm
+                    petId={petId}
+                    species={species}
+                    shot={s}
+                    onDone={() => setEditing(null)}
+                  />
+                </li>
+              );
             return (
               <li key={s._id} className="group flex items-center gap-3 py-3">
                 <div className="min-w-0 flex-1">
@@ -115,6 +134,17 @@ export function Vaccines({
                 </span>
                 <button
                   type="button"
+                  onClick={() => {
+                    setAdding(false);
+                    setEditing(s._id);
+                  }}
+                  aria-label={`Edit ${s.vaccine}`}
+                  className="grid size-8 shrink-0 cursor-pointer place-items-center rounded-lg text-ink-soft opacity-60 transition-[opacity,color,background-color] group-hover:opacity-100 hover:bg-surface-2 hover:text-ink"
+                >
+                  <Pencil className="size-3.5" />
+                </button>
+                <button
+                  type="button"
                   onClick={() => void drop(s)}
                   aria-label={`Remove ${s.vaccine}`}
                   className="grid size-8 shrink-0 cursor-pointer place-items-center rounded-lg text-ink-soft opacity-60 transition-[opacity,color,background-color] group-hover:opacity-100 hover:bg-surface-2 hover:text-ink"
@@ -128,7 +158,7 @@ export function Vaccines({
       )}
 
       {adding && (
-        <AddShot
+        <ShotForm
           petId={petId}
           species={species}
           onDone={() => setAdding(false)}
@@ -138,22 +168,35 @@ export function Vaccines({
   );
 }
 
-function AddShot({
+/** Adds a vaccine, or changes one already saved when `shot` is given. */
+function ShotForm({
   petId,
   species,
+  shot,
   onDone,
 }: {
   petId: Id<"pets">;
   species: "dog" | "cat" | "other";
+  shot?: Doc<"vaccinations">;
   onDone: () => void;
 }) {
   const add = useMutation(api.vaccinations.add);
-  const [vaccine, setVaccine] = useState<string | undefined>();
-  const [other, setOther] = useState("");
-  const [givenOn, setGivenOn] = useState<string | undefined>(today);
-  const [dueOn, setDueOn] = useState<string | undefined>(() => addYear(today()));
+  const update = useMutation(api.vaccinations.update);
+  const known = vaccinesFor(species) as readonly string[];
+  const [vaccine, setVaccine] = useState<string | undefined>(() =>
+    shot ? (known.includes(shot.vaccine) ? shot.vaccine : "Other") : undefined,
+  );
+  const [other, setOther] = useState(() =>
+    shot && !known.includes(shot.vaccine) ? shot.vaccine : "",
+  );
+  const [givenOn, setGivenOn] = useState<string | undefined>(() =>
+    shot ? shot.givenOn : today(),
+  );
+  const [dueOn, setDueOn] = useState<string | undefined>(() =>
+    shot ? shot.dueOn : addYear(today()),
+  );
   // Due follows given until someone picks it themselves.
-  const [dueTouched, setDueTouched] = useState(false);
+  const [dueTouched, setDueTouched] = useState(Boolean(shot));
   const [saving, setSaving] = useState(false);
 
   const name = vaccine === "Other" ? other.trim() : vaccine;
@@ -163,8 +206,19 @@ function AddShot({
     if (!ready || !name) return;
     setSaving(true);
     try {
-      await add({ petId, vaccine: name, givenOn, dueOn });
-      toast(`${name} added`);
+      if (shot) {
+        await update({
+          id: shot._id,
+          vaccine: name,
+          givenOn,
+          dueOn,
+          note: shot.note,
+        });
+        toast(`${name} saved`);
+      } else {
+        await add({ petId, vaccine: name, givenOn, dueOn });
+        toast(`${name} added`);
+      }
       onDone();
     } catch (err) {
       toast.error(errorText(err));
@@ -173,10 +227,19 @@ function AddShot({
   };
 
   return (
-    <div className="mt-4 grid gap-5 border-t border-line pt-5">
+    <div
+      className={cn(
+        "grid gap-5",
+        shot ? "pt-4" : "mt-4 border-t border-line pt-5",
+      )}
+    >
       <div>
         <Label>Vaccine</Label>
-        <div role="radiogroup" aria-label="Vaccine" className="flex flex-wrap gap-2">
+        <div
+          role="radiogroup"
+          aria-label="Vaccine"
+          className="flex flex-wrap gap-2"
+        >
           {[...vaccinesFor(species), "Other"].map((v) => (
             <button
               key={v}

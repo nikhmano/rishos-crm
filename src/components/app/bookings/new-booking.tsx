@@ -22,6 +22,7 @@ import {
 import { AnimatePresence, motion } from "motion/react";
 import { Moving } from "@/components/still";
 import { toast } from "sonner";
+import { RecordPayment } from "../payments/record";
 import { api } from "@/convex/_generated/api";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import { errorText } from "@/lib/convex-error";
@@ -110,6 +111,8 @@ export function NewBooking({
   const [saving, setSaving] = useState(false);
   // After Book: a tick draws itself over the form, then the panel closes.
   const [booked, setBooked] = useState<string | null>(null);
+  // Once booked, the form turns into "Proceed to pay".
+  const [paying, setPaying] = useState<Id<"bookings"> | null>(null);
 
   const results = useQuery(
     api.customers.search,
@@ -190,7 +193,6 @@ export function NewBooking({
         : Array.from({ length: diffDays(from, checkOut) }, (_, i) =>
             addDays(from, i),
           );
-    const mine = Object.values(rooms).filter((r) => r === roomId).length;
     return nights.some((d) => {
       const there = board.stays.filter(
         (s) =>
@@ -200,7 +202,8 @@ export function NewBooking({
             ? s.checkIn <= d && d < s.checkOut
             : s.checkIn <= d && d <= s.checkOut),
       ).length;
-      return there + mine >= room.capacity;
+      // Pets on this booking can share: only other families fill it.
+      return there >= room.capacity;
     });
   };
 
@@ -262,7 +265,11 @@ export function NewBooking({
   const dogs = pets.filter((p) => p.species === "dog");
   const needSize = dogs.filter((p) => hasBoard || sizedFor.has(p.key));
   const sizesOk = needSize.every((p) => p.size !== undefined);
+  // Every pet gets a kennel before it can be booked.
+  const kennelsOk =
+    addOnOnly || pets.every((p) => roomFor(p.key, p.species) !== "");
   const ready =
+    kennelsOk &&
     ownerOk &&
     petsOk &&
     sizesOk &&
@@ -355,7 +362,7 @@ export function NewBooking({
     if (!ready || !service) return;
     setSaving(true);
     try {
-      await save({
+      const id = await save({
         owner: owner ? { customerId: owner._id } : { name, phone },
         pets: [
           ...(owner?.pets ?? [])
@@ -418,7 +425,7 @@ export function NewBooking({
                 .join(", ")
         }`,
       );
-      window.setTimeout(onDone, 1500);
+      setPaying(id);
     } catch (err) {
       toast.error(errorText(err));
     } finally {
@@ -432,6 +439,13 @@ export function NewBooking({
     setFresh(o.pets.length === 0 ? [blankPet()] : []);
     setRooms({});
   };
+
+  if (paying)
+    return (
+      <div className="h-full">
+        <RecordPayment bookingId={paying} afterBooking onDone={onDone} />
+      </div>
+    );
 
   return (
     <Moving>
@@ -1196,20 +1210,6 @@ export function NewBooking({
                               {p.name}
                             </span>
                           </span>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setRooms((x) => ({ ...x, [p.key]: "" }))
-                            }
-                            className={cn(
-                              "h-8 cursor-pointer rounded-lg px-2.5 text-[12.5px] font-medium",
-                              value === ""
-                                ? "text-sunflower"
-                                : "text-ink-soft hover:text-ink",
-                            )}
-                          >
-                            {value === "" ? "Pick later" : "Clear"}
-                          </button>
                         </div>
                         {board === undefined ? (
                           <div className="h-24 rounded-xl bg-surface-2/60" />
@@ -1402,7 +1402,7 @@ export function NewBooking({
             Cancel
           </button>
           <button type="submit" disabled={!ready} className={primary}>
-            {saving ? "Booking" : "Book"}
+            {saving ? "Booking" : "Proceed to pay"}
           </button>
         </div>
 
@@ -1651,7 +1651,12 @@ function Faces({
   pets,
   size = 40,
 }: {
-  pets: { _id: string; name: string; species: "dog" | "cat" | "other" }[];
+  pets: {
+    _id: string;
+    name: string;
+    species: "dog" | "cat" | "other";
+    breed?: string;
+  }[];
   size?: number;
 }) {
   if (pets.length === 0) return null;
@@ -1659,7 +1664,12 @@ function Faces({
     <span className="flex shrink-0 -space-x-2">
       {pets.slice(0, 3).map((p) => (
         <span key={p._id} className="rounded-full ring-2 ring-app">
-          <PetMark name={p.name} species={p.species} size={size} />
+          <PetMark
+            name={p.name}
+            species={p.species}
+            breed={p.breed}
+            size={size}
+          />
         </span>
       ))}
     </span>

@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { AnimatePresence, motion } from "motion/react";
 import { Moving } from "@/components/still";
-import { useMutation, useQuery } from "convex/react";
+import { useConvex, useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import {
   ChevronLeft,
@@ -27,6 +27,11 @@ import { dayOf, primary } from "../enquiries/shared";
 import { MediaPicker, SentThumbs, useMediaTray } from "./media";
 import { TAGS, type Tag, composeMessage, istHour, joinAnd } from "./message";
 import { PetNames } from "@/components/app/pet-link";
+import {
+  TypingBubble,
+  useStillTyping,
+  useTypingPing,
+} from "@/components/chat/typing";
 import { PageHeader, PageTitle } from "@/components/app/page-header";
 
 type Stay = FunctionReturnType<typeof api.updates.lounge>[number];
@@ -44,9 +49,6 @@ type Thread = FunctionReturnType<typeof api.chat.thread>;
 // A soft spring with no bounce: the new screen eases in while the old one
 // fades out quickly underneath, so the two never fight for attention.
 const SLIDE = { type: "spring", duration: 0.55, bounce: 0 } as const;
-const FADE_OUT = { duration: 0.16, ease: "easeOut" } as const;
-// The pet's photo flies a little slower than the screens, so the eye follows it.
-const FLY = { type: "spring", duration: 0.62, bounce: 0.08 } as const;
 type Item = Thread["items"][number];
 
 /**
@@ -60,7 +62,27 @@ export function Updates() {
   const stays = useQuery(api.updates.lounge, { date: today });
   const params = useSearchParams();
   const [open, setOpen] = useState<string | null>(() => params.get("chat"));
+  // The screen can stay alive in the background between visits, so a new
+  // ?chat= (from a pet's profile or a notification) has to open that chat
+  // even when the screen was already mounted.
+  const asked = params.get("chat");
+  const [lastAsked, setLastAsked] = useState(asked);
+  if (asked !== lastAsked) {
+    setLastAsked(asked);
+    if (asked) setOpen(asked);
+  }
   const [q, setQ] = useState("");
+  const convex = useConvex();
+
+  // Starts loading the chat the moment a finger touches the tile, so it
+  // slides in already filled instead of swapping placeholders for messages.
+  const warm = (customerId: Id<"customers">) =>
+    convex.prewarmQuery({
+      query: api.chat.thread,
+      args: { customerId, limit: STEP },
+    });
+
+  const openChat = (customerId: Id<"customers">) => setOpen(customerId);
 
   useEffect(() => {
     const url = open ? `/updates?chat=${open}` : "/updates";
@@ -126,7 +148,11 @@ export function Updates() {
         <ul className="mt-8 grid grid-cols-2 gap-x-4 gap-y-6 sm:grid-cols-3 lg:grid-cols-5">
           {shown.map((s) => (
             <li key={s._id}>
-              <PetTile stay={s} onOpen={() => setOpen(s.customer._id)} />
+              <PetTile
+                stay={s}
+                onWarm={() => warm(s.customer._id)}
+                onOpen={() => openChat(s.customer._id)}
+              />
             </li>
           ))}
         </ul>
@@ -134,30 +160,32 @@ export function Updates() {
     </main>
   );
 
-  // Opening a chat: the grid slips left, the chat comes in from the right and
-  // the pet's photo flies into the header. Back runs it the other way.
+  // The chat slides in over the grid like a new screen. The grid never moves
+  // or unmounts underneath, so it stays steady and Back lands exactly where
+  // you were scrolled to.
   return (
     <Moving>
-      <AnimatePresence mode="popLayout" initial={false}>
-        {stay ? (
+      <div
+        className="isolate"
+        inert={Boolean(stay)}
+        aria-hidden={Boolean(stay)}
+      >
+        {grid}
+      </div>
+      <AnimatePresence initial={false}>
+        {stay && (
           <motion.div
             key="chat"
-            initial={{ opacity: 0, x: 20 }}
-            animate={{ opacity: 1, x: 0, transition: SLIDE }}
-            exit={{ opacity: 0, x: 8, transition: FADE_OUT }}
-            style={{ willChange: "transform, opacity" }}
+            initial={{ x: "100%" }}
+            animate={{ x: 0, transition: SLIDE }}
+            exit={{
+              x: "100%",
+              transition: { duration: 0.28, ease: [0.4, 0, 1, 1] },
+            }}
+            style={{ willChange: "transform" }}
+            className="fixed inset-x-0 top-[calc(4rem+1px+env(safe-area-inset-top))] bottom-(--bottom-bar) z-10 overscroll-contain bg-app shadow-[-24px_0_48px_-24px_rgb(0_0_0/0.8)] md:top-0 md:bottom-0 md:left-(--side-bar)"
           >
             <ChatScreen stay={stay} date={today} onBack={() => setOpen(null)} />
-          </motion.div>
-        ) : (
-          <motion.div
-            key="grid"
-            initial={{ opacity: 0, x: -20 }}
-            animate={{ opacity: 1, x: 0, transition: SLIDE }}
-            exit={{ opacity: 0, x: -8, transition: FADE_OUT }}
-            style={{ willChange: "transform, opacity" }}
-          >
-            {grid}
           </motion.div>
         )}
       </AnimatePresence>
@@ -172,12 +200,7 @@ function Face({ stay, size }: { stay: Stay; size: number }) {
     ? photoFor(pet.breed, pet.species === "other" ? undefined : pet.species)
     : undefined;
   return (
-    // Same id in the grid and the chat header, so the photo flies between
-    // them. The grey ring travels with it: nothing waits behind as a placeholder.
-    <motion.span
-      layoutId={`face-${stay.customer._id}`}
-      transition={FLY}
-      style={{ borderRadius: 9999 }}
+    <span
       className={cn(
         "relative z-10 block shrink-0 rounded-full bg-surface-2 group-hover:bg-line",
         size >= 80 ? "p-1" : "p-0.5",
@@ -195,16 +218,26 @@ function Face({ stay, size }: { stay: Stay; size: number }) {
       ) : (
         <PetMark name={pet.name} species={pet.species} size={size} />
       )}
-    </motion.span>
+    </span>
   );
 }
 
-function PetTile({ stay, onOpen }: { stay: Stay; onOpen: () => void }) {
+function PetTile({
+  stay,
+  onOpen,
+  onWarm,
+}: {
+  stay: Stay;
+  onOpen: () => void;
+  onWarm: () => void;
+}) {
   const last = stay.updates[0];
   return (
     <button
       type="button"
       onClick={onOpen}
+      onPointerEnter={onWarm}
+      onPointerDown={onWarm}
       className="group flex w-full cursor-pointer flex-col items-center gap-3 rounded-2xl px-2 pt-3 pb-3.5 text-center hover:bg-surface"
     >
       <span className="relative">
@@ -275,6 +308,17 @@ function ChatScreen({
   const box = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
   const phone = stay.customer.phone;
+  const ping = useMutation(api.typing.team);
+  useTypingPing(text, (on) => ping({ customerId: stay.customer._id, on }));
+  const theirs = useQuery(api.typing.parentState, {
+    customerId: stay.customer._id,
+  });
+  const typing = useStillTyping(theirs?.until);
+  // Keep the dots in view when they appear.
+  useEffect(() => {
+    const el = box.current;
+    if (typing && el) el.scrollTo({ top: el.scrollHeight });
+  }, [typing]);
 
   // Cursor goes straight into the message box once the chat has slid in.
   // Only on a computer: on a phone it would throw the keyboard over the chat.
@@ -344,7 +388,7 @@ function ChatScreen({
   }
 
   return (
-    <main className="mx-auto flex h-[calc(100dvh-var(--bottom-bar)-4rem-env(safe-area-inset-top))] w-full max-w-[820px] flex-col px-4 pt-4 pb-3 sm:px-8 md:h-dvh md:pt-8 md:pb-6">
+    <main className="mx-auto flex h-full w-full max-w-[820px] flex-col px-4 pt-4 pb-3 sm:px-8 md:pt-8 md:pb-6">
       <header className="flex shrink-0 items-center gap-3 border-b border-line pb-4">
         <button
           type="button"
@@ -378,7 +422,10 @@ function ChatScreen({
 
       <div
         ref={box}
-        className="min-h-0 flex-1 overflow-y-auto overscroll-contain py-4 [scrollbar-gutter:stable]"
+        className={cn(
+          "min-h-0 flex-1 overflow-y-auto overscroll-contain py-4 [scrollbar-gutter:stable]",
+          photoMode && "hidden",
+        )}
       >
         {thread === undefined ? (
           <div className="grid gap-3">
@@ -421,27 +468,15 @@ function ChatScreen({
             ))}
           </ol>
         )}
+        <AnimatePresence>
+          {typing && theirs && (
+            <TypingBubble key="typing" name={theirs.name} className="mt-2" />
+          )}
+        </AnimatePresence>
       </div>
 
       {photoMode ? (
-        <div className="max-h-[60%] shrink-0 overflow-y-auto overscroll-contain border-t border-line pt-4">
-          <div className="mb-3 flex items-center justify-between">
-            <p className="text-[14px] font-semibold text-ink">Photo update</p>
-            <button
-              type="button"
-              onClick={() => setPhotoMode(false)}
-              aria-label="Close photo update"
-              className="grid size-8 cursor-pointer place-items-center rounded-lg text-ink-soft hover:bg-surface-2 hover:text-ink"
-            >
-              <X className="size-4" />
-            </button>
-          </div>
-          <Composer
-            stay={stay}
-            date={date}
-            onSent={() => setPhotoMode(false)}
-          />
-        </div>
+        <Composer stay={stay} date={date} onClose={() => setPhotoMode(false)} />
       ) : (
         <div className="flex shrink-0 items-end gap-2 border-t border-line pt-3">
           <button
@@ -558,11 +593,11 @@ function Bubble({
 function Composer({
   stay,
   date,
-  onSent,
+  onClose,
 }: {
   stay: Stay;
   date: string;
-  onSent: () => void;
+  onClose: () => void;
 }) {
   const send = useMutation(api.updates.send);
   const tray = useMediaTray();
@@ -575,7 +610,7 @@ function Composer({
   const [busy, setBusy] = useState(false);
 
   const pets = stay.pets.filter((p) => petIds.includes(p._id));
-  const message = composeMessage({
+  const written = composeMessage({
     owner: stay.customer.name,
     pets,
     tags,
@@ -583,6 +618,10 @@ function Composer({
     hour,
   });
   const phone = stay.customer.phone;
+  // Photos or videos with nothing picked or typed go as they are, with only
+  // a short "Photo of Bruno" caption. No greeting needed.
+  const bare = tray.items.length > 0 && tags.length === 0 && !note.trim();
+  const message = bare ? "" : written;
 
   const togglePet = (id: Id<"pets">) =>
     setPetIds((ids) =>
@@ -636,7 +675,7 @@ function Composer({
       tray.clear();
       setTags([]);
       setNote("");
-      onSent();
+      onClose();
     } catch (err) {
       toast.error(
         err instanceof Error && err.message === "upload"
@@ -648,81 +687,141 @@ function Composer({
     }
   }
 
+  const files = tray.items.length;
+  const owner = stay.customer.name.split(" ")[0];
+  const label = busy
+    ? waiting
+      ? "Finishing upload"
+      : "Sending"
+    : files > 0
+      ? `Send ${files} ${files === 1 ? "file" : "files"} to ${owner}`
+      : `Send to ${owner}`;
+
+  // Takes over the chat: a title bar, the form, and Send always in reach.
   return (
-    <div className="grid gap-7">
-      {stay.pets.length > 1 && (
+    <div className="flex min-h-0 flex-1 flex-col">
+      <div className="flex shrink-0 items-center gap-3 pt-4 pb-3">
+        <div className="min-w-0 flex-1">
+          <p className="text-[17px] font-semibold tracking-[-0.01em] text-ink">
+            Photo update
+          </p>
+          <p className="truncate text-[13px] text-ink-soft">
+            Goes to {owner}&rsquo;s app
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={onClose}
+          disabled={busy}
+          aria-label="Close photo update"
+          className="grid size-10 shrink-0 cursor-pointer place-items-center rounded-xl text-ink-soft hover:bg-surface-2 hover:text-ink"
+        >
+          <X className="size-5" />
+        </button>
+      </div>
+
+      <div className="grid min-h-0 flex-1 content-start gap-7 overflow-y-auto overscroll-contain pt-2 pb-6">
+        {stay.pets.length > 1 && (
+          <div>
+            <p className="mb-2.5 text-[13.5px] font-medium text-ink">About</p>
+            <div className="flex flex-wrap gap-2">
+              {stay.pets.map((p) => {
+                const on = petIds.includes(p._id);
+                return (
+                  <button
+                    key={p._id}
+                    type="button"
+                    aria-pressed={on}
+                    onClick={() => togglePet(p._id)}
+                    className={cn(
+                      "flex h-11 cursor-pointer items-center gap-2 rounded-full border pr-4 pl-1 text-[14px] font-medium transition-colors",
+                      on
+                        ? "border-sunflower/70 bg-sunflower/12 text-sunflower"
+                        : "border-line bg-surface text-ink-soft hover:bg-surface-2",
+                    )}
+                  >
+                    <span className={cn(!on && "opacity-50")}>
+                      <PetMark
+                        name={p.name}
+                        species={p.species}
+                        breed={p.breed}
+                        size={34}
+                      />
+                    </span>
+                    {p.name}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        <MediaPicker tray={tray} disabled={busy} />
+
         <div>
-          <p className="mb-2 text-[13.5px] font-medium text-ink">About</p>
+          <p className="mb-2.5 text-[13.5px] font-medium text-ink">
+            What happened
+          </p>
           <div className="flex flex-wrap gap-2">
-            {stay.pets.map((p) => (
+            {TAGS.map((t) => (
               <button
-                key={p._id}
+                key={t}
                 type="button"
-                aria-pressed={petIds.includes(p._id)}
-                onClick={() => togglePet(p._id)}
-                className={chip(petIds.includes(p._id))}
+                aria-pressed={tags.includes(t)}
+                onClick={() => toggleTag(t)}
+                className={chip(tags.includes(t))}
               >
-                {p.name}
+                {t}
               </button>
             ))}
           </div>
         </div>
-      )}
 
-      <MediaPicker tray={tray} disabled={busy} />
+        <div>
+          <label
+            htmlFor="update-note"
+            className="mb-2.5 block text-[13.5px] font-medium text-ink"
+          >
+            A line from you{" "}
+            <span className="font-normal text-ink-soft">(optional)</span>
+          </label>
+          <textarea
+            id="update-note"
+            rows={2}
+            maxLength={500}
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+            placeholder="Ate everything and made a new friend."
+            className={cn(field, "h-auto resize-none py-3 leading-relaxed")}
+          />
+        </div>
 
-      <div>
-        <p className="mb-2 text-[13.5px] font-medium text-ink">What happened</p>
-        <div className="flex flex-wrap gap-2">
-          {TAGS.map((t) => (
-            <button
-              key={t}
-              type="button"
-              aria-pressed={tags.includes(t)}
-              onClick={() => toggleTag(t)}
-              className={chip(tags.includes(t))}
-            >
-              {t}
-            </button>
-          ))}
+        <div>
+          <p className="mb-2.5 text-[13.5px] font-medium text-ink">
+            {owner} will see
+          </p>
+          {bare ? (
+            <p className="text-[14px] text-ink-soft">
+              Just the {tray.items.length === 1 ? "file" : "files"}, no message.
+              Pick what happened or add a line to send words too.
+            </p>
+          ) : (
+            <p className="max-w-[460px] rounded-2xl rounded-tl-md bg-[#1d3324] px-4 py-3 text-[14.5px] leading-relaxed whitespace-pre-line text-[#e4efe2]">
+              {message}
+            </p>
+          )}
         </div>
       </div>
 
-      <div>
-        <label
-          htmlFor="update-note"
-          className="mb-2 block text-[13.5px] font-medium text-ink"
-        >
-          A line from you{" "}
-          <span className="font-normal text-ink-soft">(optional)</span>
-        </label>
-        <textarea
-          id="update-note"
-          rows={2}
-          maxLength={500}
-          value={note}
-          onChange={(e) => setNote(e.target.value)}
-          placeholder="Ate everything and made a new friend."
-          className={cn(field, "h-auto resize-none py-3 leading-relaxed")}
-        />
-      </div>
-
-      <div>
-        <p className="mb-2 text-[13.5px] font-medium text-ink">Preview</p>
-        <p className="max-w-[460px] rounded-2xl rounded-tl-md bg-[#1d3324] px-4 py-3 text-[14.5px] leading-relaxed whitespace-pre-line text-[#e4efe2]">
-          {message}
-        </p>
-      </div>
-
-      <div className="flex items-center gap-3">
+      <div className="shrink-0 border-t border-line pt-3">
         <button
           type="button"
           onClick={() => void go(false)}
           disabled={busy}
-          className={cn(primary, "h-12 w-full sm:h-10 sm:w-auto")}
+          className={cn(primary, "h-12 w-full text-[15px]")}
         >
           <Send className="size-4" />
-          {busy && waiting ? "Finishing upload" : "Send"}
+          {label}
         </button>
       </div>
     </div>

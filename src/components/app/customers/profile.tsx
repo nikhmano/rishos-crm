@@ -1,10 +1,12 @@
 "use client";
 
+import { petCode } from "@/convex/lib/petId";
 import { useState, type ReactNode } from "react";
 import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { ConvexError } from "convex/values";
-import { Phone, Plus } from "lucide-react";
+import Link from "next/link";
+import { MessageCircle, Phone, Plus } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "@/convex/_generated/api";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
@@ -14,7 +16,15 @@ import { errorText } from "@/lib/convex-error";
 import { stayLabel, today } from "@/lib/day";
 import { formatInr } from "@/lib/inr";
 import { cn } from "@/lib/utils";
-import { Choice, Label, PetMark, Shimmer, StatusPill, field, formatPhone } from "../kit";
+import {
+  Choice,
+  Label,
+  PetMark,
+  Shimmer,
+  StatusPill,
+  field,
+  formatPhone,
+} from "../kit";
 import { useMe } from "../me";
 import { outline, quiet } from "../enquiries/shared";
 import {
@@ -29,6 +39,7 @@ import {
   speciesWord,
 } from "./shared";
 import { AppLink } from "./app-link";
+import { History } from "./history";
 import { TagEditor } from "./tags";
 import { Vaccines } from "./vaccines";
 
@@ -149,12 +160,20 @@ export function PetProfile({
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex items-center gap-4 px-6 pt-7 pb-6">
-        <PetMark name={pet.name} species={pet.species} size={56} />
+        <PetMark
+          name={pet.name}
+          species={pet.species}
+          breed={pet.breed}
+          size={72}
+        />
         <div className="min-w-0">
+          <p className="text-[13px] font-semibold tracking-[0.02em] text-sunflower tabular-nums">
+            {pet.num ? petCode(pet.num) : "No Pet ID"}
+          </p>
           <SheetTitle className="truncate font-heading text-[24px] font-semibold tracking-[-0.02em] text-ink">
             {pet.name}
           </SheetTitle>
-          <SheetDescription className="mt-0.5 truncate text-[13.5px] text-ink-soft">
+          <SheetDescription className="mt-0.5 text-[13.5px] text-ink-soft">
             {line}
           </SheetDescription>
         </div>
@@ -166,6 +185,8 @@ export function PetProfile({
           owner={owner}
           petName={pet.name}
           others={data.others}
+          // Chats live in Updates, for families with a pet staying now.
+          chat={data.stays.some((s) => s.status === "checked_in")}
           onSwitch={onSwitch}
           onAddPet={() => onAddPet({ id: owner._id, name: owner.name })}
         />
@@ -173,6 +194,7 @@ export function PetProfile({
         <Health key={`h${pet._id}`} pet={pet} shots={data.vaccinations} />
         <Care key={`c${pet._id}`} pet={pet} />
         <Stays stays={data.stays} />
+        <History key={`hist${pet._id}`} petId={pet._id} />
         <Archive pet={pet} onDone={onClose} />
       </div>
     </div>
@@ -185,12 +207,19 @@ function Owner({
   owner,
   petName,
   others,
+  chat,
   onSwitch,
   onAddPet,
 }: {
   owner: Doc<"customers">;
+  chat: boolean;
   petName: string;
-  others: { _id: Id<"pets">; name: string; species: Pet["species"] }[];
+  others: {
+    _id: Id<"pets">;
+    name: string;
+    species: Pet["species"];
+    breed?: string;
+  }[];
   onSwitch: (id: Id<"pets">) => void;
   onAddPet: () => void;
 }) {
@@ -215,12 +244,34 @@ function Owner({
     <Section title="Owner" action={ed.action}>
       {d ? (
         <div className="grid gap-4 sm:grid-cols-2">
-          <Input label="Name" value={d.name} onChange={(name) => ed.set({ name })} />
-          <Input label="Phone" value={d.phone} onChange={(phone) => ed.set({ phone })} tel />
-          <Input label="Other phone" value={d.altPhone} onChange={(altPhone) => ed.set({ altPhone })} tel />
-          <Input label="Email" value={d.email} onChange={(email) => ed.set({ email })} />
+          <Input
+            label="Name"
+            value={d.name}
+            onChange={(name) => ed.set({ name })}
+          />
+          <Input
+            label="Phone"
+            value={d.phone}
+            onChange={(phone) => ed.set({ phone })}
+            tel
+          />
+          <Input
+            label="Other phone"
+            value={d.altPhone}
+            onChange={(altPhone) => ed.set({ altPhone })}
+            tel
+          />
+          <Input
+            label="Email"
+            value={d.email}
+            onChange={(email) => ed.set({ email })}
+          />
           <div className="sm:col-span-2">
-            <Input label="Address" value={d.address} onChange={(address) => ed.set({ address })} />
+            <Input
+              label="Address"
+              value={d.address}
+              onChange={(address) => ed.set({ address })}
+            />
           </div>
           <div className="sm:col-span-2">
             <Label htmlFor="owner-notes">Notes</Label>
@@ -242,7 +293,13 @@ function Owner({
                 {owner.altPhone && `, ${formatPhone(owner.altPhone)}`}
               </p>
             </div>
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
+              {chat && (
+                <Link href={`/updates?chat=${owner._id}`} className={outline}>
+                  <MessageCircle className="size-3.5" />
+                  Chat
+                </Link>
+              )}
               <a href={`tel:+91${owner.phone}`} className={outline}>
                 <Phone className="size-3.5" />
                 Call
@@ -294,7 +351,12 @@ function Owner({
               onClick={() => onSwitch(p._id)}
               className="inline-flex h-9 cursor-pointer items-center gap-2 rounded-full border border-line pr-3.5 pl-1.5 text-[13.5px] font-medium text-ink transition-colors hover:bg-surface-2"
             >
-              <PetMark name={p.name} species={p.species} size={24} />
+              <PetMark
+                name={p.name}
+                species={p.species}
+                breed={p.breed}
+                size={24}
+              />
               {p.name}
             </button>
           ))}
@@ -352,7 +414,11 @@ function Details({ pet }: { pet: Pet }) {
     <Section title="Details" action={ed.action}>
       {d ? (
         <div className="grid gap-4 sm:grid-cols-2">
-          <Input label="Name" value={d.name} onChange={(name) => ed.set({ name })} />
+          <Input
+            label="Name"
+            value={d.name}
+            onChange={(name) => ed.set({ name })}
+          />
           <div>
             <Label htmlFor="pet-breed">Breed</Label>
             <BreedPicker
@@ -378,7 +444,9 @@ function Details({ pet }: { pet: Pet }) {
             <Label>Neutered</Label>
             <Choice
               label="Neutered"
-              value={d.neutered === undefined ? undefined : d.neutered ? "yes" : "no"}
+              value={
+                d.neutered === undefined ? undefined : d.neutered ? "yes" : "no"
+              }
               options={[
                 { value: "yes", label: "Yes" },
                 { value: "no", label: "No" },
@@ -399,22 +467,42 @@ function Details({ pet }: { pet: Pet }) {
           <Input
             label="Weight in kg"
             value={d.weight}
-            onChange={(weight) => ed.set({ weight: weight.replace(/[^\d.]/g, "") })}
+            onChange={(weight) =>
+              ed.set({ weight: weight.replace(/[^\d.]/g, "") })
+            }
             decimal
           />
-          <Input label="Vet" value={d.vetName} onChange={(vetName) => ed.set({ vetName })} />
-          <Input label="Vet's phone" value={d.vetPhone} onChange={(vetPhone) => ed.set({ vetPhone })} tel />
+          <Input
+            label="Vet"
+            value={d.vetName}
+            onChange={(vetName) => ed.set({ vetName })}
+          />
+          <Input
+            label="Vet's phone"
+            value={d.vetPhone}
+            onChange={(vetPhone) => ed.set({ vetPhone })}
+            tel
+          />
         </div>
       ) : (
         <div className="grid grid-cols-2 gap-x-6 gap-y-5">
           <Fact label="Breed">{pet.breed}</Fact>
-          <Fact label="Sex">{pet.sex && (pet.sex === "male" ? "Male" : "Female")}</Fact>
-          <Fact label="Birthday">
-            {pet.birthDate && `${dateText(pet.birthDate)}, ${ageText(pet.birthDate)}`}
+          <Fact label="Sex">
+            {pet.sex && (pet.sex === "male" ? "Male" : "Female")}
           </Fact>
-          <Fact label="Weight">{pet.weightKg !== undefined && `${pet.weightKg} kg`}</Fact>
+          <Fact label="Birthday">
+            {pet.birthDate &&
+              `${dateText(pet.birthDate)}, ${ageText(pet.birthDate)}`}
+          </Fact>
+          <Fact label="Weight">
+            {pet.weightKg !== undefined && `${pet.weightKg} kg`}
+          </Fact>
           <Fact label="Neutered">
-            {pet.neutered === undefined ? undefined : pet.neutered ? "Yes" : "No"}
+            {pet.neutered === undefined
+              ? undefined
+              : pet.neutered
+                ? "Yes"
+                : "No"}
           </Fact>
           <Fact label="Vet">
             {(pet.vetName || pet.vetPhone) &&
@@ -492,7 +580,9 @@ function Health({ pet, shots }: { pet: Pet; shots: Doc<"vaccinations">[] }) {
           </div>
         ) : (
           <div className="grid grid-cols-2 gap-x-6 gap-y-5">
-            <Fact label="Last dewormed">{pet.dewormedOn && dateText(pet.dewormedOn)}</Fact>
+            <Fact label="Last dewormed">
+              {pet.dewormedOn && dateText(pet.dewormedOn)}
+            </Fact>
             <Fact label="Last tick treatment">
               {pet.tickTreatedOn && dateText(pet.tickTreatedOn)}
             </Fact>
@@ -528,7 +618,11 @@ function Care({ pet }: { pet: Pet }) {
   const fields = [
     { key: "feeding", label: "Feeding", hint: "What, how much and when" },
     { key: "medication", label: "Medication", hint: "Given during a stay" },
-    { key: "behaviourNotes", label: "Behaviour", hint: "With people, dogs, cats" },
+    {
+      key: "behaviourNotes",
+      label: "Behaviour",
+      hint: "With people, dogs, cats",
+    },
   ] as const;
 
   return (
@@ -625,7 +719,11 @@ function Archive({ pet, onDone }: { pet: Pet; onDone: () => void }) {
           }
         }}
         onBlur={() => setSure(false)}
-        className={cn(quiet, "-ml-4", sure && "text-terracotta hover:text-terracotta")}
+        className={cn(
+          quiet,
+          "-ml-4",
+          sure && "text-terracotta hover:text-terracotta",
+        )}
       >
         {sure ? "Tap again to archive" : `Archive ${pet.name}`}
       </button>

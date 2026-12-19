@@ -125,7 +125,7 @@ function ShotLine({ shot, now }: { shot: { vaccine: string; dueOn: string }; now
           ? `${shot.vaccine} shot due tomorrow`
           : `${shot.vaccine} shot due ${dayMonth(shot.dueOn)}`;
   return (
-    <p className={cn("mt-1 flex items-center gap-1.5 text-[13px] font-medium", left < 0 ? "text-[#c4502e]" : "text-[#9a7400]")}>
+    <p className={cn("mt-1 flex items-center gap-1.5 text-[13px] font-medium", left < 0 ? "text-[#ff8a65]" : "text-sunflower")}>
       <Syringe className="size-3.5 shrink-0" aria-hidden />
       <span className="truncate">{text}</span>
     </p>

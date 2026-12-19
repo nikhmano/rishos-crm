@@ -10,11 +10,11 @@ export const metadata: Metadata = {
   description: "Your pet's day at Risho's Paw Lounge.",
   manifest: "/parent.webmanifest",
   robots: { index: false, follow: false },
-  appleWebApp: { capable: true, title: "Paw Lounge", statusBarStyle: "default" },
+  appleWebApp: { capable: true, title: "Paw Lounge", statusBarStyle: "black" },
 };
 
 export const viewport: Viewport = {
-  themeColor: "#fafaf7",
+  themeColor: "#000000",
 };
 
 export default function ParentLayout({ children }: { children: ReactNode }) {

@@ -1,9 +1,10 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import { useRouter } from "next/navigation";
 import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
-import { QrCode, Search, Send } from "lucide-react";
+import { Banknote, QrCode, Search, Send } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
@@ -69,23 +70,34 @@ export const petsText = (pets: string[]) =>
 export function RecordPayment({
   bookingId,
   invoiceId,
+  afterBooking,
   onDone,
 }: {
   bookingId?: Id<"bookings">;
+  /** Straight after Add booking: pay for the whole stay up front. */
+  afterBooking?: boolean;
   /** A stand-alone invoice being paid from its own page. */
   invoiceId?: Id<"invoices">;
   onDone: () => void;
 }) {
   if (invoiceId)
     return <InvoicePayment invoiceId={invoiceId} onDone={onDone} />;
-  return <StayPayment bookingId={bookingId} onDone={onDone} />;
+  return (
+    <StayPayment
+      bookingId={bookingId}
+      afterBooking={afterBooking}
+      onDone={onDone}
+    />
+  );
 }
 
 function StayPayment({
   bookingId,
+  afterBooking = false,
   onDone,
 }: {
   bookingId?: Id<"bookings">;
+  afterBooking?: boolean;
   onDone: () => void;
 }) {
   const balances = useQuery(api.payments.balances);
@@ -96,6 +108,19 @@ function StayPayment({
   const remove = useMutation(api.payments.remove);
   const sendForm = useSendForm();
   const startRequest = useMutation(api.razorpay.start);
+  const openSheets = useMutation(api.sheets.openForBooking);
+  const router = useRouter();
+  // After Add booking, paying leads straight into the admission sheet.
+  const toSheet = async () => {
+    if (!bookingId) return onDone();
+    try {
+      const id = await openSheets({ bookingId });
+      router.push(`/sheets/${id}`);
+    } catch (err) {
+      toast.error(errorText(err));
+    }
+    onDone();
+  };
 
   const [picked, setPicked] = useState<Pick | undefined>(
     bookingId ? { kind: "booking", id: bookingId } : undefined,
@@ -121,6 +146,13 @@ function StayPayment({
       ? enquiries?.find((e) => e.enquiryId === picked.id)
       : undefined;
   const chosen = booking ?? enquiry;
+  // A stay is only owed once the pet arrives, but paying right after booking
+  // takes the whole stay up front.
+  const stayDue = booking
+    ? afterBooking
+      ? Math.max(0, (booking.totalPaise ?? 0) - booking.paidPaise)
+      : (booking.duePaise ?? 0)
+    : 0;
 
   // Start the bill the first time something is chosen: what's left on the
   // stay, and the dog's size from its weight.
@@ -131,7 +163,7 @@ function StayPayment({
     const dog = booking?.petInfo.find((p) => p.species === "dog");
     setBill(
       emptyBill(
-        booking?.duePaise ? booking.duePaise / 100 : undefined,
+        stayDue ? stayDue / 100 : undefined,
         sizeFromKg(dog?.weightKg ?? undefined),
       ),
     );
@@ -166,7 +198,7 @@ function StayPayment({
     api.refunds.creditBalance,
     booking ? { customerId: booking.customerId } : "skip",
   );
-  const hasStay = (booking?.duePaise ?? 0) > 0;
+  const hasStay = stayDue > 0;
   const total = billFor(bill, hasStay);
   const overCredit =
     manual && method === "credit" && total.totalPaise > (credit ?? 0);
@@ -205,6 +237,11 @@ function StayPayment({
         note: note.trim() || undefined,
       });
       const stay = booking?.bookingId;
+      if (afterBooking) {
+        toast(`${formatInr(total.totalPaise)} from ${chosen.owner} saved`);
+        await toSheet();
+        return;
+      }
       toast(`${formatInr(total.totalPaise)} from ${chosen.owner} saved`, {
         duration: stay ? 10000 : undefined,
         cancel: { label: "Undo", onClick: () => void remove({ id }) },
@@ -222,21 +259,26 @@ function StayPayment({
     }
   };
 
+  // Inside the booking pop-up there's no sheet, so plain headings there.
+  const Title = afterBooking ? "h2" : SheetTitle;
+  const Description = afterBooking ? "p" : SheetDescription;
   const header = (
     <div className="px-6 pt-7 pb-6">
-      <SheetTitle className="flex items-center gap-2.5 font-heading text-[22px] font-semibold tracking-[-0.02em] text-ink">
-        Record payment
+      <Title className="flex items-center gap-2.5 font-heading text-[22px] font-semibold tracking-[-0.02em] text-ink">
+        {afterBooking ? "Proceed to pay" : "Record payment"}
         {rzpMode === "test" && (
           <span className="rounded-full border border-sunflower/40 bg-sunflower/10 px-2.5 py-0.5 font-sans text-[12px] font-semibold tracking-normal text-sunflower">
             Razorpay test mode
           </span>
         )}
-      </SheetTitle>
-      <SheetDescription className="mt-1 text-[13.5px] text-ink-soft">
+      </Title>
+      <Description className="mt-1 text-[13.5px] text-ink-soft">
         {requestId
           ? "Through Razorpay."
-          : "Tick what they're paying for, then take the money."}
-      </SheetDescription>
+          : afterBooking
+            ? "Booked. Pick how they're paying."
+            : "Tick what they're paying for, then take the money."}
+      </Description>
     </div>
   );
 
@@ -255,6 +297,7 @@ function StayPayment({
             }
             onBack={() => setRequestId(undefined)}
             onDone={onDone}
+            onPaid={afterBooking ? () => void toSheet() : undefined}
           />
         </div>
       </div>
@@ -471,6 +514,50 @@ function StayPayment({
             >
               {saving ? "Saving" : "Save payment"}
             </button>
+          </div>
+        ) : afterBooking && chosen ? (
+          <div className="grid gap-2">
+            <div className="grid grid-cols-3 gap-2">
+              <button
+                type="button"
+                disabled={!ready || saving}
+                onClick={() => void ask("qr")}
+                className={cn(
+                  outline,
+                  "h-14 flex-col gap-1 rounded-xl text-[13.5px]",
+                )}
+              >
+                <QrCode className="size-5" />
+                UPI QR
+              </button>
+              <button
+                type="button"
+                disabled={!ready || saving}
+                onClick={() => void ask("link")}
+                className={cn(
+                  outline,
+                  "h-14 flex-col gap-1 rounded-xl text-[13.5px]",
+                )}
+              >
+                <Send className="size-5" />
+                Payment link
+              </button>
+              <button
+                type="button"
+                disabled={!ready || saving}
+                onClick={() => {
+                  setMethod("cash");
+                  setManual(true);
+                }}
+                className={cn(
+                  outline,
+                  "h-14 flex-col gap-1 rounded-xl text-[13.5px]",
+                )}
+              >
+                <Banknote className="size-5" />
+                Cash
+              </button>
+            </div>
           </div>
         ) : (
           <div className="flex items-center gap-2">

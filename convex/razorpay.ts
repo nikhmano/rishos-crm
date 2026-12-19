@@ -186,7 +186,12 @@ export const opened = internalMutation({
   handler: async (ctx, { id, razorpayId, url }) => {
     const r = await ctx.db.get("payRequests", id);
     if (!r) return false;
-    await ctx.db.patch("payRequests", id, { razorpayId, url });
+    await ctx.db.patch("payRequests", id, {
+      razorpayId,
+      url,
+      qrFromLink:
+        r.kind === "qr" && razorpayId.startsWith("plink_") ? true : undefined,
+    });
     // Cancelled while Razorpay was making it: close it there too.
     if (r.status !== "creating") return false;
     await ctx.db.patch("payRequests", id, { status: "waiting" });
@@ -296,7 +301,25 @@ export const create = internalAction({
     try {
       let razorpayId: string;
       let url: string;
-      if (r.kind === "qr") {
+      if (r.kind === "qr" && test) {
+        const pl = await rzp<PaymentLink>("payment_links/", {
+          method: "POST",
+          body: {
+            amount: r.amountPaise,
+            currency: "INR",
+            description: forWhat(r.pets, r.items) || "Risho's Paw Lounge",
+            reference_id: id.slice(-40),
+            notify: { sms: false, email: false },
+            expire_by: Math.max(
+              Math.floor(r.expiresAt / 1000),
+              Math.floor(Date.now() / 1000) + 20 * 60,
+            ),
+            notes,
+          },
+        });
+        razorpayId = pl.id;
+        url = pl.short_url;
+      } else if (r.kind === "qr") {
         const qr = await rzp<QrCode>("payments/qr_codes", {
           method: "POST",
           body: {
@@ -380,7 +403,7 @@ type Look =
 
 /** Where a QR code or link stands on Razorpay right now. */
 async function look(kind: "qr" | "link", razorpayId: string): Promise<Look> {
-  if (kind === "qr") {
+  if (kind === "qr" && !razorpayId.startsWith("plink_")) {
     const qr = await rzp<QrCode>(`payments/qr_codes/${razorpayId}`);
     if (qr.payments_amount_received > 0) {
       const list = await rzp<{
@@ -460,7 +483,7 @@ export const closeOnRazorpay = internalAction({
   },
   handler: async (ctx, { id, kind, razorpayId }) => {
     await rzp(
-      kind === "qr"
+      kind === "qr" && !razorpayId.startsWith("plink_")
         ? `payments/qr_codes/${razorpayId}/close`
         : `payment_links/${razorpayId}/cancel`,
       { method: "POST" },

@@ -6,6 +6,7 @@ import { StaffSignIn } from "@/components/staff-sign-in";
 import { NoKeyboard } from "@/components/no-keyboard";
 import { Still } from "@/components/still";
 import { photos } from "@/lib/photos";
+import { PhoneInstall } from "@/components/phone-install";
 
 /**
  * The sign-in screen lives in a layout shared by "/" (pick a face) and
@@ -52,7 +53,7 @@ export default function SignInLayout({ children }: { children: ReactNode }) {
           </Still>
         </GlassCard>
       </div>
-      {children}
+      <PhoneInstall>{children}</PhoneInstall>
     </main>
   );
 }

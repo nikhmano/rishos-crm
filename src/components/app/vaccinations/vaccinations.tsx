@@ -32,8 +32,8 @@ export function Vaccinations() {
   return (
     <main className="animate-in fade-in mx-auto w-full max-w-[1120px] px-5 pt-4 pb-20 duration-500 sm:px-8 lg:pt-8">
       <PageHeader className="flex flex-wrap items-end justify-between gap-4">
-        <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
-          <PageTitle>Vaccinations</PageTitle>
+        <div className="flex flex-col items-start gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-6">
+          <PageTitle>Meds</PageTitle>
           <SectionSwitch group="meds" />
         </div>
       </PageHeader>

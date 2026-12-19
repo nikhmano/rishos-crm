@@ -64,7 +64,12 @@ function PetNames({ stay }: { stay: Stay }) {
       <div className="flex -space-x-2">
         {stay.pets.slice(0, 3).map((p) => (
           <span key={p._id} className="rounded-full ring-2 ring-surface">
-            <PetMark name={p.name} species={p.species} size={36} />
+            <PetMark
+              name={p.name}
+              species={p.species}
+              breed={p.breed}
+              size={36}
+            />
           </span>
         ))}
       </div>
@@ -233,7 +238,12 @@ export function CareCard({
   return (
     <Panel className="p-4 sm:p-5">
       <div className="flex items-start gap-3">
-        <PetMark name={pet.name} species={pet.species} size={44} />
+        <PetMark
+          name={pet.name}
+          species={pet.species}
+          breed={pet.breed}
+          size={44}
+        />
         <div className="min-w-0 flex-1">
           <div className="flex items-baseline justify-between gap-3">
             <Link

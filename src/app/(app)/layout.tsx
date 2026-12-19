@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { ConvexClientProvider } from "@/components/convex-provider";
 import { AppShell } from "@/components/app/shell";
 import { currentStaff } from "@/lib/session";
+import { PhoneInstall } from "@/components/phone-install";
 
 // Every screen after sign-in. The background colour is the same one the sign-in
 // screen fades to, so the hand-off has no flash.
@@ -10,7 +11,9 @@ export default function SignedInLayout({ children }: { children: ReactNode }) {
   return (
     <div className="relative isolate flex min-h-[100dvh] flex-1 flex-col bg-app text-ink">
       <Suspense fallback={null}>
-        <Gate>{children}</Gate>
+        <PhoneInstall>
+          <Gate>{children}</Gate>
+        </PhoneInstall>
       </Suspense>
     </div>
   );
@@ -22,7 +25,9 @@ async function Gate({ children }: { children: ReactNode }) {
   return (
     // Keyed by person: a new sign-in gets a fresh database connection and token.
     <ConvexClientProvider key={me.id}>
-      <AppShell me={{ id: me.id, name: me.name, role: me.role, access: me.access }}>
+      <AppShell
+        me={{ id: me.id, name: me.name, role: me.role, access: me.access }}
+      >
         {children}
       </AppShell>
     </ConvexClientProvider>

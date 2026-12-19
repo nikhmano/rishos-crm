@@ -90,7 +90,7 @@ export function PetPage() {
               <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
                 {pet.vetName}
                 {pet.vetPhone && (
-                  <a href={`tel:${pet.vetPhone}`} className="inline-flex items-center gap-1 text-[#2f4fb8] tabular-nums">
+                  <a href={`tel:${pet.vetPhone}`} className="inline-flex items-center gap-1 text-pillar-ink tabular-nums">
                     <Phone className="size-3.5" />
                     {pet.vetPhone}
                   </a>
@@ -140,7 +140,7 @@ export function PetPage() {
                     <span
                       className={cn(
                         "shrink-0 text-right text-[13.5px] tabular-nums",
-                        late ? "text-[#c4502e]" : soon ? "text-[#9a7400]" : "text-ink",
+                        late ? "text-[#ff8a65]" : soon ? "text-sunflower" : "text-ink",
                       )}
                     >
                       {late ? "Overdue" : left === 0 ? "Due today" : soon ? "Due soon" : "Next due"}
@@ -170,9 +170,9 @@ export function PetPage() {
                   className={cn(
                     "shrink-0 rounded-full px-2.5 py-1 text-[12px] font-semibold",
                     s.status === "checked_in"
-                      ? "bg-lawn/15 text-[#2f7a2b]"
+                      ? "bg-lawn/15 text-[#8fd08b]"
                       : s.status === "booked"
-                        ? "bg-[#e6ecfc] text-[#2f4fb8]"
+                        ? "bg-pillar/15 text-pillar-ink"
                         : "bg-surface-2 text-ink-soft",
                   )}
                 >

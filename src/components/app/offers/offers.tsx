@@ -50,8 +50,8 @@ export function Offers() {
     <main className="animate-in fade-in mx-auto w-full max-w-[1120px] px-5 pt-4 pb-20 duration-500 sm:px-8 lg:pt-8">
       <PageHeader className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
-            <PageTitle>Offers</PageTitle>
+          <div className="flex flex-col items-start gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-6">
+            <PageTitle>Invoice</PageTitle>
             <SectionSwitch group="invoice" />
           </div>
           <p className="mt-1.5 text-[15px] text-ink-soft">

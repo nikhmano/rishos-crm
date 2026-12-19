@@ -1,6 +1,8 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import { useMutation, useQuery } from "convex/react";
+import QRCode from "qrcode";
 import { Check, LoaderCircle, MessageCircle } from "lucide-react";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
@@ -20,14 +22,23 @@ export function PayRequest({
   pets,
   onBack,
   onDone,
+  onPaid,
 }: {
   id: Id<"payRequests">;
   who: string;
   pets: string;
   onBack: () => void;
   onDone: () => void;
+  /** Moves on by itself a moment after the money lands. */
+  onPaid?: () => void;
 }) {
   const r = useQuery(api.razorpay.get, { id });
+  const paid = r?.status === "paid";
+  useEffect(() => {
+    if (!paid || !onPaid) return;
+    const t = window.setTimeout(onPaid, 1600);
+    return () => window.clearTimeout(t);
+  }, [paid, onPaid]);
   const cancel = useMutation(api.razorpay.cancel);
   const sendForm = useSendForm();
 
@@ -51,7 +62,11 @@ export function PayRequest({
                 Send admission form
               </button>
             )}
-            <button type="button" onClick={onDone} className={cn(primary, "min-w-32")}>
+            <button
+              type="button"
+              onClick={onDone}
+              className={cn(primary, "min-w-32")}
+            >
               Done
             </button>
           </>
@@ -67,6 +82,12 @@ export function PayRequest({
           <p className="mt-1 text-[14px] text-ink-soft">
             Paid by {who}. Saved in Payments.
           </p>
+          {onPaid && (
+            <p className="mt-4 flex items-center gap-2 text-[13.5px] text-ink-soft">
+              <LoaderCircle className="size-4 animate-spin" />
+              Opening the admission sheet
+            </p>
+          )}
         </div>
         <Lines items={r.items} />
       </Shell>
@@ -81,7 +102,11 @@ export function PayRequest({
             <button type="button" onClick={onDone} className={quiet}>
               Close
             </button>
-            <button type="button" onClick={onBack} className={cn(primary, "min-w-32")}>
+            <button
+              type="button"
+              onClick={onBack}
+              className={cn(primary, "min-w-32")}
+            >
               Try again
             </button>
           </>
@@ -135,7 +160,9 @@ export function PayRequest({
 
         {r.kind === "qr" ? (
           <div className="mt-6 grid size-64 place-items-center overflow-hidden rounded-2xl bg-white">
-            {waiting && r.url ? (
+            {waiting && r.url && r.qrFromLink ? (
+              <LinkQr url={r.url} label={`QR code for ${amount}`} />
+            ) : waiting && r.url ? (
               // Razorpay's own QR image, made for this exact amount.
               // eslint-disable-next-line @next/next/no-img-element
               <img
@@ -153,23 +180,21 @@ export function PayRequest({
             {waiting ? (
               <>
                 <p className="text-[14.5px] font-medium text-ink">
-                  Payment link sent
+                  Payment link ready
                 </p>
                 <p className="mt-1 text-[13.5px] text-ink-soft">
-                  Razorpay texted it to {formatPhone(r.sentTo!.phone)}
-                  {r.sentTo!.email ? ` and emailed ${r.sentTo!.email}` : ""}.
+                  Share it with {who} on WhatsApp,{" "}
+                  {formatPhone(r.sentTo!.phone)}.
                 </p>
                 {whatsapp && (
                   <a
                     href={whatsapp}
                     target="_blank"
                     rel="noreferrer"
-                    className={cn(
-                      "mt-4 inline-flex h-10 items-center gap-2 rounded-xl border border-line px-4 text-[14px] font-medium text-ink transition-colors hover:bg-surface-2",
-                    )}
+                    className={cn(primary, "mt-4 w-full justify-center")}
                   >
-                    <MessageCircle className="size-4 text-lawn" />
-                    Send on WhatsApp
+                    <MessageCircle className="size-4" />
+                    Share on WhatsApp
                   </a>
                 )}
               </>
@@ -249,5 +274,30 @@ function Centre({ children }: { children: React.ReactNode }) {
     <div className="grid h-full place-items-center text-[14px] text-ink-soft">
       {children ?? <LoaderCircle className="size-5 animate-spin" />}
     </div>
+  );
+}
+
+/** A payment link drawn as a QR code: scanning it opens Razorpay's checkout. */
+function LinkQr({ url, label }: { url: string; label: string }) {
+  const [src, setSrc] = useState<{ url: string; data: string } | null>(null);
+  useEffect(() => {
+    let live = true;
+    void QRCode.toDataURL(url, { margin: 1, width: 512 }).then((data) => {
+      if (live) setSrc({ url, data });
+    });
+    return () => {
+      live = false;
+    };
+  }, [url]);
+  if (src?.url !== url)
+    return <LoaderCircle className="size-6 animate-spin text-[#8a93a6]" />;
+  return (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      src={src.data}
+      alt={label}
+      draggable={false}
+      className="size-full object-contain p-3"
+    />
   );
 }

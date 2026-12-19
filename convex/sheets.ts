@@ -187,6 +187,20 @@ export const open = mutation({
   },
 });
 
+/** Straight after a booking is paid: a sheet for each pet, first one back. */
+export const openForBooking = mutation({
+  args: { bookingId: v.id("bookings") },
+  handler: async (ctx, { bookingId }) => {
+    await requireStaff(ctx);
+    const booking = await ctx.db.get("bookings", bookingId);
+    if (!booking) throw new ConvexError("That booking is gone.");
+    const ids = [];
+    for (const petId of booking.petIds)
+      ids.push(await ensure(ctx, booking, petId));
+    return ids[0];
+  },
+});
+
 export const get = query({
   args: { id: v.id("sheets") },
   handler: async (ctx, { id }) => {
