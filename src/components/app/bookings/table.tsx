@@ -49,14 +49,14 @@ const COLUMNS: {
   sort?: SortKey;
   className?: string;
 }[] = [
-  { key: "pet", label: "Pet", sort: "pet", className: "w-[18%]" },
-  { key: "owner", label: "Owner", sort: "owner", className: "w-[16%]" },
-  { key: "phone", label: "Phone", className: "w-[12%]" },
-  { key: "service", label: "Service", className: "w-[10%]" },
+  { key: "pet", label: "Pet", sort: "pet", className: "w-[16%]" },
+  { key: "owner", label: "Owner", sort: "owner", className: "w-[14%]" },
+  { key: "phone", label: "Phone", className: "w-[136px]" },
+  { key: "service", label: "Service", className: "w-[9%]" },
   { key: "in", label: "Check-in", sort: "checkIn", className: "w-[9%]" },
   { key: "out", label: "Check-out", sort: "checkOut", className: "w-[9%]" },
   { key: "kennel", label: "Kennel", className: "w-[9%]" },
-  { key: "status", label: "Status", className: "w-[16%]" },
+  { key: "status", label: "Status", className: "w-[21%]" },
 ];
 
 const STATUS_LABEL: Record<string, string> = {
@@ -118,9 +118,12 @@ const STATUS_ORDER: Record<string, number> = {
 export function BookingsTable({
   data,
   onOpen,
+  statuses,
 }: {
   data: Data | undefined;
   onOpen: (key: string) => void;
+  /** Which stays this table covers. Lounge leaves out "Went home"; Customers shows only those. */
+  statuses?: Status[];
 }) {
   const [filter, setFilter] = useState<Filter>("all");
   const [search, setSearch] = useState("");
@@ -132,7 +135,15 @@ export function BookingsTable({
   // Sheets-style column filters: the values someone has unticked, per column.
   const [hidden, setHidden] = useState<Record<string, string[]>>({});
 
-  const all = data?.stays ?? [];
+  const all = (data?.stays ?? []).filter(
+    (s) => !statuses || statuses.includes(s.status),
+  );
+  const chips =
+    statuses && statuses.length === 1
+      ? []
+      : FILTERS.filter(
+          (f) => f.value === "all" || !statuses || statuses.includes(f.value),
+        );
   const roomName = new Map(data?.rooms.map((r) => [r._id, r.name]));
   const kennelOf = (s: Stay) =>
     (s.roomId ? roomName.get(s.roomId) : undefined) ?? "None";
@@ -216,7 +227,7 @@ export function BookingsTable({
       {/* Same height as the board's toolbar, so switching doesn't jump. */}
       <div className="flex min-h-10 flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap gap-1.5">
-          {FILTERS.map((f) => {
+          {chips.map((f) => {
             const on = filter === f.value;
             return (
               <button
@@ -401,7 +412,12 @@ function Row({
         </PetLink>
       </td>
       <td className={cn(cell, "text-ink")}>{s.owner}</td>
-      <td className={cn(cell, "text-ink-soft tabular-nums")}>
+      <td
+        className={cn(
+          cell,
+          "overflow-visible text-clip whitespace-nowrap text-ink-soft tabular-nums",
+        )}
+      >
         {formatPhone(s.phone)}
       </td>
       <td className={cn(cell, "text-ink")} title={length(s)}>
@@ -416,8 +432,9 @@ function Row({
       <td className={cn(cell, kennel ? "text-ink" : "text-ink-soft/40")}>
         {kennel ?? "None"}
       </td>
-      <td className="h-12 overflow-hidden px-4">
-        <span className="flex items-center gap-2">
+      <td className="h-12 overflow-hidden pr-5 pl-4">
+        {/* Room for the pill, the button and the tick with its words. */}
+        <span className="flex items-center gap-3 whitespace-nowrap">
           <StatusPill status={s.status} />
           {mark !== null && (
             <Moving>

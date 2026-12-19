@@ -3,25 +3,28 @@
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import { useQuery } from "convex/react";
-import { Plus } from "lucide-react";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { Sheet, SheetContent } from "@/components/ui/sheet";
-import { primary } from "../enquiries/shared";
-import { SectionSwitch } from "../section-switch";
 import { AddCustomer } from "./add";
 import { PetProfile } from "./profile";
 import { CustomersTable } from "./table";
+import { PageHeader, PageTitle } from "@/components/app/page-header";
+import { useMe } from "../me";
+import { useRouter } from "next/navigation";
 
 type Owner = { id: Id<"customers">; name: string };
-type Panel =
-  | { kind: "pet"; id: Id<"pets"> }
-  | { kind: "new" }
-  | { kind: "addPet"; owner: Owner };
+type Panel = { kind: "pet"; id: Id<"pets"> } | { kind: "addPet"; owner: Owner };
 
 /** Every pet parent and their pets, with each pet's profile one click away. */
 export function Customers() {
-  const rows = useQuery(api.customers.pets);
+  // Owners only. Staff who open it are sent Home.
+  const admin = useMe().access === "admin";
+  const router = useRouter();
+  useEffect(() => {
+    if (!admin) router.replace("/home");
+  }, [admin, router]);
+  const rows = useQuery(api.customers.pets, admin ? {} : "skip");
   // /customers/<pet id> opens that pet's profile: every pet name in the app
   // links here, and a refresh keeps it open.
   const params = useParams<{ pet?: string[] }>();
@@ -50,29 +53,18 @@ export function Customers() {
   const owners = rows ? new Set(rows.map((r) => r.customerId)).size : undefined;
 
   return (
-    <main className="animate-in fade-in mx-auto w-full max-w-[1120px] px-5 pt-10 pb-20 duration-500 sm:px-8 lg:pt-14">
-      <div className="flex flex-wrap items-end justify-between gap-4">
+    <main className="animate-in fade-in mx-auto w-full max-w-[1120px] px-5 pt-4 pb-20 duration-500 sm:px-8 lg:pt-8">
+      <PageHeader className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
-            <h1 className="font-heading text-[28px] leading-tight font-semibold tracking-[-0.025em] text-ink sm:text-[34px]">
-              Customers
-            </h1>
-            <SectionSwitch group="customers" />
+            <PageTitle>Customers</PageTitle>
           </div>
           <p className="mt-1.5 h-5 text-[14px] text-ink-soft tabular-nums">
             {rows &&
               `${rows.length} ${rows.length === 1 ? "pet" : "pets"}, ${owners} ${owners === 1 ? "owner" : "owners"}`}
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => show({ kind: "new" })}
-          className={primary}
-        >
-          <Plus className="size-4" strokeWidth={2.4} />
-          Add customer
-        </button>
-      </div>
+      </PageHeader>
 
       <CustomersTable rows={rows} onOpen={(id) => show({ kind: "pet", id })} />
 
@@ -92,7 +84,7 @@ export function Customers() {
           ) : panel ? (
             <AddCustomer
               key={`add${opened}`}
-              owner={panel.kind === "addPet" ? panel.owner : undefined}
+              owner={panel.owner}
               onAdded={(id) => show({ kind: "pet", id })}
               onAddPetFor={(owner) => show({ kind: "addPet", owner })}
               onCancel={close}

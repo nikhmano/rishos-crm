@@ -24,12 +24,17 @@ export const board = query({
       // Includes arrivals from earlier days that never turned up.
       ctx.db
         .query("bookings")
-        .withIndex("by_status_checkIn", (q) => q.eq("status", "booked").lte("checkIn", date))
+        .withIndex("by_status_checkIn", (q) =>
+          q.eq("status", "booked").lte("checkIn", date),
+        )
         .take(300),
       ctx.db
         .query("bookings")
         .withIndex("by_status_checkIn", (q) =>
-          q.eq("status", "checked_out").gte("checkIn", addDays(date, -120)).lte("checkIn", date),
+          q
+            .eq("status", "checked_out")
+            .gte("checkIn", addDays(date, -120))
+            .lte("checkIn", date),
         )
         .take(500),
       ctx.db

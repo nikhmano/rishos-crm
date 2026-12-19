@@ -3,13 +3,17 @@
 import { useQuery } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import { Shimmer } from "./kit";
+import { useMe } from "./me";
 
 const R = 42;
 const ROUND = 2 * Math.PI * R;
 
 /** This month's pet parents: first timers, returning ones, and the share who came back. */
 export function ParentMix({ date }: { date: string }) {
-  const mix = useQuery(api.parents.mix, { date });
+  // Owners only: staff don't see how the business is doing.
+  const admin = useMe().access === "admin";
+  const mix = useQuery(api.parents.mix, admin ? { date } : "skip");
+  if (!admin) return null;
 
   if (mix === undefined) {
     return <Shimmer className="mt-8 h-[188px] max-w-[360px] rounded-xl" />;

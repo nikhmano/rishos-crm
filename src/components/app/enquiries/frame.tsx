@@ -8,19 +8,21 @@ import { useQuery } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import { cn } from "@/lib/utils";
 import { EnquiriesPanel, primary, useLeadPanel } from "./shared";
+import { PageHeader, PageTitle } from "@/components/app/page-header";
+import { useMe } from "../me";
 
 // Leads stands alone in the sidebar. Visits has the website's visit requests
-// (Approvals) next to it.
+// (Approvals) next to it, and opens on Approvals.
 const VISIT_VIEWS = [
-  { href: "/enquiries/visits", label: "Visits" },
   { href: "/enquiries/approvals", label: "Approvals" },
+  { href: "/enquiries/visits", label: "Visits" },
 ];
 
 /** Title, the Visits / Approvals switch, and the lead panel they all share. */
 export function EnquiriesFrame({ children }: { children: ReactNode }) {
   return (
     <EnquiriesPanel>
-      <main className="animate-in fade-in mx-auto w-full max-w-[1120px] px-5 pt-10 pb-20 duration-500 sm:px-8 lg:pt-14">
+      <main className="animate-in fade-in mx-auto w-full max-w-[1120px] px-5 pt-4 pb-20 duration-500 sm:px-8 lg:pt-8">
         <Header />
         {children}
       </main>
@@ -30,22 +32,24 @@ export function EnquiriesFrame({ children }: { children: ReactNode }) {
 
 function Header() {
   const path = usePathname();
+  const isAdmin = useMe().access === "admin";
   const { openNew } = useLeadPanel();
   // How many visit requests are waiting, shown on the Approvals button.
-  const waiting = useQuery(api.enquiries.approvals)?.length ?? 0;
+  const waiting =
+    useQuery(api.enquiries.approvals, isAdmin ? {} : "skip")?.length ?? 0;
   const leads = path.startsWith("/enquiries/leads");
   return (
-    <div className="flex flex-wrap items-center justify-between gap-4">
+    <PageHeader className="flex flex-wrap items-center justify-between gap-4">
       <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
-        <h1 className="font-heading text-[28px] leading-tight font-semibold tracking-[-0.025em] text-ink sm:text-[34px]">
-          {leads ? "Leads" : "Visits"}
-        </h1>
+        <PageTitle>{leads ? "Leads" : "Visits"}</PageTitle>
         {!leads && (
           <nav
             aria-label="Enquiries"
             className="flex rounded-xl border border-line p-1"
           >
-            {VISIT_VIEWS.map((v) => {
+            {VISIT_VIEWS.filter(
+              (v) => isAdmin || v.href !== "/enquiries/approvals",
+            ).map((v) => {
               const on = path.startsWith(v.href);
               return (
                 <Link
@@ -75,6 +79,6 @@ function Header() {
         <Plus className="size-4" strokeWidth={2.4} />
         New lead
       </button>
-    </div>
+    </PageHeader>
   );
 }

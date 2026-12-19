@@ -71,7 +71,13 @@ export const staff: readonly StaffMember[] = [
     photo: "/photos/team/suresh.jpg",
     face: { x: 0.5, y: 0.4, ratio: 1.333, zoom: 2.2 },
   },
-  { id: "ram", name: "Ram", role: "", access: "staff", tone: "lawn" },
+  {
+    id: "ram",
+    name: "Ram",
+    role: "House Captain",
+    access: "staff",
+    tone: "lawn",
+  },
 ];
 
 export function findStaff(id: string): StaffMember | undefined {

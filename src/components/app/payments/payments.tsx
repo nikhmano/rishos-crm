@@ -1,11 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useState } from "react";
 import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
-import { ChevronLeft, ChevronRight, FileText, Plus, Search, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, Plus, Search, X } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
@@ -14,20 +12,18 @@ import { errorText } from "@/lib/convex-error";
 import { dayMonth, relativeDay, stayLabel, today } from "@/lib/day";
 import { formatInr } from "@/lib/inr";
 import { cn } from "@/lib/utils";
-import { Shimmer, StatusPill } from "../kit";
-import { useMe } from "../me";
+import { Shimmer } from "../kit";
 import { outline, primary } from "../enquiries/shared";
 import {
   METHODS,
   RecordPayment,
   methodLabel,
   petsText,
-  type Balance,
   type Method,
 } from "./record";
+import { PageHeader, PageTitle } from "@/components/app/page-header";
 
 type Received = FunctionReturnType<typeof api.payments.received>[number];
-type Mode = "received" | "due";
 
 const toDate = (iso: string) => new Date(`${iso}T00:00:00Z`);
 const monthStart = (iso: string) => `${iso.slice(0, 8)}01`;
@@ -53,42 +49,22 @@ const cell = "h-12 truncate px-4 text-[13.5px]";
 
 /** Money in and money owed. Admins only. */
 export function Payments() {
-  const me = useMe();
-  const router = useRouter();
-  const isAdmin = me.access === "admin";
-  useEffect(() => {
-    if (!isAdmin) router.replace("/home");
-  }, [isAdmin, router]);
-
-  const mode: Mode =
-    useSearchParams().get("view") === "due" ? "due" : "received";
   const [month, setMonth] = useState(() => monthStart(today()));
   const [panel, setPanel] = useState(false);
   const [forBooking, setForBooking] = useState<Id<"bookings"> | undefined>();
   const [opened, setOpened] = useState(0);
 
-  const received = useQuery(
-    api.payments.received,
-    isAdmin ? { from: month, to: monthEnd(month) } : "skip",
-  );
-  const balances = useQuery(api.payments.balances, isAdmin ? {} : "skip");
-  const openBills = useQuery(api.payments.openInvoices, isAdmin ? {} : "skip");
-  const createInvoice = useMutation(api.invoices.createFromBooking);
-  if (!isAdmin) return null;
+  const received = useQuery(api.payments.received, {
+    from: month,
+    to: monthEnd(month),
+  });
+  const balances = useQuery(api.payments.balances, {});
+  const openBills = useQuery(api.payments.openInvoices, {});
 
   const open = (bookingId?: Id<"bookings">) => {
     setForBooking(bookingId);
     setOpened((n) => n + 1);
     setPanel(true);
-  };
-
-  const makeInvoice = async (bookingId: Id<"bookings">) => {
-    try {
-      const id = await createInvoice({ bookingId });
-      router.push(`/invoices/${id}`);
-    } catch (err) {
-      toast.error(errorText(err));
-    }
   };
 
   const monthTotal = received?.reduce((s, p) => s + p.amountPaise, 0);
@@ -99,12 +75,10 @@ export function Payments() {
       : undefined;
 
   return (
-    <main className="animate-in fade-in mx-auto w-full max-w-[1120px] px-5 pt-10 pb-20 duration-500 sm:px-8 lg:pt-14">
-      <div className="flex flex-wrap items-end justify-between gap-4">
+    <main className="animate-in fade-in mx-auto w-full max-w-[1120px] px-5 pt-4 pb-20 duration-500 sm:px-8 lg:pt-8">
+      <PageHeader className="flex flex-wrap items-end justify-between gap-4">
         <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
-          <h1 className="font-heading text-[28px] leading-tight font-semibold tracking-[-0.025em] text-ink sm:text-[34px]">
-            {mode === "due" ? "Dues" : "Payments"}
-          </h1>
+          <PageTitle>Payments</PageTitle>
         </div>
         <div className="flex flex-wrap items-center gap-x-8 gap-y-4">
           <div className="flex items-baseline gap-6 pb-1">
@@ -119,13 +93,9 @@ export function Payments() {
             Record payment
           </button>
         </div>
-      </div>
+      </PageHeader>
 
-      {mode === "received" ? (
-        <ReceivedView month={month} setMonth={setMonth} rows={received} />
-      ) : (
-        <DueView rows={balances} bills={openBills} onRecord={open} onInvoice={makeInvoice} />
-      )}
+      <ReceivedView month={month} setMonth={setMonth} rows={received} />
 
       <Sheet open={panel} onOpenChange={setPanel}>
         <SheetContent
@@ -296,11 +266,13 @@ function ReceivedView({
           <h2 className="mr-3 ml-1 text-[18px] font-semibold tracking-[-0.01em] text-ink">
             {monthName(month)}
           </h2>
-          {([
-            "all",
-            ...METHODS.map((m) => m.value),
-            ...(usedCredit ? (["credit"] as const) : []),
-          ] as const).map((m) => {
+          {(
+            [
+              "all",
+              ...METHODS.map((m) => m.value),
+              ...(usedCredit ? (["credit"] as const) : []),
+            ] as const
+          ).map((m) => {
             const on = method === m;
             return (
               <button
@@ -406,7 +378,8 @@ function ReceivedRow({ p }: { p: Received }) {
             {p.other.pets.length > 0 && `${petsText(p.other.pets)} `}
             <span className="text-ink-soft">
               {[
-                p.invoice && `Invoice #${String(p.invoice.number).padStart(4, "0")}`,
+                p.invoice &&
+                  `Invoice #${String(p.invoice.number).padStart(4, "0")}`,
                 p.other.what.join(", "),
               ]
                 .filter(Boolean)
@@ -436,148 +409,5 @@ function ReceivedRow({ p }: { p: Received }) {
         </button>
       </td>
     </tr>
-  );
-}
-
-/* ------------------------------------------------------------------ */
-
-function DueView({
-  rows,
-  bills,
-  onRecord,
-  onInvoice,
-}: {
-  rows?: Balance[];
-  bills?: FunctionReturnType<typeof api.payments.openInvoices>;
-  onRecord: (bookingId: Id<"bookings">) => void;
-  onInvoice: (bookingId: Id<"bookings">) => Promise<void>;
-}) {
-  const [search, setSearch] = useState("");
-  const all = rows ?? [];
-  const owing = all.filter((b) => (b.duePaise ?? 0) > 0);
-  const unpriced = all.filter(
-    (b) => b.totalPaise === null && b.status !== "booked",
-  ).length;
-  const shown = owing
-    .filter((b) => matches(search, b))
-    .sort((a, b) => a.checkIn.localeCompare(b.checkIn));
-  const openBills = (bills ?? []).filter((i) =>
-    matches(search, { owner: i.owner, phone: i.phone, pets: [] }),
-  );
-  const count = owing.length + (bills?.length ?? 0);
-
-  return (
-    <section aria-label="Money due" className="mt-10">
-      <div className="flex min-h-10 flex-wrap items-center justify-between gap-3">
-        <p className="text-[14px] text-ink-soft">
-          {rows === undefined
-            ? ""
-            : count === 0
-              ? "Nobody owes anything."
-              : `${count} ${count === 1 ? "bill has" : "bills have"} money left to pay.`}
-        </p>
-        <SearchBox value={search} onChange={setSearch} />
-      </div>
-
-      <TableShell
-        heads={[
-          { label: "Owner", className: "w-[16%]" },
-          { label: "Pets", className: "w-[15%]" },
-          { label: "Stay", className: "w-[21%]" },
-          { label: "Status", className: "w-[10%]" },
-          { label: "Bill", className: "w-[9%] text-right" },
-          { label: "Paid", className: "w-[9%] text-right" },
-          { label: "Due", className: "w-[9%] text-right" },
-          { label: "", className: "w-[11%]" },
-        ]}
-        loading={rows === undefined}
-        empty={
-          count === 0
-            ? "All paid up."
-            : shown.length + openBills.length === 0
-              ? "Nothing matches that."
-              : undefined
-        }
-      >
-        {shown.map((b) => (
-          <tr
-            key={b.bookingId}
-            className="border-b border-line last:border-0 hover:bg-surface"
-          >
-            <td className={cn(cell, "font-semibold text-ink")}>{b.owner}</td>
-            <td className={cn(cell, "text-ink")}>{petsText(b.pets)}</td>
-            <td className={cn(cell, "text-ink")}>
-              {b.service}
-              <span className="text-ink-soft">
-                , {stayLabel(b.checkIn, b.checkOut, b.unit)}
-              </span>
-            </td>
-            <td className="h-12 px-4">
-              <StatusPill status={b.status} />
-            </td>
-            <td className={cn(cell, "text-right text-ink-soft tabular-nums")}>
-              {formatInr(b.totalPaise ?? 0)}
-            </td>
-            <td className={cn(cell, "text-right text-ink-soft tabular-nums")}>
-              {formatInr(b.paidPaise)}
-            </td>
-            <td
-              className={cn(
-                cell,
-                "text-right font-semibold text-sunflower tabular-nums",
-              )}
-            >
-              {formatInr(b.duePaise ?? 0)}
-            </td>
-            <td className="h-12 px-3 text-right whitespace-nowrap">
-              <button
-                type="button"
-                aria-label={`Invoice for ${b.owner}`}
-                title="Make an invoice for this stay"
-                onClick={() => void onInvoice(b.bookingId)}
-                className="inline-grid size-8 cursor-pointer place-items-center rounded-lg align-middle text-ink-soft transition-colors hover:bg-surface-2 hover:text-ink"
-              >
-                <FileText className="size-4" />
-              </button>
-              <button
-                type="button"
-                onClick={() => onRecord(b.bookingId)}
-                className="h-8 cursor-pointer rounded-lg px-3 text-[13px] font-medium text-ink transition-colors hover:bg-surface-2"
-              >
-                Record
-              </button>
-            </td>
-          </tr>
-        ))}
-        {openBills.map((i) => (
-          <tr key={i.invoiceId} className="border-b border-line last:border-0 hover:bg-surface">
-            <td className={cn(cell, "font-semibold text-ink")}>{i.owner}</td>
-            <td className={cn(cell, "text-ink-soft")}>-</td>
-            <td className={cn(cell, "text-ink")}>
-              Invoice #{String(i.number).padStart(4, "0")}
-            </td>
-            <td className="h-12 px-4" />
-            <td className={cn(cell, "text-right text-ink-soft tabular-nums")}>{formatInr(i.totalPaise)}</td>
-            <td className={cn(cell, "text-right text-ink-soft tabular-nums")}>{formatInr(i.paidPaise)}</td>
-            <td className={cn(cell, "text-right font-semibold text-sunflower tabular-nums")}>{formatInr(i.duePaise)}</td>
-            <td className="h-12 px-3 text-right whitespace-nowrap">
-              <Link
-                href={`/invoices/${i.invoiceId}`}
-                className="inline-flex h-8 items-center rounded-lg px-3 text-[13px] font-medium text-ink transition-colors hover:bg-surface-2"
-              >
-                Open
-              </Link>
-            </td>
-          </tr>
-        ))}
-      </TableShell>
-
-      {unpriced > 0 && (
-        <p className="mt-3 text-[13px] text-ink-soft">
-          {unpriced} {unpriced === 1 ? "stay has" : "stays have"} no price yet,
-          so {unpriced === 1 ? "it isn't" : "they aren't"} counted here.
-        </p>
-      )}
-    </section>
   );
 }

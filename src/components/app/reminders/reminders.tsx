@@ -21,6 +21,7 @@ import { Empty, Shimmer, formatPhone } from "../kit";
 import { useMe } from "../me";
 import { outline } from "../enquiries/shared";
 import { LinkedTitle } from "@/components/app/pet-link";
+import { PageHeader, PageTitle } from "@/components/app/page-header";
 
 type Reminder = FunctionReturnType<typeof api.reminders.list>[number];
 type Kind = Reminder["kind"];
@@ -137,12 +138,10 @@ export function Reminders() {
   const ahead = shown.filter((r) => r.date > today);
 
   return (
-    <main className="animate-in fade-in mx-auto w-full max-w-[1120px] px-5 pt-10 pb-20 duration-500 sm:px-8 lg:pt-14">
-      <div className="flex flex-wrap items-end justify-between gap-4">
+    <main className="animate-in fade-in mx-auto w-full max-w-[1120px] px-5 pt-4 pb-20 duration-500 sm:px-8 lg:pt-8">
+      <PageHeader className="flex flex-wrap items-end justify-between gap-4">
         <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
-          <h1 className="font-heading text-[28px] leading-tight font-semibold tracking-[-0.025em] text-ink sm:text-[34px]">
-            Notifications
-          </h1>
+          <PageTitle>Notifications</PageTitle>
         </div>
         <div className="flex items-baseline gap-6 pb-1">
           <Figure
@@ -161,7 +160,7 @@ export function Reminders() {
             tone="text-ink"
           />
         </div>
-      </div>
+      </PageHeader>
 
       <div
         role="radiogroup"

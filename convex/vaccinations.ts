@@ -25,20 +25,30 @@ const shotFields = {
   note: v.optional(v.string()),
 };
 
-function prepare(args: { vaccine: string; givenOn?: string; dueOn?: string; note?: string }) {
+function prepare(args: {
+  vaccine: string;
+  givenOn?: string;
+  dueOn?: string;
+  note?: string;
+}) {
   const vaccine = args.vaccine.trim();
   if (!vaccine) throw new ConvexError("Which vaccine was it?");
-  if (vaccine.length > 60) throw new ConvexError("That vaccine name is too long.");
+  if (vaccine.length > 60)
+    throw new ConvexError("That vaccine name is too long.");
   const givenOn = args.givenOn?.trim() || undefined;
   const dueOn = args.dueOn?.trim() || undefined;
-  if (givenOn && !isIsoDate(givenOn)) throw new ConvexError("Given on isn't a real date.");
-  if (dueOn && !isIsoDate(dueOn)) throw new ConvexError("Due on isn't a real date.");
-  if (!givenOn && !dueOn) throw new ConvexError("Add when it was given or when it's due.");
+  if (givenOn && !isIsoDate(givenOn))
+    throw new ConvexError("Given on isn't a real date.");
+  if (dueOn && !isIsoDate(dueOn))
+    throw new ConvexError("Due on isn't a real date.");
+  if (!givenOn && !dueOn)
+    throw new ConvexError("Add when it was given or when it's due.");
   if (givenOn && dueOn && dueOn <= givenOn) {
     throw new ConvexError("The next shot should be due after it was given.");
   }
   const note = args.note?.trim() || undefined;
-  if (note && note.length > 300) throw new ConvexError("That note is too long.");
+  if (note && note.length > 300)
+    throw new ConvexError("That note is too long.");
   return { vaccine, givenOn, dueOn, note };
 }
 
@@ -53,7 +63,8 @@ export const add = mutation({
       ...prepare(args),
       createdBy: me.id,
     });
-    if (!pet.vaccinated) await ctx.db.patch("pets", petId, { vaccinated: true });
+    if (!pet.vaccinated)
+      await ctx.db.patch("pets", petId, { vaccinated: true });
     return id;
   },
 });
@@ -62,7 +73,8 @@ export const update = mutation({
   args: { id: v.id("vaccinations"), ...shotFields },
   handler: async (ctx, { id, ...args }) => {
     await requireStaff(ctx);
-    if (!(await ctx.db.get("vaccinations", id))) throw new ConvexError("That vaccine is gone.");
+    if (!(await ctx.db.get("vaccinations", id)))
+      throw new ConvexError("That vaccine is gone.");
     await ctx.db.patch("vaccinations", id, prepare(args));
   },
 });

@@ -1,7 +1,7 @@
 import { ConvexError, v } from "convex/values";
 import type { Id } from "./_generated/dataModel";
 import { query } from "./_generated/server";
-import { requireStaff } from "./lib/auth";
+import { requireAdmin } from "./lib/auth";
 import { isIsoDate } from "./lib/dates";
 
 /**
@@ -12,7 +12,8 @@ import { isIsoDate } from "./lib/dates";
 export const mix = query({
   args: { date: v.string() },
   handler: async (ctx, { date }) => {
-    await requireStaff(ctx);
+    // How the business is doing: owners only.
+    await requireAdmin(ctx);
     if (!isIsoDate(date)) throw new ConvexError("Bad date.");
     const monthStart = `${date.slice(0, 7)}-01`;
 

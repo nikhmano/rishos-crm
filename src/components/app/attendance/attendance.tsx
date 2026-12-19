@@ -28,6 +28,7 @@ import { outline } from "../enquiries/shared";
 import { StaffAvatar } from "@/components/staff-avatar";
 import { formatInr } from "@/lib/inr";
 import { Check, ChevronLeft, ChevronRight } from "lucide-react";
+import { PageHeader, PageTitle } from "@/components/app/page-header";
 
 type Row = Doc<"attendance">;
 
@@ -54,12 +55,10 @@ const nameOf = (r: Row) => findStaff(r.staffId)?.name ?? r.staffName;
 /** Clocking in and out, and the whole team's days. */
 export function Attendance() {
   return (
-    <main className="animate-in fade-in mx-auto w-full max-w-[1120px] px-5 pt-10 pb-20 duration-500 sm:px-8 lg:pt-14">
-      <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
-        <h1 className="font-heading text-[28px] leading-tight font-semibold tracking-[-0.025em] text-ink sm:text-[34px]">
-          People and attendance
-        </h1>
-      </div>
+    <main className="animate-in fade-in mx-auto w-full max-w-[1120px] px-5 pt-4 pb-20 duration-500 sm:px-8 lg:pt-8">
+      <PageHeader className="flex flex-wrap items-center gap-x-6 gap-y-3">
+        <PageTitle>People and attendance</PageTitle>
+      </PageHeader>
       <MyClockIfEmployee />
       <Roster />
       <Team />
@@ -512,6 +511,7 @@ function Roster() {
   const markPaid = useMutation(api.salaryPay.markPaid);
   const unmark = useMutation(api.salaryPay.unmark);
   const [busy, setBusy] = useState<string | null>(null);
+  const [ledger, setLedger] = useState<string | null>(null);
   const now = useNow();
   const monthWord = monthName(`${day.slice(0, 7)}-01`, false);
 
@@ -550,12 +550,26 @@ function Roster() {
               className="grid grid-cols-[auto_1fr_auto] items-center gap-x-4 gap-y-2 py-4 sm:grid-cols-[auto_minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1.6fr)_auto]"
             >
               <StaffAvatar member={e} size={44} />
-              <div className="min-w-0">
-                <p className="truncate text-[15.5px] font-semibold text-ink">
-                  {e.name}
-                </p>
-                <p className="truncate text-[13px] text-ink-soft">{e.role}</p>
-              </div>
+              {admin ? (
+                <button
+                  type="button"
+                  onClick={() => setLedger(e.id)}
+                  title={`${e.name}'s salary history`}
+                  className="min-w-0 cursor-pointer text-left"
+                >
+                  <p className="truncate text-[15.5px] font-semibold text-ink underline-offset-4 hover:underline">
+                    {e.name}
+                  </p>
+                  <p className="truncate text-[13px] text-ink-soft">{e.role}</p>
+                </button>
+              ) : (
+                <div className="min-w-0">
+                  <p className="truncate text-[15.5px] font-semibold text-ink">
+                    {e.name}
+                  </p>
+                  <p className="truncate text-[13px] text-ink-soft">{e.role}</p>
+                </div>
+              )}
 
               <div className="col-start-2 row-start-2 min-w-0 sm:col-start-auto sm:row-start-auto">
                 {admin && (
@@ -616,7 +630,100 @@ function Roster() {
           );
         })}
       </ul>
+
+      <Sheet
+        open={ledger !== null}
+        onOpenChange={(open) => !open && setLedger(null)}
+      >
+        <SheetContent
+          side="right"
+          className="w-full gap-0 border-line bg-app p-0 data-[side=right]:sm:max-w-[440px]"
+        >
+          {ledger && <SalaryHistory staffId={ledger} />}
+        </SheetContent>
+      </Sheet>
     </section>
+  );
+}
+
+/** Every month's salary paid to one person since they started. */
+function SalaryHistory({ staffId }: { staffId: string }) {
+  const person = findStaff(staffId);
+  const rows = useQuery(api.salaryPay.history, { staffId });
+  const total = rows?.reduce((sum, r) => sum + r.amountPaise, 0) ?? 0;
+  const first = rows?.at(-1);
+  const paidOn = (at: number) =>
+    dayMonth(new Date(at + 330 * 60_000).toISOString().slice(0, 10));
+  const yearOf = (at: number) =>
+    new Date(at + 330 * 60_000).toISOString().slice(0, 4);
+
+  return (
+    <div className="flex h-full min-h-0 flex-col">
+      <div className="flex items-center gap-4 px-6 pt-7 pb-6">
+        {person && <StaffAvatar member={person} size={52} />}
+        <div className="min-w-0">
+          <SheetTitle className="truncate font-heading text-[22px] font-semibold tracking-[-0.02em] text-ink">
+            {person?.name}&apos;s salary
+          </SheetTitle>
+          <SheetDescription className="mt-0.5 text-[13.5px] text-ink-soft">
+            {person?.role}
+          </SheetDescription>
+        </div>
+      </div>
+
+      {rows === undefined ? (
+        <div className="px-6">
+          <Shimmer className="h-16 w-full rounded-xl" />
+        </div>
+      ) : rows.length === 0 ? (
+        <p className="px-6 pt-10 text-center text-[14px] text-ink-soft">
+          No salary marked paid yet.
+        </p>
+      ) : (
+        <>
+          <div className="grid grid-cols-2 gap-6 border-y border-line px-6 py-5">
+            <div>
+              <p className="text-[12.5px] text-ink-soft">Paid in all</p>
+              <p className="mt-1 font-heading text-[24px] font-semibold tracking-[-0.02em] text-ink tabular-nums">
+                {formatInr(total)}
+              </p>
+            </div>
+            <div>
+              <p className="text-[12.5px] text-ink-soft">
+                {rows.length === 1 ? "1 month" : `${rows.length} months`}
+              </p>
+              <p className="mt-1 text-[14px] text-ink">
+                Since {monthName(`${first!.month}-01`)}
+              </p>
+            </div>
+          </div>
+          <ul className="min-h-0 flex-1 divide-y divide-line overflow-y-auto px-6">
+            {rows.map((r) => (
+              <li
+                key={r.id}
+                className="flex items-center justify-between gap-4 py-4"
+              >
+                <div className="min-w-0">
+                  <p className="text-[15px] font-medium text-ink">
+                    {monthName(`${r.month}-01`)}
+                  </p>
+                  <p className="truncate text-[12.5px] text-ink-soft">
+                    Paid {paidOn(r.at)}
+                    {yearOf(r.at) !== r.month.slice(0, 4)
+                      ? ` ${yearOf(r.at)}`
+                      : ""}
+                    , by {r.by}
+                  </p>
+                </div>
+                <p className="text-[15px] font-semibold text-ink tabular-nums">
+                  {formatInr(r.amountPaise)}
+                </p>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </div>
   );
 }
 

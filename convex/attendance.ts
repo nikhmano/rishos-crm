@@ -16,7 +16,10 @@ async function current(ctx: QueryCtx, staffId: string, today: string) {
   const [last] = await ctx.db
     .query("attendance")
     .withIndex("by_staff_date", (q) =>
-      q.eq("staffId", staffId).gte("date", addDays(today, -1)).lte("date", today),
+      q
+        .eq("staffId", staffId)
+        .gte("date", addDays(today, -1))
+        .lte("date", today),
     )
     .order("desc")
     .take(1);
@@ -171,8 +174,13 @@ export const setSalary = mutation({
   args: { staffId: v.string(), monthlyPaise: v.number() },
   handler: async (ctx, { staffId, monthlyPaise }) => {
     await requireAdmin(ctx);
-    if (!employees.some((e) => e.id === staffId)) throw new ConvexError("Not on the team.");
-    if (!Number.isInteger(monthlyPaise) || monthlyPaise < 0 || monthlyPaise > 100_000_000)
+    if (!employees.some((e) => e.id === staffId))
+      throw new ConvexError("Not on the team.");
+    if (
+      !Number.isInteger(monthlyPaise) ||
+      monthlyPaise < 0 ||
+      monthlyPaise > 100_000_000
+    )
       throw new ConvexError("That salary doesn't look right.");
     const row = await ctx.db
       .query("salaries")
@@ -189,10 +197,15 @@ export const today = query({
   handler: async (ctx, { today }) => {
     await requireStaff(ctx);
     if (!isIsoDate(today)) throw new ConvexError("Bad date.");
-    const out: Record<string, { clockIn: number; clockOut: number | null; date: string } | null> = {};
+    const out: Record<
+      string,
+      { clockIn: number; clockOut: number | null; date: string } | null
+    > = {};
     for (const e of employees) {
       const r = await current(ctx, e.id, today);
-      out[e.id] = r ? { clockIn: r.clockIn, clockOut: r.clockOut ?? null, date: r.date } : null;
+      out[e.id] = r
+        ? { clockIn: r.clockIn, clockOut: r.clockOut ?? null, date: r.date }
+        : null;
     }
     return out;
   },
@@ -200,25 +213,37 @@ export const today = query({
 
 /** An admin clocks someone in or out, for staff without the app to hand. */
 export const clockFor = mutation({
-  args: { staffId: v.string(), action: v.union(v.literal("in"), v.literal("out")) },
+  args: {
+    staffId: v.string(),
+    action: v.union(v.literal("in"), v.literal("out")),
+  },
   handler: async (ctx, { staffId, action }) => {
     await requireAdmin(ctx);
     const person = findStaff(staffId);
-    if (!person || !employees.some((e) => e.id === staffId)) throw new ConvexError("Not on the team.");
+    if (!person || !employees.some((e) => e.id === staffId))
+      throw new ConvexError("Not on the team.");
     const today = todayIst();
     const row = await current(ctx, staffId, today);
     if (action === "in") {
-      if (row && row.clockOut === undefined) throw new ConvexError(`${person.name} is already in.`);
+      if (row && row.clockOut === undefined)
+        throw new ConvexError(`${person.name} is already in.`);
       if (row && row.date === today) {
         await ctx.db.patch("attendance", row._id, { clockOut: undefined });
         return;
       }
-      await ctx.db.insert("attendance", { staffId, staffName: person.name, date: today, clockIn: Date.now() });
+      await ctx.db.insert("attendance", {
+        staffId,
+        staffName: person.name,
+        date: today,
+        clockIn: Date.now(),
+      });
       return;
     }
-    if (!row || row.clockOut !== undefined) throw new ConvexError(`${person.name} isn't clocked in.`);
+    if (!row || row.clockOut !== undefined)
+      throw new ConvexError(`${person.name} isn't clocked in.`);
     const at = Date.now();
-    if (at - row.clockIn > MAX_SHIFT) throw new ConvexError("That shift is too long. Fix the times instead.");
+    if (at - row.clockIn > MAX_SHIFT)
+      throw new ConvexError("That shift is too long. Fix the times instead.");
     await ctx.db.patch("attendance", row._id, { clockOut: at });
   },
 });
@@ -236,7 +261,12 @@ export const autoClockIn = mutation({
     const today = todayIst();
     if (await current(ctx, me.id, today)) return null;
     const at = Date.now();
-    await ctx.db.insert("attendance", { staffId: me.id, staffName: me.name, date: today, clockIn: at });
+    await ctx.db.insert("attendance", {
+      staffId: me.id,
+      staffName: me.name,
+      date: today,
+      clockIn: at,
+    });
     return at;
   },
 });

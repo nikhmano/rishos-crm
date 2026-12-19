@@ -38,6 +38,7 @@ import { RoomRack } from "./rack";
 import { BookingsTable } from "./table";
 import { useSendForm } from "../../sheet/use-send-form";
 import { PetLink } from "@/components/app/pet-link";
+import { PageHeader, PageTitle } from "@/components/app/page-header";
 
 type Board = FunctionReturnType<typeof api.rooms.board>;
 type Room = Board["rooms"][number];
@@ -146,8 +147,8 @@ export function Bookings() {
   }, [mode, view, anchor, wanted]);
   const [openKey, setOpenKey] = useState<string | null>(null);
   const [panelOpen, setPanelOpen] = useState(false);
-  // The panel shows either a stay or the Add booking form.
-  const [creating, setCreating] = useState<NewBookingPrefill | null>(null);
+  // Add booking drops down from its button, like the today lists.
+  const [adding, setAdding] = useState<NewBookingPrefill | null>(null);
   const [opened, setOpened] = useState(0);
 
   // A phone shows three days from the one picked, so nothing scrolls sideways.
@@ -195,21 +196,18 @@ export function Bookings() {
     });
 
   const open = (key: string) => {
-    setCreating(null);
     setOpenKey(key);
     setPanelOpen(true);
   };
   const openNew = (prefill: NewBookingPrefill = {}) => {
-    setCreating(prefill);
+    setAdding(prefill);
     setOpened((n) => n + 1);
-    setPanelOpen(true);
   };
   // Came from a link to one booking: open it once the list is in.
   if (wanted && list) {
     const hit = list.stays.find((st) => st.bookingId === wanted);
     setWanted(null);
     if (hit) {
-      setCreating(null);
       setOpenKey(hit.key);
       setPanelOpen(true);
     }
@@ -222,12 +220,10 @@ export function Bookings() {
     todays?.stays.find((s) => s.key === openKey);
 
   return (
-    <main className="animate-in fade-in mx-auto w-full max-w-[1120px] px-5 pt-10 pb-20 duration-500 sm:px-8 lg:pt-14">
-      <div className="flex flex-wrap items-end justify-between gap-4">
+    <main className="animate-in fade-in mx-auto w-full max-w-[1120px] px-5 pt-4 pb-20 duration-500 sm:px-8 lg:pt-8">
+      <PageHeader className="flex flex-wrap items-end justify-between gap-4">
         <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
-          <h1 className="font-heading text-[28px] leading-tight font-semibold tracking-[-0.025em] text-ink sm:text-[34px]">
-            Lounge
-          </h1>
+          <PageTitle>Lounge</PageTitle>
           <div
             role="radiogroup"
             aria-label="Show bookings as"
@@ -254,17 +250,43 @@ export function Bookings() {
         </div>
         <div className="flex flex-wrap items-center gap-x-6 gap-y-4">
           <TodayLine stays={todays?.stays} onOpen={open} />
-          <button type="button" onClick={() => openNew()} className={primary}>
-            <Plus className="size-4" strokeWidth={2.4} />
-            Add booking
-          </button>
+          <Popover
+            open={adding !== null}
+            onOpenChange={(v) => (v ? openNew() : setAdding(null))}
+          >
+            <PopoverTrigger className={primary}>
+              <Plus className="size-4" strokeWidth={2.4} />
+              Add booking
+            </PopoverTrigger>
+            <PopoverContent
+              align="end"
+              sideOffset={8}
+              className={cn(
+                "h-[min(820px,calc(100dvh-120px))] w-[min(560px,calc(100vw-24px))] gap-0 overflow-hidden rounded-2xl border border-line bg-app p-0 shadow-2xl",
+                unroll,
+                "origin-top-right",
+              )}
+            >
+              {adding && (
+                <NewBooking
+                  key={opened}
+                  prefill={adding}
+                  onDone={() => setAdding(null)}
+                />
+              )}
+            </PopoverContent>
+          </Popover>
         </div>
-      </div>
+      </PageHeader>
 
       {mode === "manage" ? (
         <Manage data={todays} date={t} onOpen={open} />
       ) : mode === "table" ? (
-        <BookingsTable data={list} onOpen={open} />
+        <BookingsTable
+          data={list}
+          onOpen={open}
+          statuses={["booked", "checked_in", "cancelled"]}
+        />
       ) : (
         <section aria-label="Kennel board" className="mt-10">
           <div className="flex min-h-10 flex-wrap items-center justify-between gap-3">
@@ -369,20 +391,9 @@ export function Bookings() {
       <Sheet open={panelOpen} onOpenChange={setPanelOpen}>
         <SheetContent
           side="right"
-          className={cn(
-            "w-full gap-0 border-line bg-app p-0",
-            creating
-              ? "data-[side=right]:sm:max-w-[520px]"
-              : "data-[side=right]:sm:max-w-[440px]",
-          )}
+          className="w-full gap-0 border-line bg-app p-0 data-[side=right]:sm:max-w-[440px]"
         >
-          {creating ? (
-            <NewBooking
-              key={opened}
-              prefill={creating}
-              onDone={() => setPanelOpen(false)}
-            />
-          ) : openStay ? (
+          {openStay ? (
             <StayPanel
               stay={openStay}
               rooms={data?.rooms ?? list?.rooms ?? []}
@@ -735,7 +746,7 @@ function Grid({
   return (
     <div
       ref={box}
-      className="mt-5 rounded-2xl border border-line md:overflow-auto md:[scrollbar-gutter:stable]"
+      className="mt-5 rounded-2xl border border-line md:isolate md:overflow-auto md:[scrollbar-gutter:stable]"
     >
       <div className={cn(view === "week" && "md:min-w-[860px]")}>
         {/* Day headings, pinned while the kennels scroll under them. */}

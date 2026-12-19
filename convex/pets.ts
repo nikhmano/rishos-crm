@@ -1,7 +1,8 @@
 import { ConvexError, v } from "convex/values";
 import { mutation, query } from "./_generated/server";
+import { nextPetNum } from "./lib/petId";
 import type { Doc } from "./_generated/dataModel";
-import { requireStaff } from "./lib/auth";
+import { requireStaff, requireAdmin } from "./lib/auth";
 import { withoutMoney } from "./lib/money";
 import { requireName, tidy } from "./lib/clean";
 import { isIsoDate } from "./lib/dates";
@@ -47,7 +48,10 @@ function prepare<
   if (fields.tickTreatedOn && !isIsoDate(fields.tickTreatedOn)) {
     throw new ConvexError("Tick treatment date isn't a real date.");
   }
-  if (fields.weightKg !== undefined && (fields.weightKg <= 0 || fields.weightKg > 150)) {
+  if (
+    fields.weightKg !== undefined &&
+    (fields.weightKg <= 0 || fields.weightKg > 150)
+  ) {
     throw new ConvexError("Weight should be between 0 and 150 kg.");
   }
   return { ...fields, name: requireName(args.name, "The pet") };
@@ -60,7 +64,12 @@ export const create = mutation({
     if (!(await ctx.db.get("customers", customerId))) {
       throw new ConvexError("Owner not found.");
     }
-    return await ctx.db.insert("pets", { ...prepare(args), customerId, archived: false });
+    return await ctx.db.insert("pets", {
+      ...prepare(args),
+      customerId,
+      archived: false,
+      num: await nextPetNum(ctx),
+    });
   },
 });
 
@@ -68,7 +77,8 @@ export const update = mutation({
   args: { petId: v.id("pets"), ...petFields },
   handler: async (ctx, { petId, ...args }) => {
     await requireStaff(ctx);
-    if (!(await ctx.db.get("pets", petId))) throw new ConvexError("Pet not found.");
+    if (!(await ctx.db.get("pets", petId)))
+      throw new ConvexError("Pet not found.");
     await ctx.db.patch("pets", petId, prepare(args));
   },
 });
@@ -84,8 +94,16 @@ export const archive = mutation({
       .query("bookings")
       .withIndex("by_customer", (q) => q.eq("customerId", pet.customerId))
       .take(200);
-    if (active.some((b) => b.petIds.includes(petId) && (b.status === "booked" || b.status === "checked_in"))) {
-      throw new ConvexError(`${pet.name} has an open booking. Finish or cancel it first.`);
+    if (
+      active.some(
+        (b) =>
+          b.petIds.includes(petId) &&
+          (b.status === "booked" || b.status === "checked_in"),
+      )
+    ) {
+      throw new ConvexError(
+        `${pet.name} has an open booking. Finish or cancel it first.`,
+      );
     }
     await ctx.db.patch("pets", petId, { archived: true });
   },
@@ -95,14 +113,16 @@ export const archive = mutation({
 export const profile = query({
   args: { petId: v.id("pets") },
   handler: async (ctx, { petId }) => {
-    const me = await requireStaff(ctx);
+    const me = await requireAdmin(ctx);
     const pet = await ctx.db.get("pets", petId);
     if (!pet) return null;
     const owner = await ctx.db.get("customers", pet.customerId);
     if (!owner) return null;
     const family = await ctx.db
       .query("pets")
-      .withIndex("by_customer", (q) => q.eq("customerId", pet.customerId).eq("archived", false))
+      .withIndex("by_customer", (q) =>
+        q.eq("customerId", pet.customerId).eq("archived", false),
+      )
       .take(30);
     const vaccinations = await ctx.db
       .query("vaccinations")
@@ -135,7 +155,9 @@ export const profile = query({
       );
     }
     stays.sort((a, b) => b.checkIn.localeCompare(a.checkIn));
-    vaccinations.sort((a, b) => (b.givenOn ?? b.dueOn ?? "").localeCompare(a.givenOn ?? a.dueOn ?? ""));
+    vaccinations.sort((a, b) =>
+      (b.givenOn ?? b.dueOn ?? "").localeCompare(a.givenOn ?? a.dueOn ?? ""),
+    );
     return {
       pet,
       owner,

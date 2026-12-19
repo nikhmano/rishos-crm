@@ -1,5 +1,7 @@
 "use client";
 
+import { useEffect } from "react";
+import { useRouter } from "next/navigation";
 import { useMutation, useQuery } from "convex/react";
 import { AnimatePresence, motion } from "motion/react";
 import { Moving } from "@/components/still";
@@ -13,13 +15,20 @@ import { cn } from "@/lib/utils";
 import { Shimmer } from "../kit";
 import { RescheduleButton } from "./reschedule";
 import { timeLabel, useLeadPanel, type Lead } from "./shared";
+import { useMe } from "../me";
 
 /**
  * Visit requests from the public form. A tick puts the visit on the calendar;
  * a cross takes the visit away and leaves the person in Leads.
  */
 export function Approvals() {
-  const rows = useQuery(api.enquiries.approvals);
+  const admin = useMe().access === "admin";
+  const router = useRouter();
+  // Staff see the calendar; approving is for owners.
+  useEffect(() => {
+    if (!admin) router.replace("/enquiries/visits");
+  }, [admin, router]);
+  const rows = useQuery(api.enquiries.approvals, admin ? {} : "skip");
   const sorted = (rows ?? []).toSorted((a, b) =>
     `${a.visitDate} ${a.visitTime}`.localeCompare(
       `${b.visitDate} ${b.visitTime}`,
@@ -103,8 +112,11 @@ export function DecideButtons({
   onDecide: (yes: boolean) => void;
   small?: boolean;
 }) {
+  const admin = useMe().access === "admin";
   const size = small ? "size-8" : "size-10";
   const icon = small ? "size-4" : "size-[18px]";
+  // Only owners tick or cross a visit.
+  if (!admin) return null;
   return (
     <div className="flex shrink-0 gap-2">
       <button

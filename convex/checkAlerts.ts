@@ -1,7 +1,11 @@
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
-import { internalMutation, internalQuery, type QueryCtx } from "./_generated/server";
+import {
+  internalMutation,
+  internalQuery,
+  type QueryCtx,
+} from "./_generated/server";
 import { SCHEDULE, clockOf, deadlineOf, istNow } from "./lib/schedule";
 import { staff } from "../src/lib/staff";
 
@@ -15,7 +19,12 @@ async function adminSubs(ctx: QueryCtx) {
   const subs = await ctx.db.query("pushSubs").take(1000);
   return subs
     .filter((s) => s.staffId !== undefined && ADMINS.includes(s.staffId))
-    .map((s) => ({ _id: s._id, endpoint: s.endpoint, p256dh: s.p256dh, auth: s.auth }));
+    .map((s) => ({
+      _id: s._id,
+      endpoint: s.endpoint,
+      p256dh: s.p256dh,
+      auth: s.auth,
+    }));
 }
 
 /** Who was clocked in at a given minute of a day. */
@@ -26,7 +35,9 @@ async function onDuty(ctx: QueryCtx, date: string, min: number) {
     .withIndex("by_date", (q) => q.eq("date", date))
     .take(100);
   return rows
-    .filter((r) => r.clockIn <= at && (r.clockOut === undefined || r.clockOut >= at))
+    .filter(
+      (r) => r.clockIn <= at && (r.clockOut === undefined || r.clockOut >= at),
+    )
     .map((r) => first(r.staffName));
 }
 
@@ -41,7 +52,8 @@ export const lateJob = internalQuery({
     const pet = await ctx.db.get("pets", check.petId);
     const slot = SCHEDULE.find((t) => t.key === check.task);
     const { date, min } = istNow(check._creationTime);
-    const when = date === check.date ? clockOf(min) : `${clockOf(min)} on ${date}`;
+    const when =
+      date === check.date ? clockOf(min) : `${clockOf(min)} on ${date}`;
     return {
       subs,
       title: `Ticked late: ${slot?.title ?? check.task}`,
@@ -75,7 +87,9 @@ export const sweep = internalMutation({
     const stays = (
       await ctx.db
         .query("bookings")
-        .withIndex("by_status_checkIn", (q) => q.eq("status", "checked_in").lte("checkIn", date))
+        .withIndex("by_status_checkIn", (q) =>
+          q.eq("status", "checked_in").lte("checkIn", date),
+        )
         .take(500)
     ).filter((b) => b.checkOut >= date);
     const petIds = stays.flatMap((b) => b.petIds) as Id<"pets">[];
@@ -93,7 +107,9 @@ export const sweep = internalMutation({
       if (seen) continue;
       await ctx.db.insert("checkAlerts", { date, task: t.key });
 
-      const done = new Set(ticks.filter((c) => c.task === t.key).map((c) => c.petId));
+      const done = new Set(
+        ticks.filter((c) => c.task === t.key).map((c) => c.petId),
+      );
       const missed: string[] = [];
       for (const id of petIds) {
         if (done.has(id)) continue;
@@ -110,7 +126,9 @@ export const sweep = internalMutation({
       await ctx.scheduler.runAfter(0, internal.push.toAdmins, {
         title: `Not ticked: ${t.title}`,
         body: `${names}. Due by ${clockOf(deadlineOf(t.key))}. ${
-          duty.length ? `On duty: ${duty.join(", ")}.` : "No one was clocked in."
+          duty.length
+            ? `On duty: ${duty.join(", ")}.`
+            : "No one was clocked in."
         }`,
         tag: `missed-${date}-${t.key}`,
         url: "/bookings",

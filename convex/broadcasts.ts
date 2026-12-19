@@ -1,18 +1,32 @@
 import { ConvexError, v } from "convex/values";
-import { internalMutation, internalQuery, mutation, query } from "./_generated/server";
+import {
+  internalMutation,
+  internalQuery,
+  mutation,
+  query,
+} from "./_generated/server";
 import type { QueryCtx } from "./_generated/server";
 import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { requireAdmin } from "./lib/auth";
 
-const audienceValidator = v.union(v.literal("all"), v.literal("staying"), v.literal("one"));
+const audienceValidator = v.union(
+  v.literal("all"),
+  v.literal("staying"),
+  v.literal("one"),
+);
 type Audience = "all" | "staying" | "one";
 
 /** Parents with the app on at least one phone, for an audience. */
-async function parentsFor(ctx: QueryCtx, audience: Audience, customerId?: Id<"customers">) {
+async function parentsFor(
+  ctx: QueryCtx,
+  audience: Audience,
+  customerId?: Id<"customers">,
+) {
   const subs = await ctx.db.query("pushSubs").take(5000);
   let ids = new Set(subs.flatMap((s) => (s.customerId ? [s.customerId] : [])));
-  if (audience === "one") ids = new Set(customerId && ids.has(customerId) ? [customerId] : []);
+  if (audience === "one")
+    ids = new Set(customerId && ids.has(customerId) ? [customerId] : []);
   if (audience === "staying") {
     const here = await ctx.db
       .query("bookings")
@@ -21,7 +35,10 @@ async function parentsFor(ctx: QueryCtx, audience: Audience, customerId?: Id<"cu
     const staying = new Set(here.map((b) => b.customerId));
     ids = new Set([...ids].filter((id) => staying.has(id)));
   }
-  return { ids: [...ids], subs: subs.filter((s) => s.customerId && ids.has(s.customerId)) };
+  return {
+    ids: [...ids],
+    subs: subs.filter((s) => s.customerId && ids.has(s.customerId)),
+  };
 }
 
 /** How many parents each audience reaches, and the messages sent so far. */
@@ -43,10 +60,19 @@ export const page = query({
             ? "Every parent"
             : b.audience === "staying"
               ? "Parents of pets staying"
-              : ((b.customerId && (await ctx.db.get("customers", b.customerId))?.name) ?? "One parent"),
+              : ((b.customerId &&
+                  (await ctx.db.get("customers", b.customerId))?.name) ??
+                "One parent"),
       })),
     );
-    return { counts: { all: all.ids.length, staying: staying.ids.length, one: one.ids.length }, history };
+    return {
+      counts: {
+        all: all.ids.length,
+        staying: staying.ids.length,
+        one: one.ids.length,
+      },
+      history,
+    };
   },
 });
 
@@ -62,12 +88,16 @@ export const send = mutation({
     const title = args.title.trim();
     const body = args.body.trim();
     if (!title) throw new ConvexError("Add a heading.");
-    if (title.length > 60) throw new ConvexError("Keep the heading under 60 letters.");
+    if (title.length > 60)
+      throw new ConvexError("Keep the heading under 60 letters.");
     if (!body) throw new ConvexError("Write the message.");
-    if (body.length > 240) throw new ConvexError("Keep the message under 240 letters.");
-    if (args.audience === "one" && !args.customerId) throw new ConvexError("Pick the parent.");
+    if (body.length > 240)
+      throw new ConvexError("Keep the message under 240 letters.");
+    if (args.audience === "one" && !args.customerId)
+      throw new ConvexError("Pick the parent.");
     const { ids } = await parentsFor(ctx, args.audience, args.customerId);
-    if (ids.length === 0) throw new ConvexError("Nobody in that group has the app yet.");
+    if (ids.length === 0)
+      throw new ConvexError("Nobody in that group has the app yet.");
     const id = await ctx.db.insert("broadcasts", {
       title,
       body,
@@ -77,7 +107,9 @@ export const send = mutation({
       sentBy: me.id,
       sentByName: me.name,
     });
-    await ctx.scheduler.runAfter(0, internal.push.broadcast, { broadcastId: id });
+    await ctx.scheduler.runAfter(0, internal.push.broadcast, {
+      broadcastId: id,
+    });
     return id;
   },
 });
@@ -91,7 +123,12 @@ export const forPush = internalQuery({
     return {
       title: b.title,
       body: b.body,
-      subs: subs.map((s) => ({ _id: s._id, endpoint: s.endpoint, p256dh: s.p256dh, auth: s.auth })),
+      subs: subs.map((s) => ({
+        _id: s._id,
+        endpoint: s.endpoint,
+        p256dh: s.p256dh,
+        auth: s.auth,
+      })),
     };
   },
 });

@@ -1,22 +1,27 @@
 import { ConvexError, v } from "convex/values";
 import { mutation, query } from "./_generated/server";
-import { requireStaff } from "./lib/auth";
+import { requireAdmin } from "./lib/auth";
 import { hashToken, newToken } from "./lib/parentAuth";
 
 /** Whether a pet parent has app access, and when they last opened it. */
 export const status = query({
   args: { customerId: v.id("customers") },
   handler: async (ctx, { customerId }) => {
-    await requireStaff(ctx);
+    await requireAdmin(ctx);
     const links = await ctx.db
       .query("parentLinks")
       .withIndex("by_customer", (q) => q.eq("customerId", customerId))
       .take(50);
     const live = links.filter((l) => !l.revoked);
-    const seen = live.map((l) => l.lastSeenAt ?? 0).reduce((a, b) => Math.max(a, b), 0);
+    const seen = live
+      .map((l) => l.lastSeenAt ?? 0)
+      .reduce((a, b) => Math.max(a, b), 0);
     return {
       active: live.length > 0,
-      sentAt: live.length > 0 ? Math.max(...live.map((l) => l._creationTime)) : undefined,
+      sentAt:
+        live.length > 0
+          ? Math.max(...live.map((l) => l._creationTime))
+          : undefined,
       lastSeenAt: seen || undefined,
     };
   },
@@ -30,7 +35,7 @@ export const status = query({
 export const create = mutation({
   args: { customerId: v.id("customers") },
   handler: async (ctx, { customerId }) => {
-    const me = await requireStaff(ctx);
+    const me = await requireAdmin(ctx);
     const customer = await ctx.db.get("customers", customerId);
     if (!customer) throw new ConvexError("That customer is gone.");
     const token = newToken();
@@ -48,12 +53,14 @@ export const create = mutation({
 export const revoke = mutation({
   args: { customerId: v.id("customers") },
   handler: async (ctx, { customerId }) => {
-    await requireStaff(ctx);
+    await requireAdmin(ctx);
     const links = await ctx.db
       .query("parentLinks")
       .withIndex("by_customer", (q) => q.eq("customerId", customerId))
       .take(50);
-    for (const l of links) if (!l.revoked) await ctx.db.patch("parentLinks", l._id, { revoked: true });
+    for (const l of links)
+      if (!l.revoked)
+        await ctx.db.patch("parentLinks", l._id, { revoked: true });
     const subs = await ctx.db
       .query("pushSubs")
       .withIndex("by_customer", (q) => q.eq("customerId", customerId))

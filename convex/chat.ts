@@ -1,7 +1,12 @@
 import { ConvexError, v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
-import { internalQuery, mutation, query, type QueryCtx } from "./_generated/server";
+import {
+  internalQuery,
+  mutation,
+  query,
+  type QueryCtx,
+} from "./_generated/server";
 import { requireStaff } from "./lib/auth";
 import { requireParent } from "./lib/parentAuth";
 import { withUrls } from "./media";
@@ -14,7 +19,11 @@ const first = (name: string) => name.trim().split(/\s+/)[0] ?? name;
 const MAX = 1000;
 
 /** Everything in a customer's thread, newest `limit` items, oldest first. */
-async function threadOf(ctx: QueryCtx, customerId: Id<"customers">, limit: number) {
+async function threadOf(
+  ctx: QueryCtx,
+  customerId: Id<"customers">,
+  limit: number,
+) {
   const bookings = await ctx.db
     .query("bookings")
     .withIndex("by_customer", (q) => q.eq("customerId", customerId))
@@ -39,7 +48,8 @@ async function threadOf(ctx: QueryCtx, customerId: Id<"customers">, limit: numbe
   const pets = new Map<string, string>();
   for (const b of bookings)
     for (const id of b.petIds)
-      if (!pets.has(id)) pets.set(id, (await ctx.db.get("pets", id))?.name ?? "");
+      if (!pets.has(id))
+        pets.set(id, (await ctx.db.get("pets", id))?.name ?? "");
 
   const team = await Promise.all(
     updates.flat().map(async (u) => ({
@@ -83,7 +93,8 @@ export const parentSend = mutation({
     const { customer } = await requireParent(ctx);
     const text = args.text.trim();
     if (!text) throw new ConvexError("Write something first.");
-    if (text.length > MAX) throw new ConvexError("That's too long. Keep it under 1000 letters.");
+    if (text.length > MAX)
+      throw new ConvexError("That's too long. Keep it under 1000 letters.");
     const stay = (
       await ctx.db
         .query("bookings")
@@ -96,7 +107,9 @@ export const parentSend = mutation({
       bookingId: stay?._id,
       text,
     });
-    await ctx.scheduler.runAfter(0, internal.push.parentWrote, { messageId: id });
+    await ctx.scheduler.runAfter(0, internal.push.parentWrote, {
+      messageId: id,
+    });
     return id;
   },
 });
@@ -123,7 +136,8 @@ export const markRead = mutation({
         .take(200)
     ).filter((m) => m.readAt === undefined);
     const now = Date.now();
-    for (const m of unread) await ctx.db.patch("chatMessages", m._id, { readAt: now });
+    for (const m of unread)
+      await ctx.db.patch("chatMessages", m._id, { readAt: now });
   },
 });
 
@@ -146,11 +160,20 @@ export const wroteJob = internalQuery({
     const customer = await ctx.db.get("customers", m.customerId);
     const subs = (await ctx.db.query("pushSubs").take(1000))
       .filter((s) => s.staffId !== undefined)
-      .map((s) => ({ _id: s._id, endpoint: s.endpoint, p256dh: s.p256dh, auth: s.auth }));
+      .map((s) => ({
+        _id: s._id,
+        endpoint: s.endpoint,
+        p256dh: s.p256dh,
+        auth: s.auth,
+      }));
     if (subs.length === 0) return null;
-    const booking = m.bookingId ? await ctx.db.get("bookings", m.bookingId) : null;
+    const booking = m.bookingId
+      ? await ctx.db.get("bookings", m.bookingId)
+      : null;
     const pets = booking
-      ? (await Promise.all(booking.petIds.map((id) => ctx.db.get("pets", id)))).flatMap((p) => (p ? [p.name] : []))
+      ? (
+          await Promise.all(booking.petIds.map((id) => ctx.db.get("pets", id)))
+        ).flatMap((p) => (p ? [p.name] : []))
       : [];
     const who = customer ? first(customer.name) : "A parent";
     return {

@@ -173,6 +173,15 @@ export default defineSchema({
     sex: v.optional(v.union(v.literal("male"), v.literal("female"))),
     birthDate: v.optional(v.string()), // YYYY-MM-DD
     weightKg: v.optional(v.number()),
+    // Size on the boarding price list, remembered from the last booking.
+    boardSize: v.optional(
+      v.union(
+        v.literal("small"),
+        v.literal("medium"),
+        v.literal("large"),
+        v.literal("giant"),
+      ),
+    ),
     neutered: v.optional(v.boolean()),
     vaccinated: v.boolean(),
     vaccinationNotes: v.optional(v.string()),
@@ -189,8 +198,11 @@ export default defineSchema({
     vetName: v.optional(v.string()),
     vetPhone: v.optional(v.string()),
     archived: v.boolean(),
+    // Pet ID: 1 shows as RPL001. Given in the order pets were added.
+    num: v.optional(v.number()),
   })
     .index("by_customer", ["customerId", "archived"])
+    .index("by_num", ["num"])
     .searchIndex("search_name", {
       searchField: "name",
       filterFields: ["archived"],
@@ -205,6 +217,9 @@ export default defineSchema({
     unit: v.union(v.literal("night"), v.literal("day")),
     active: v.boolean(),
     sortOrder: v.number(),
+    // Add-on services (grooming, swims and the rest) are priced from these
+    // groups of the price list. Boarding and day care have none.
+    groups: v.optional(v.array(v.string())),
   }).index("by_active", ["active", "sortOrder"]),
 
   bookings: defineTable({
@@ -220,6 +235,21 @@ export default defineSchema({
     totalPaise: v.optional(v.number()),
     status: bookingStatusValidator,
     notes: v.optional(v.string()),
+    // Grooming, swims and other add-ons from the price list, each for one
+    // pet (or the whole booking), priced when booked. Offers are a line with
+    // a negative amount. Already counted in totalPaise.
+    extras: v.optional(
+      v.array(
+        v.object({
+          itemId: v.string(),
+          name: v.string(),
+          petId: v.optional(v.id("pets")),
+          qty: v.number(),
+          date: v.string(),
+          amountPaise: v.number(),
+        }),
+      ),
+    ),
     // Which kennel or room each pet sleeps in. A pet left out is unassigned.
     rooms: v.optional(
       v.array(v.object({ petId: v.id("pets"), roomId: v.id("rooms") })),
@@ -456,6 +486,10 @@ export default defineSchema({
     createdBy: v.string(),
     revoked: v.boolean(),
     lastSeenAt: v.optional(v.number()),
+    // Last opened as the installed app (from the Home Screen), not a browser tab.
+    appAt: v.optional(v.number()),
+    // When a ping to that phone bounced because the app was deleted.
+    appGoneAt: v.optional(v.number()),
   })
     .index("by_hash", ["tokenHash"])
     .index("by_customer", ["customerId"]),
@@ -647,7 +681,10 @@ export default defineSchema({
     amountPaise: v.number(),
     paidBy: v.string(),
     paidByName: v.string(),
-  }).index("by_month", ["month"])
+    // The line it added to Expense, taken back with it on undo.
+    expenseId: v.optional(v.id("expenses")),
+  })
+    .index("by_month", ["month"])
     .index("by_staff_month", ["staffId", "month"]),
 
   // Each person's usual hours and week off. One row per staff id.

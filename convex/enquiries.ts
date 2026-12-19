@@ -6,7 +6,7 @@ import {
   enquiryStageValidator,
   speciesValidator,
 } from "./schema";
-import { requireStaff } from "./lib/auth";
+import { requireAdmin, requireStaff } from "./lib/auth";
 import { requireName, requirePhone, tidy } from "./lib/clean";
 import { isIsoDate, todayIst } from "./lib/dates";
 
@@ -76,7 +76,7 @@ export const approvals = query({
 export const approveVisit = mutation({
   args: { id: v.id("enquiries") },
   handler: async (ctx, { id }) => {
-    await requireStaff(ctx);
+    await requireAdmin(ctx);
     const e = await ctx.db.get("enquiries", id);
     if (!e?.visitDate) throw new ConvexError("That visit is gone.");
     await ctx.db.patch("enquiries", id, {
@@ -90,7 +90,7 @@ export const approveVisit = mutation({
 export const rejectVisit = mutation({
   args: { id: v.id("enquiries") },
   handler: async (ctx, { id }) => {
-    await requireStaff(ctx);
+    await requireAdmin(ctx);
     if (!(await ctx.db.get("enquiries", id))) {
       throw new ConvexError("That lead is gone.");
     }
@@ -110,7 +110,7 @@ export const rejectVisit = mutation({
 export const rescheduleVisit = mutation({
   args: { id: v.id("enquiries"), visitDate: v.string(), visitTime: v.string() },
   handler: async (ctx, { id, visitDate, visitTime }) => {
-    await requireStaff(ctx);
+    await requireAdmin(ctx);
     if (!(await ctx.db.get("enquiries", id))) {
       throw new ConvexError("That lead is gone.");
     }
@@ -133,7 +133,7 @@ export const rescheduleVisit = mutation({
 export const reopenVisit = mutation({
   args: { id: v.id("enquiries"), visitDate: v.string(), visitTime: v.string() },
   handler: async (ctx, { id, visitDate, visitTime }) => {
-    await requireStaff(ctx);
+    await requireAdmin(ctx);
     if (!(await ctx.db.get("enquiries", id))) {
       throw new ConvexError("That lead is gone.");
     }

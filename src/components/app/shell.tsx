@@ -12,11 +12,9 @@ import {
 } from "react";
 import { animate } from "motion/react";
 import {
-  Bell,
   CalendarDays,
   Camera,
   FileText,
-  Hourglass,
   House,
   IndianRupee,
   Inbox,
@@ -38,7 +36,7 @@ import { clockTime } from "@/lib/day";
 import { signOut } from "@/app/actions";
 import { StaffAvatar } from "@/components/staff-avatar";
 import Image from "next/image";
-import { usePathname, useSearchParams } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
 import { ARRIVE_KEY } from "@/lib/arrive";
 import { findStaff } from "@/lib/staff";
@@ -70,7 +68,7 @@ export function AppShell({ me, children }: { me: Me; children: ReactNode }) {
         <header className="sticky top-0 z-20 border-b border-line bg-app/85 pt-[env(safe-area-inset-top)] backdrop-blur-md md:hidden print:hidden">
           <div className="flex h-16 items-center justify-between gap-4 px-5">
             <Link
-              href="/home"
+              href={admin ? "/home" : "/bookings"}
               className="flex min-w-0 items-center gap-2.5 rounded-lg"
             >
               <Image
@@ -119,28 +117,26 @@ type Item = {
   href: string;
   label: string;
   icon: LucideIcon;
-  admin: boolean;
   also?: string[];
-  view?: "due";
+  /** Where it goes for staff, when that's not the same as for owners. */
+  staffHref?: string;
 };
 const SECTIONS: { label: string; items: Item[] }[] = [
   {
     label: "Daily",
     items: [
-      { href: "/home", label: "Home", icon: House, admin: false },
+      { href: "/home", label: "Home", icon: House },
       {
         href: "/bookings",
         label: "Lounge",
         icon: CalendarDays,
-        admin: false,
         also: ["/sheets"],
       },
-      { href: "/updates", label: "Updates", icon: Camera, admin: false },
+      { href: "/updates", label: "Updates", icon: Camera },
       {
         href: "/attendance",
         label: "People and attendance",
         icon: UserCheck,
-        admin: false,
       },
     ],
   },
@@ -151,65 +147,64 @@ const SECTIONS: { label: string; items: Item[] }[] = [
         href: "/customers",
         label: "Customers",
         icon: Users,
-        admin: false,
-        also: ["/packs"],
       },
-      { href: "/reminders", label: "Notifications", icon: Bell, admin: false },
       {
         href: "/meds",
         label: "Meds",
         icon: Pill,
-        admin: false,
         also: ["/vaccinations"],
       },
-      { href: "/enquiries/leads", label: "Leads", icon: Inbox, admin: false },
       {
-        href: "/enquiries/visits",
+        href: "/enquiries/approvals",
         label: "Visits",
         icon: MapPin,
-        admin: false,
-        also: ["/enquiries/approvals"],
+        also: ["/enquiries/visits"],
+        staffHref: "/enquiries/visits",
       },
     ],
   },
   {
     label: "Money",
     items: [
-      { href: "/payments", label: "Payments", icon: IndianRupee, admin: true },
-      {
-        href: "/payments?view=due",
-        label: "Dues",
-        icon: Hourglass,
-        admin: true,
-        view: "due",
-      },
-      {
-        href: "/invoices",
-        label: "Invoice",
-        icon: FileText,
-        admin: true,
-        also: ["/refunds", "/offers"],
-      },
+      { href: "/enquiries/leads", label: "Leads", icon: Inbox },
       {
         href: "/send",
         label: "Send notifications",
         icon: Megaphone,
-        admin: true,
       },
-      { href: "/expenses", label: "Expense", icon: Receipt, admin: true },
+      { href: "/expenses", label: "Expense", icon: Receipt },
+    ],
+  },
+  {
+    label: "Others",
+    items: [
+      { href: "/payments", label: "Payments", icon: IndianRupee },
+      {
+        href: "/invoices",
+        label: "Invoice",
+        icon: FileText,
+        also: ["/refunds", "/offers"],
+      },
     ],
   },
 ];
 const ALL = SECTIONS.flatMap((s) => s.items);
 
+// Everything staff who aren't owners can open; owners see every screen.
+const STAFF_SCREENS = [
+  "/bookings",
+  "/updates",
+  "/meds",
+  "/enquiries/approvals",
+  "/payments",
+];
+const shows = (t: Item, admin: boolean) =>
+  admin || STAFF_SCREENS.includes(t.href);
+
 function useOn() {
   const path = usePathname();
-  const view = useSearchParams().get("view");
   return (t: Item) =>
-    (isOn(path, t.href) || (t.also ?? []).some((h) => isOn(path, h))) &&
-    (t.href.startsWith("/payments")
-      ? (view === "due") === (t.view === "due")
-      : true);
+    isOn(path, t.href) || (t.also ?? []).some((h) => isOn(path, h));
 }
 
 function NavList({ admin, onPick }: { admin: boolean; onPick?: () => void }) {
@@ -217,7 +212,7 @@ function NavList({ admin, onPick }: { admin: boolean; onPick?: () => void }) {
   return (
     <nav aria-label="Main" className="grid gap-6">
       {SECTIONS.map((sec) => {
-        const items = sec.items.filter((t) => admin || !t.admin);
+        const items = sec.items.filter((t) => shows(t, admin));
         if (items.length === 0) return null;
         return (
           <div key={sec.label}>
@@ -231,7 +226,7 @@ function NavList({ admin, onPick }: { admin: boolean; onPick?: () => void }) {
                 return (
                   <li key={t.href}>
                     <Link
-                      href={t.href}
+                      href={admin ? t.href : (t.staffHref ?? t.href)}
                       onClick={onPick}
                       aria-current={lit ? "page" : undefined}
                       className={cn(
@@ -274,7 +269,7 @@ function Sidebar({
   return (
     <aside className="fixed inset-y-0 left-0 z-20 hidden w-(--side-bar) flex-col border-r border-line bg-app md:flex print:hidden">
       <Link
-        href="/home"
+        href={admin ? "/home" : "/bookings"}
         className="flex h-16 shrink-0 items-center gap-2.5 px-5"
       >
         <Image src="/brand/mark.png" alt="" width={28} height={28} priority />
@@ -301,47 +296,57 @@ function Sidebar({
   );
 }
 
-// On phones the four busiest screens sit at the bottom; the rest open from Menu.
+// On owners' phones the four busiest screens sit at the bottom; the rest open
+// from Menu. Staff have only five screens, so all of them sit at the bottom.
 const PHONE_TABS = ["/home", "/bookings", "/updates", "/customers"];
 
 function BottomTabs({ admin }: { admin: boolean }) {
   const on = useOn();
   const [open, setOpen] = useState(false);
-  const tabs = ALL.filter((t) => PHONE_TABS.includes(t.href));
+  const tabs = admin
+    ? ALL.filter((t) => PHONE_TABS.includes(t.href))
+    : ALL.filter((t) => shows(t, false));
   const menuLit = !tabs.some(on);
   return (
     <nav
       aria-label="Main"
       className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-app/90 pb-[env(safe-area-inset-bottom)] backdrop-blur-md md:hidden print:hidden"
     >
-      <div className="mx-auto grid h-15 max-w-[560px] grid-cols-5">
+      <div
+        className="mx-auto grid h-15 max-w-[560px]"
+        style={{
+          gridTemplateColumns: `repeat(${tabs.length + (admin ? 1 : 0)}, minmax(0, 1fr))`,
+        }}
+      >
         {tabs.map((t) => (
           <Tab
             key={t.href}
-            href={t.href}
+            href={admin ? t.href : (t.staffHref ?? t.href)}
             label={t.label}
             icon={t.icon}
             lit={on(t)}
           />
         ))}
-        <button
-          type="button"
-          onClick={() => setOpen(true)}
-          aria-label="All screens"
-          className={cn(
-            "relative flex cursor-pointer flex-col items-center justify-center gap-1 text-[10.5px] font-medium transition-colors active:scale-95",
-            menuLit ? "text-ink" : "text-ink-soft",
-          )}
-        >
-          {menuLit && (
-            <span className="absolute top-0 left-1/2 h-0.5 w-7 -translate-x-1/2 rounded-full bg-sunflower" />
-          )}
-          <Menu
-            className={cn("size-5", menuLit && "text-sunflower")}
-            strokeWidth={menuLit ? 2.2 : 1.8}
-          />
-          Menu
-        </button>
+        {admin && (
+          <button
+            type="button"
+            onClick={() => setOpen(true)}
+            aria-label="All screens"
+            className={cn(
+              "relative flex cursor-pointer flex-col items-center justify-center gap-1 text-[10.5px] font-medium transition-colors active:scale-95",
+              menuLit ? "text-ink" : "text-ink-soft",
+            )}
+          >
+            {menuLit && (
+              <span className="absolute top-0 left-1/2 h-0.5 w-7 -translate-x-1/2 rounded-full bg-sunflower" />
+            )}
+            <Menu
+              className={cn("size-5", menuLit && "text-sunflower")}
+              strokeWidth={menuLit ? 2.2 : 1.8}
+            />
+            Menu
+          </button>
+        )}
       </div>
       <Sheet open={open} onOpenChange={setOpen}>
         <SheetContent

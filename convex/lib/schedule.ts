@@ -96,13 +96,6 @@ export const SCHEDULE = [
     detail: "Potty walk, spot clean",
   },
   {
-    key: "handover",
-    time: "8:30 PM",
-    at: 1230,
-    title: "Handover",
-    detail: "Shift handover, final headcount",
-  },
-  {
     key: "lights_out",
     time: "9:30 PM",
     at: 1290,
@@ -116,7 +109,7 @@ export const TASK_KEYS: readonly string[] = SCHEDULE.map((t) => t.key);
 
 /**
  * What the parent's phone says when a slot is ticked for their pet. Desk
- * work, the photo update and the staff handover send nothing.
+ * work and the photo update send nothing.
  */
 export const PARENT_LINE: Record<TaskKey, ((pet: string) => string) | null> = {
   headcount: (p) => `${p} is up and out for the morning potty walk`,
@@ -132,7 +125,6 @@ export const PARENT_LINE: Record<TaskKey, ((pet: string) => string) | null> = {
   play_pm: (p) => `${p} had an evening play session`,
   dinner: (p) => `${p} has eaten the dinner`,
   clean_pm: (p) => `${p} had the evening potty walk`,
-  handover: null,
   lights_out: (p) => `${p} is tucked in for the night`,
 };
 

@@ -9,19 +9,12 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { breedsFor } from "@/lib/breeds";
-import PHOTOS from "@/lib/breed-photos.json";
+import { photoFor } from "@/lib/breed-photo";
 import { cn } from "@/lib/utils";
 import { field } from "./app/kit";
 import { unroll } from "./app/enquiries/shared";
 
 const NOT_SURE = "Not sure";
-const photos = PHOTOS as Record<string, string>;
-
-function photoFor(breed: string, species?: "dog" | "cat" | "other") {
-  if (species === "dog" || species === "cat")
-    return photos[`${species}:${breed}`];
-  return photos[`dog:${breed}`] ?? photos[`cat:${breed}`];
-}
 
 /** A small round photo of the breed, or a plain icon when there isn't one. */
 function Thumb({

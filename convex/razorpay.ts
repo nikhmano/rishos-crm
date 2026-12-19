@@ -9,7 +9,7 @@ import {
 } from "./_generated/server";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
-import { requireAdmin } from "./lib/auth";
+import { requireStaff } from "./lib/auth";
 import { todayIst } from "./lib/dates";
 import { billArgs, resolveBill } from "./payments";
 
@@ -32,7 +32,10 @@ function keys() {
   return { id, secret };
 }
 
-async function rzp<T>(path: string, init?: { method?: string; body?: unknown }) {
+async function rzp<T>(
+  path: string,
+  init?: { method?: string; body?: unknown },
+) {
   const k = keys();
   if (!k) throw new Error("Razorpay isn't connected yet.");
   const res = await fetch(`https://api.razorpay.com/v1/${path}`, {
@@ -63,7 +66,7 @@ export const start = mutation({
     kind: v.union(v.literal("qr"), v.literal("link")),
   },
   handler: async (ctx, args) => {
-    const me = await requireAdmin(ctx);
+    const me = await requireStaff(ctx);
     if (!keys())
       throw new ConvexError(
         "Razorpay isn't connected yet. Add the Razorpay keys first.",
@@ -77,7 +80,9 @@ export const start = mutation({
       if (totalPaise < 100)
         throw new ConvexError("A payment link needs at least ₹1.");
       if (payer.phone.length !== 10)
-        throw new ConvexError("There's no 10-digit phone number to send it to.");
+        throw new ConvexError(
+          "There's no 10-digit phone number to send it to.",
+        );
     }
     const now = Date.now();
     const id = await ctx.db.insert("payRequests", {
@@ -103,11 +108,25 @@ export const start = mutation({
   },
 });
 
+/**
+ * Whether Razorpay is connected, and with test keys (rzp_test_...) or live
+ * ones. Test mode moves no real money. The secret never leaves the server.
+ */
+export const mode = query({
+  args: {},
+  handler: async (ctx): Promise<"off" | "test" | "live"> => {
+    await requireStaff(ctx);
+    const k = keys();
+    if (!k) return "off";
+    return k.id.startsWith("rzp_test_") ? "test" : "live";
+  },
+});
+
 /** One request, for the panel to watch until it's paid. */
 export const get = query({
   args: { id: v.id("payRequests") },
   handler: async (ctx, { id }) => {
-    await requireAdmin(ctx);
+    await requireStaff(ctx);
     return ctx.db.get("payRequests", id);
   },
 });
@@ -116,7 +135,7 @@ export const get = query({
 export const cancel = mutation({
   args: { id: v.id("payRequests") },
   handler: async (ctx, { id }) => {
-    await requireAdmin(ctx);
+    await requireStaff(ctx);
     const r = await ctx.db.get("payRequests", id);
     if (!r || r.status === "paid" || r.status === "closed") return;
     await ctx.db.patch("payRequests", id, { status: "closed" });
@@ -142,7 +161,9 @@ export const load = internalQuery({
       const b = await ctx.db.get("bookings", r.bookingId);
       if (b) {
         name = (await ctx.db.get("customers", b.customerId))?.name ?? "";
-        const ps = await Promise.all(b.petIds.map((p) => ctx.db.get("pets", p)));
+        const ps = await Promise.all(
+          b.petIds.map((p) => ctx.db.get("pets", p)),
+        );
         pets = ps.filter((p) => p !== null).map((p) => p.name);
       }
     } else if (r.enquiryId) {
@@ -211,9 +232,7 @@ export const settle = internalMutation({
     if (!r || r.paymentId) return;
     const method = METHOD[args.method] ?? "upi";
     const via =
-      args.method in METHOD || args.method === ""
-        ? ""
-        : ` (${args.method})`;
+      args.method in METHOD || args.method === "" ? "" : ` (${args.method})`;
     const paymentId: Id<"payments"> = await ctx.db.insert("payments", {
       bookingId: r.bookingId,
       enquiryId: r.enquiryId,
@@ -258,9 +277,7 @@ type PaymentLink = {
   short_url: string;
   status: "created" | "partially_paid" | "expired" | "cancelled" | "paid";
   amount_paid: number;
-  payments:
-    | { payment_id: string; method: string; status: string }[]
-    | null;
+  payments: { payment_id: string; method: string; status: string }[] | null;
 };
 
 const forWhat = (pets: string[], items: { name: string }[]) =>
@@ -275,6 +292,7 @@ export const create = internalAction({
     const r = await ctx.runQuery(internal.razorpay.load, { id });
     if (!r || r.status !== "creating") return;
     const notes = { pawlounge_request: id };
+    const test = keys()?.id.startsWith("rzp_test_") ?? false;
     try {
       let razorpayId: string;
       let url: string;
@@ -308,7 +326,10 @@ export const create = internalAction({
               contact: `+91${sentTo.phone}`,
               email: sentTo.email,
             },
-            notify: { sms: true, email: Boolean(sentTo.email) },
+            // Test keys never message anyone: the link is opened by hand.
+            notify: test
+              ? { sms: false, email: false }
+              : { sms: true, email: Boolean(sentTo.email) },
             reminder_enable: true,
             expire_by: Math.floor(r.expiresAt / 1000),
             notes,
@@ -332,10 +353,15 @@ export const create = internalAction({
         });
       }
     } catch (err) {
-      await ctx.runMutation(internal.razorpay.failed, {
-        id,
-        error: err instanceof Error ? err.message : "Razorpay didn't answer.",
-      });
+      let error =
+        err instanceof Error ? err.message : "Razorpay didn't answer.";
+      // Razorpay's test mode can't make one-time QR codes and says only
+      // "facing some trouble". Point at what does work.
+      if (r.kind === "qr" && /some trouble/i.test(error))
+        error = test
+          ? "Razorpay's test mode can't make QR codes. Send a payment link instead."
+          : "Razorpay couldn't make a QR code just now. Try again, or send a payment link.";
+      await ctx.runMutation(internal.razorpay.failed, { id, error });
     }
   },
 });

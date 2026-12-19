@@ -2,6 +2,7 @@
 import Link from "next/link";
 import type { ComponentProps, ReactNode } from "react";
 import { cn } from "@/lib/utils";
+import { photoFor } from "@/lib/breed-photo";
 
 export const button = {
   primary:
@@ -18,7 +19,13 @@ export const button = {
 export const field =
   "h-11 w-full rounded-xl border border-line bg-surface px-3.5 text-[15px] text-ink outline-none transition-[border-color,box-shadow] placeholder:text-[#6b7590] focus:border-sunflower/70 focus:ring-3 focus:ring-sunflower/15 aria-invalid:border-terracotta";
 
-export function Page({ children, className }: { children: ReactNode; className?: string }) {
+export function Page({
+  children,
+  className,
+}: {
+  children: ReactNode;
+  className?: string;
+}) {
   return (
     <main
       className={cn(
@@ -59,7 +66,9 @@ export function PageTitle({
           </h2>
           {sub && <p className="mt-1.5 text-[15px] text-ink-soft">{sub}</p>}
         </div>
-        {action && <div className="flex shrink-0 items-center gap-2">{action}</div>}
+        {action && (
+          <div className="flex shrink-0 items-center gap-2">{action}</div>
+        )}
       </div>
     </div>
   );
@@ -77,7 +86,15 @@ export function Panel({ className, ...props }: ComponentProps<"section">) {
   );
 }
 
-export function SectionTitle({ children, count, action }: { children: ReactNode; count?: number; action?: ReactNode }) {
+export function SectionTitle({
+  children,
+  count,
+  action,
+}: {
+  children: ReactNode;
+  count?: number;
+  action?: ReactNode;
+}) {
   return (
     <div className="mb-3 flex items-center justify-between gap-3">
       <h3 className="flex items-center gap-2 text-[17px] font-semibold tracking-[-0.01em] text-ink">
@@ -93,18 +110,32 @@ export function SectionTitle({ children, count, action }: { children: ReactNode;
   );
 }
 
-export function Empty({ title, body, action }: { title: string; body?: string; action?: ReactNode }) {
+export function Empty({
+  title,
+  body,
+  action,
+}: {
+  title: string;
+  body?: string;
+  action?: ReactNode;
+}) {
   return (
     <div className="rounded-[20px] border border-dashed border-[#2c2c30] bg-surface/80 px-6 py-10 text-center">
       <p className="text-[15px] font-semibold text-ink">{title}</p>
-      {body && <p className="mx-auto mt-1 max-w-sm text-[14px] text-ink-soft">{body}</p>}
+      {body && (
+        <p className="mx-auto mt-1 max-w-sm text-[14px] text-ink-soft">
+          {body}
+        </p>
+      )}
       {action && <div className="mt-4 flex justify-center">{action}</div>}
     </div>
   );
 }
 
 export function Shimmer({ className }: { className?: string }) {
-  return <div className={cn("animate-pulse rounded-2xl bg-surface-2", className)} />;
+  return (
+    <div className={cn("animate-pulse rounded-2xl bg-surface-2", className)} />
+  );
 }
 
 const SPECIES_TONE = {
@@ -117,12 +148,30 @@ const SPECIES_TONE = {
 export function PetMark({
   name,
   species,
+  breed,
   size = 40,
 }: {
   name: string;
   species: keyof typeof SPECIES_TONE;
+  /** With a breed, shows a photo of that breed when there is one. */
+  breed?: string;
   size?: number;
 }) {
+  const photo = breed
+    ? photoFor(breed, species === "other" ? undefined : species)
+    : undefined;
+  if (photo)
+    return (
+      // eslint-disable-next-line @next/next/no-img-element
+      <img
+        src={photo}
+        alt=""
+        aria-hidden
+        draggable={false}
+        style={{ width: size, height: size }}
+        className="shrink-0 rounded-full bg-surface-2 object-cover"
+      />
+    );
   return (
     <span
       aria-hidden
@@ -147,17 +196,35 @@ const STATUS = {
 export function StatusPill({ status }: { status: keyof typeof STATUS }) {
   const s = STATUS[status];
   return (
-    <span className={cn("inline-flex h-6 items-center rounded-full px-2.5 text-[12px] font-semibold whitespace-nowrap", s.tone)}>
+    <span
+      className={cn(
+        "inline-flex h-6 items-center rounded-full px-2.5 text-[12px] font-semibold whitespace-nowrap",
+        s.tone,
+      )}
+    >
       {s.label}
     </span>
   );
 }
 
-export function Label({ children, hint, htmlFor }: { children: ReactNode; hint?: string; htmlFor?: string }) {
+export function Label({
+  children,
+  hint,
+  htmlFor,
+}: {
+  children: ReactNode;
+  hint?: string;
+  htmlFor?: string;
+}) {
   return (
-    <label htmlFor={htmlFor} className="mb-1.5 flex items-baseline justify-between gap-2 text-[13.5px] font-medium text-ink">
+    <label
+      htmlFor={htmlFor}
+      className="mb-1.5 flex items-baseline justify-between gap-2 text-[13.5px] font-medium text-ink"
+    >
       {children}
-      {hint && <span className="text-[12.5px] font-normal text-ink-soft">{hint}</span>}
+      {hint && (
+        <span className="text-[12.5px] font-normal text-ink-soft">{hint}</span>
+      )}
     </label>
   );
 }
@@ -199,5 +266,7 @@ export function Choice<T extends string>({
 
 /** "98765 43210" */
 export function formatPhone(digits: string): string {
-  return digits.length === 10 ? `${digits.slice(0, 5)} ${digits.slice(5)}` : digits;
+  return digits.length === 10
+    ? `${digits.slice(0, 5)} ${digits.slice(5)}`
+    : digits;
 }

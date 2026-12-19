@@ -16,12 +16,19 @@ import { errorText } from "@/lib/convex-error";
 import { shortDay, today } from "@/lib/day";
 import { cn } from "@/lib/utils";
 import { VisitField, primary, quiet, timeLabel, type Lead } from "./shared";
+import { useMe } from "../me";
 
 /**
  * Offer a different visit time: pick a day and time, then WhatsApp opens with
  * the request ready to send. The visit waits for a tick until they say yes.
  */
-export function RescheduleButton({ e, small }: { e: Lead; small?: boolean }) {
+export function RescheduleButton(props: { e: Lead; small?: boolean }) {
+  // Moving a visit is part of deciding on it: owners only.
+  if (useMe().access !== "admin") return null;
+  return <Reschedule {...props} />;
+}
+
+function Reschedule({ e, small }: { e: Lead; small?: boolean }) {
   const [open, setOpen] = useState(false);
   const [date, setDate] = useState<string | undefined>(e.visitDate);
   const [time, setTime] = useState<string | undefined>(e.visitTime);

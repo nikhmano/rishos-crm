@@ -31,7 +31,11 @@ export const today = query({
         if (!pet || !medication) continue;
         const dose = (slot: "am" | "pm") => {
           const l = logs.find(
-            (x) => x.bookingId === b._id && x.petId === petId && x.kind === "medication" && x.slot === slot,
+            (x) =>
+              x.bookingId === b._id &&
+              x.petId === petId &&
+              x.kind === "medication" &&
+              x.slot === slot,
           );
           return l ? { by: l.staffName, at: l._creationTime } : null;
         };

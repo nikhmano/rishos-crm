@@ -76,7 +76,8 @@ export function RecordPayment({
   invoiceId?: Id<"invoices">;
   onDone: () => void;
 }) {
-  if (invoiceId) return <InvoicePayment invoiceId={invoiceId} onDone={onDone} />;
+  if (invoiceId)
+    return <InvoicePayment invoiceId={invoiceId} onDone={onDone} />;
   return <StayPayment bookingId={bookingId} onDone={onDone} />;
 }
 
@@ -88,6 +89,8 @@ function StayPayment({
   onDone: () => void;
 }) {
   const balances = useQuery(api.payments.balances);
+  // Test keys move no real money: say so while they're in.
+  const rzpMode = useQuery(api.razorpay.mode);
   const enquiries = useQuery(api.payments.enquiries);
   const record = useMutation(api.payments.record);
   const remove = useMutation(api.payments.remove);
@@ -206,7 +209,10 @@ function StayPayment({
         duration: stay ? 10000 : undefined,
         cancel: { label: "Undo", onClick: () => void remove({ id }) },
         ...(stay && {
-          action: { label: "Send admission form", onClick: () => void sendForm(stay) },
+          action: {
+            label: "Send admission form",
+            onClick: () => void sendForm(stay),
+          },
         }),
       });
       onDone();
@@ -218,8 +224,13 @@ function StayPayment({
 
   const header = (
     <div className="px-6 pt-7 pb-6">
-      <SheetTitle className="font-heading text-[22px] font-semibold tracking-[-0.02em] text-ink">
+      <SheetTitle className="flex items-center gap-2.5 font-heading text-[22px] font-semibold tracking-[-0.02em] text-ink">
         Record payment
+        {rzpMode === "test" && (
+          <span className="rounded-full border border-sunflower/40 bg-sunflower/10 px-2.5 py-0.5 font-sans text-[12px] font-semibold tracking-normal text-sunflower">
+            Razorpay test mode
+          </span>
+        )}
       </SheetTitle>
       <SheetDescription className="mt-1 text-[13.5px] text-ink-soft">
         {requestId
@@ -586,7 +597,10 @@ function MethodChoice({
 }) {
   const options: { value: Method | "credit"; label: string }[] =
     creditPaise > 0
-      ? [...METHODS, { value: "credit", label: `Credit, ${formatInr(creditPaise)}` }]
+      ? [
+          ...METHODS,
+          { value: "credit", label: `Credit, ${formatInr(creditPaise)}` },
+        ]
       : METHODS;
   return (
     <Choice
@@ -683,7 +697,9 @@ function InvoicePayment({
                 className={cn(field, "pl-8 tabular-nums")}
                 placeholder="0"
                 value={typed}
-                onChange={(e) => setAmount(e.target.value.replace(/[^\d.,]/g, ""))}
+                onChange={(e) =>
+                  setAmount(e.target.value.replace(/[^\d.,]/g, ""))
+                }
                 autoComplete="off"
               />
             </div>
@@ -703,7 +719,10 @@ function InvoicePayment({
             <Popover open={dayOpen} onOpenChange={setDayOpen}>
               <PopoverTrigger
                 aria-label="Paid on"
-                className={cn(field, "flex cursor-pointer items-center text-left")}
+                className={cn(
+                  field,
+                  "flex cursor-pointer items-center text-left",
+                )}
               >
                 {paidOn === today()
                   ? "Today"
@@ -713,7 +732,10 @@ function InvoicePayment({
               </PopoverTrigger>
               <PopoverContent
                 align="start"
-                className={cn("w-auto border border-line bg-surface p-3", unroll)}
+                className={cn(
+                  "w-auto border border-line bg-surface p-3",
+                  unroll,
+                )}
               >
                 <Calendar
                   mode="single"
@@ -749,7 +771,9 @@ function InvoicePayment({
 
       <div className="border-t border-line px-6 py-4">
         <div className="mb-3 flex items-baseline justify-between gap-3">
-          <span className="text-[13px] text-ink-soft">{problem ?? "Paying"}</span>
+          <span className="text-[13px] text-ink-soft">
+            {problem ?? "Paying"}
+          </span>
           <span className="font-heading text-[22px] font-semibold tracking-[-0.02em] text-ink tabular-nums">
             {formatInr(paise)}
           </span>

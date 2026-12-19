@@ -5,7 +5,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useQuery } from "convex/react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { api } from "@/convex/_generated/api";
-import { addDays, today } from "@/lib/day";
+import { addDays, relativeDay, shortDay, today } from "@/lib/day";
 import { cn } from "@/lib/utils";
 import {
   STAGE_COLOR,
@@ -20,10 +20,13 @@ import { DecideButtons, useVisitDecision } from "./approvals";
 /** The whole day, scrolled to where it matters, like Google Calendar. */
 const START = 0;
 const END = 24;
-const ROW = 64; // px per hour
+const ROW = 96; // px per hour: a half-hour visit fits its name and time
 const VISIT_MIN = 30; // every visit is shown as half an hour
 
-type View = "week" | "day";
+type View = "list" | "week" | "day";
+const VIEWS: View[] = ["list", "day", "week"];
+/** How far ahead the list looks. */
+const LIST_DAYS = 90;
 
 const minutesOf = (hhmm: string) => {
   const [h, m] = hhmm.split(":").map(Number);
@@ -67,7 +70,8 @@ export function Visits() {
   const [picked, setView] = useState<View>("week");
   // A phone shows one day at a time and scrolls as a page, never sideways.
   const phone = usePhone();
-  const view: View = phone ? "day" : picked;
+  const view: View = phone && picked === "week" ? "day" : picked;
+  const list = view === "list";
   const [anchor, setAnchor] = useState(today);
   const [now, setNow] = useState(() => ({ day: today(), mins: nowMinutes() }));
   useEffect(() => {
@@ -82,10 +86,12 @@ export function Visits() {
     view === "week"
       ? Array.from({ length: 7 }, (_, i) => addDays(monday(anchor), i))
       : [anchor];
-  const visits = useQuery(api.enquiries.visits, {
-    from: days[0],
-    to: days[days.length - 1],
-  });
+  const visits = useQuery(
+    api.enquiries.visits,
+    list
+      ? { from: now.day, to: addDays(now.day, LIST_DAYS) }
+      : { from: days[0], to: days[days.length - 1] },
+  );
   const step = view === "week" ? 7 : 1;
   const hours = Array.from({ length: END - START }, (_, i) => START + i);
   const todayIndex = days.indexOf(now.day);
@@ -117,7 +123,7 @@ export function Visits() {
     return () => window.removeEventListener("resize", fit);
   }, [view, phone]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const el = body.current;
     if (!el) return;
     const target = showsToday
@@ -126,46 +132,52 @@ export function Visits() {
     el.scrollTop = Math.max(0, target);
     // Only when the view or week changes, not every minute.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [showsToday, view, days[0]]);
+  }, [showsToday, view, phone, days[0]]);
 
   return (
     <section aria-label="Visits" className="mt-10">
       {/* Toolbar: same height as the Leads one, so switching doesn't jump. */}
       <div className="flex min-h-10 flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setAnchor(today())}
-            className={outline}
-          >
-            Today
-          </button>
-          <button
-            type="button"
-            aria-label={view === "week" ? "Previous week" : "Previous day"}
-            onClick={() => setAnchor((d) => addDays(d, -step))}
-            className="grid size-9 cursor-pointer place-items-center rounded-lg text-ink-soft transition-colors hover:bg-surface-2 hover:text-ink"
-          >
-            <ChevronLeft className="size-[18px]" />
-          </button>
-          <button
-            type="button"
-            aria-label={view === "week" ? "Next week" : "Next day"}
-            onClick={() => setAnchor((d) => addDays(d, step))}
-            className="grid size-9 cursor-pointer place-items-center rounded-lg text-ink-soft transition-colors hover:bg-surface-2 hover:text-ink"
-          >
-            <ChevronRight className="size-[18px]" />
-          </button>
-          <h2 className="ml-1 text-[18px] font-semibold tracking-[-0.01em] text-ink">
-            {title(days)}
+        {list ? (
+          <h2 className="text-[18px] font-semibold tracking-[-0.01em] text-ink">
+            Coming up
           </h2>
-        </div>
+        ) : (
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setAnchor(today())}
+              className={outline}
+            >
+              Today
+            </button>
+            <button
+              type="button"
+              aria-label={view === "week" ? "Previous week" : "Previous day"}
+              onClick={() => setAnchor((d) => addDays(d, -step))}
+              className="grid size-9 cursor-pointer place-items-center rounded-lg text-ink-soft transition-colors hover:bg-surface-2 hover:text-ink"
+            >
+              <ChevronLeft className="size-[18px]" />
+            </button>
+            <button
+              type="button"
+              aria-label={view === "week" ? "Next week" : "Next day"}
+              onClick={() => setAnchor((d) => addDays(d, step))}
+              className="grid size-9 cursor-pointer place-items-center rounded-lg text-ink-soft transition-colors hover:bg-surface-2 hover:text-ink"
+            >
+              <ChevronRight className="size-[18px]" />
+            </button>
+            <h2 className="ml-1 text-[18px] font-semibold tracking-[-0.01em] text-ink">
+              {title(days)}
+            </h2>
+          </div>
+        )}
         <div
           role="radiogroup"
           aria-label="View"
-          className="hidden rounded-xl border border-line p-1 md:flex"
+          className="flex rounded-xl border border-line p-1"
         >
-          {(["day", "week"] as const).map((v) => (
+          {VIEWS.filter((v) => !(phone && v === "week")).map((v) => (
             <button
               key={v}
               type="button"
@@ -185,134 +197,143 @@ export function Visits() {
         </div>
       </div>
 
-      {/* Calendar */}
-      <div className="mt-5 rounded-2xl border border-line md:overflow-x-auto">
-        <div className={cn(view === "week" && "min-w-[820px]")}>
-          {/* Day headers */}
-          {/* Same gutter as the scrolling body below, so the columns line up. */}
-          <div
-            className="grid overflow-y-hidden border-b border-line [scrollbar-gutter:stable]"
-            style={{
-              gridTemplateColumns: `64px repeat(${days.length}, minmax(0, 1fr))`,
-            }}
-          >
-            <div />
-            {days.map((d) => {
-              const isToday = d === now.day;
-              const date = toDate(d);
-              return (
-                <button
-                  key={d}
-                  type="button"
-                  onClick={() => {
-                    setAnchor(d);
-                    setView("day");
-                  }}
-                  className="flex cursor-pointer flex-col items-center gap-1 border-l border-line py-3 transition-colors hover:bg-surface"
-                >
-                  <span
-                    className={cn(
-                      "text-[11.5px] font-medium tracking-[0.06em] uppercase",
-                      isToday ? "text-sunflower" : "text-ink-soft",
-                    )}
-                  >
-                    {date.toLocaleDateString("en-IN", { weekday: "short" })}
-                  </span>
-                  <span
-                    className={cn(
-                      "grid size-9 place-items-center rounded-full font-heading text-[20px] font-semibold tabular-nums",
-                      isToday ? "bg-sunflower text-black" : "text-ink",
-                    )}
-                  >
-                    {date.getDate()}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-
-          {/* Time grid, scrolling inside the card */}
-          <div ref={body} className="md:overflow-y-auto md:[scrollbar-gutter:stable]">
-            <div
-              className="relative grid"
-              style={{
-                gridTemplateColumns: `64px repeat(${days.length}, minmax(0, 1fr))`,
-                height: (END - START) * ROW,
-              }}
-            >
-              {/* Hour labels */}
-              <div className="relative">
-                {hours.map((h, i) =>
-                  i === 0 ? null : (
-                    <span
-                      key={h}
-                      className="absolute right-3 -translate-y-1/2 text-[11.5px] text-ink-soft tabular-nums"
-                      style={{ top: i * ROW }}
+      {list ? (
+        <VisitList visits={visits} today={now.day} nowMins={now.mins} />
+      ) : (
+        <>
+          {/* Calendar */}
+          <div className="isolate mt-5 rounded-2xl border border-line md:overflow-x-auto">
+            <div className={cn(view === "week" && "min-w-[820px]")}>
+              {/* Day headers */}
+              {/* Same gutter as the scrolling body below, so the columns line up. */}
+              <div
+                className="grid overflow-y-hidden border-b border-line [scrollbar-gutter:stable]"
+                style={{
+                  gridTemplateColumns: `64px repeat(${days.length}, minmax(0, 1fr))`,
+                }}
+              >
+                <div />
+                {days.map((d) => {
+                  const isToday = d === now.day;
+                  const date = toDate(d);
+                  return (
+                    <button
+                      key={d}
+                      type="button"
+                      onClick={() => {
+                        setAnchor(d);
+                        setView("day");
+                      }}
+                      className="flex cursor-pointer flex-col items-center gap-1 border-l border-line py-3 transition-colors hover:bg-surface"
                     >
-                      {timeLabel(hhmm(h * 60))}
-                    </span>
-                  ),
-                )}
-              </div>
-              {/* Hour lines across every day */}
-              <div className="pointer-events-none absolute inset-y-0 right-0 left-16">
-                {hours.map((h, i) =>
-                  i === 0 ? null : (
-                    <div
-                      key={h}
-                      className="absolute inset-x-0 border-t border-line"
-                      style={{ top: i * ROW }}
-                    />
-                  ),
-                )}
+                      <span
+                        className={cn(
+                          "text-[11.5px] font-medium tracking-[0.06em] uppercase",
+                          isToday ? "text-sunflower" : "text-ink-soft",
+                        )}
+                      >
+                        {date.toLocaleDateString("en-IN", { weekday: "short" })}
+                      </span>
+                      <span
+                        className={cn(
+                          "grid size-9 place-items-center rounded-full font-heading text-[20px] font-semibold tabular-nums",
+                          isToday ? "bg-sunflower text-black" : "text-ink",
+                        )}
+                      >
+                        {date.getDate()}
+                      </span>
+                    </button>
+                  );
+                })}
               </div>
 
-              {days.map((d) => (
-                <DayColumn
-                  key={d}
-                  day={d}
-                  visits={(visits ?? []).filter((v) => v.visitDate === d)}
-                  nowMins={d === now.day ? now.mins : undefined}
-                  isPast={d < now.day}
-                  onEmpty={(mins) =>
-                    openNew({ visitDate: d, visitTime: hhmm(mins) })
-                  }
-                />
-              ))}
-
-              {/* Now: one line across the week, the time in the gutter, a dot on today. */}
-              {showsToday && (
+              {/* Time grid, scrolling inside the card */}
+              <div
+                ref={body}
+                className="md:overflow-y-auto md:[scrollbar-gutter:stable]"
+              >
                 <div
-                  aria-hidden
-                  className="pointer-events-none absolute inset-x-0 z-20"
-                  style={{ top: nowTop }}
+                  className="relative grid"
+                  style={{
+                    gridTemplateColumns: `64px repeat(${days.length}, minmax(0, 1fr))`,
+                    height: (END - START) * ROW,
+                  }}
                 >
-                  <span className="absolute right-[calc(100%-60px)] -translate-y-1/2 rounded-full bg-terracotta px-1.5 py-px text-[10.5px] font-semibold text-white tabular-nums">
-                    {timeLabel(hhmm(now.mins))}
-                  </span>
-                  {/* Only across today's column, like Google Calendar. */}
-                  <div
-                    className="absolute h-0.5 -translate-y-1/2 bg-terracotta"
-                    style={{
-                      left: `calc(64px + (100% - 64px) * ${todayIndex} / ${days.length})`,
-                      width: `calc((100% - 64px) / ${days.length})`,
-                    }}
-                  />
-                  <div
-                    className="absolute size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-terracotta"
-                    style={{
-                      left: `calc(64px + (100% - 64px) * ${todayIndex} / ${days.length})`,
-                    }}
-                  />
+                  {/* Hour labels */}
+                  <div className="relative">
+                    {hours.map((h, i) =>
+                      i === 0 ? null : (
+                        <span
+                          key={h}
+                          className="absolute right-3 -translate-y-1/2 text-[11.5px] text-ink-soft tabular-nums"
+                          style={{ top: i * ROW }}
+                        >
+                          {timeLabel(hhmm(h * 60))}
+                        </span>
+                      ),
+                    )}
+                  </div>
+                  {/* Hour lines across every day */}
+                  <div className="pointer-events-none absolute inset-y-0 right-0 left-16">
+                    {hours.map((h, i) =>
+                      i === 0 ? null : (
+                        <div
+                          key={h}
+                          className="absolute inset-x-0 border-t border-line"
+                          style={{ top: i * ROW }}
+                        />
+                      ),
+                    )}
+                  </div>
+
+                  {days.map((d) => (
+                    <DayColumn
+                      key={d}
+                      day={d}
+                      visits={(visits ?? []).filter((v) => v.visitDate === d)}
+                      nowMins={d === now.day ? now.mins : undefined}
+                      isPast={d < now.day}
+                      onEmpty={(mins) =>
+                        openNew({ visitDate: d, visitTime: hhmm(mins) })
+                      }
+                    />
+                  ))}
+
+                  {/* Now: one line across the week, the time in the gutter, a dot on today. */}
+                  {showsToday && (
+                    <div
+                      aria-hidden
+                      className="pointer-events-none absolute inset-x-0 z-20"
+                      style={{ top: nowTop }}
+                    >
+                      <span className="absolute right-[calc(100%-60px)] -translate-y-1/2 rounded-full bg-terracotta px-1.5 py-px text-[10.5px] font-semibold text-white tabular-nums">
+                        {timeLabel(hhmm(now.mins))}
+                      </span>
+                      {/* Only across today's column, like Google Calendar. */}
+                      <div
+                        className="absolute h-0.5 -translate-y-1/2 bg-terracotta"
+                        style={{
+                          left: `calc(64px + (100% - 64px) * ${todayIndex} / ${days.length})`,
+                          width: `calc((100% - 64px) / ${days.length})`,
+                        }}
+                      />
+                      <div
+                        className="absolute size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-terracotta"
+                        style={{
+                          left: `calc(64px + (100% - 64px) * ${todayIndex} / ${days.length})`,
+                        }}
+                      />
+                    </div>
+                  )}
                 </div>
-              )}
+              </div>
             </div>
           </div>
-        </div>
-      </div>
-      <p className="mt-3 text-[13px] text-ink-soft">
-        Click an empty slot to book a visit there.
-      </p>
+          <p className="mt-3 text-[13px] text-ink-soft">
+            Click an empty slot to book a visit there.
+          </p>
+        </>
+      )}
     </section>
   );
 }
@@ -420,7 +441,7 @@ function DayColumn({
             onMouseLeave={pending ? hide : undefined}
             onFocus={pending ? () => show(e._id) : undefined}
             className={cn(
-              "absolute z-10 flex cursor-pointer flex-col overflow-hidden rounded-md px-2 py-1 text-left leading-tight transition-[filter] hover:brightness-125",
+              "absolute z-10 flex cursor-pointer flex-col justify-center gap-0.5 overflow-hidden rounded-md px-2.5 text-left leading-[1.25] transition-[filter] hover:brightness-125",
               e.stage === "lost" && "line-through opacity-60",
               missed && "opacity-60",
             )}
@@ -478,6 +499,128 @@ function DayColumn({
           />
         </div>
       )}
+    </div>
+  );
+}
+
+/** Every visit from today on, a day at a time, soonest first. */
+function VisitList({
+  visits,
+  today,
+  nowMins,
+}: {
+  visits: Lead[] | undefined;
+  today: string;
+  nowMins: number;
+}) {
+  const { openLead } = useLeadPanel();
+  const decide = useVisitDecision();
+
+  if (visits === undefined)
+    return (
+      <div className="mt-5 grid gap-3">
+        {[0, 1, 2].map((i) => (
+          <div key={i} className="h-16 rounded-xl bg-surface" />
+        ))}
+      </div>
+    );
+
+  const sorted = visits
+    .filter((e) => e.visitDate && e.visitTime)
+    .sort((a, b) =>
+      `${a.visitDate} ${a.visitTime}`.localeCompare(
+        `${b.visitDate} ${b.visitTime}`,
+      ),
+    );
+  if (sorted.length === 0)
+    return (
+      <p className="mt-8 text-[14px] text-ink-soft">
+        No visits booked from today on.
+      </p>
+    );
+
+  const days: { date: string; rows: Lead[] }[] = [];
+  for (const e of sorted) {
+    const last = days[days.length - 1];
+    if (last && last.date === e.visitDate) last.rows.push(e);
+    else days.push({ date: e.visitDate!, rows: [e] });
+  }
+
+  return (
+    <div className="mt-6 grid gap-8">
+      {days.map((d) => (
+        <section key={d.date} aria-label={shortDay(d.date)}>
+          <h3 className="pb-1 text-[13px] font-medium text-ink-soft">
+            {relativeDay(d.date, today) === shortDay(d.date)
+              ? shortDay(d.date)
+              : `${relativeDay(d.date, today)}, ${shortDay(d.date)}`}
+          </h3>
+          <ul>
+            {d.rows.map((e) => {
+              const pending = e.visitStatus === "pending";
+              const gone =
+                d.date === today &&
+                minutesOf(e.visitTime!) + VISIT_MIN < nowMins;
+              return (
+                <li
+                  key={e._id}
+                  className={cn(
+                    "flex items-center gap-4 border-b border-line py-3.5 last:border-b-0",
+                    (gone || e.stage === "lost") && "opacity-60",
+                  )}
+                >
+                  <button
+                    type="button"
+                    onClick={() => openLead(e._id)}
+                    className="flex min-w-0 flex-1 cursor-pointer items-center gap-4 text-left sm:gap-6"
+                  >
+                    <span className="w-16 shrink-0 text-[14.5px] font-semibold text-ink tabular-nums">
+                      {timeLabel(e.visitTime!)}
+                    </span>
+                    <span
+                      aria-hidden
+                      className="size-2 shrink-0 rounded-full"
+                      style={{ backgroundColor: STAGE_COLOR[e.stage] }}
+                    />
+                    <span className="min-w-0">
+                      <span
+                        className={cn(
+                          "block text-[15px] font-medium text-ink",
+                          e.stage === "lost" && "line-through",
+                        )}
+                      >
+                        {e.name}
+                      </span>
+                      <span className="block text-[13.5px] text-ink-soft">
+                        {[e.petName, e.breed].filter(Boolean).join(", ") ||
+                          "Pet not given"}
+                      </span>
+                    </span>
+                  </button>
+                  {pending ? (
+                    <>
+                      <span className="text-[13px] text-sunflower max-sm:hidden">
+                        {e.visitMovedAt
+                          ? "Waiting on their reply"
+                          : "Waiting for a tick"}
+                      </span>
+                      <DecideButtons
+                        small
+                        label={e.petName || e.name}
+                        onDecide={(yes) => void decide(e, yes)}
+                      />
+                    </>
+                  ) : (
+                    <span className="shrink-0 text-[13px] text-ink-soft">
+                      {e.stage === "lost" ? "Called off" : "Confirmed"}
+                    </span>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      ))}
     </div>
   );
 }

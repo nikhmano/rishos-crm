@@ -104,8 +104,27 @@ export const forCare = internalQuery({
 export const drop = internalMutation({
   args: { ids: v.array(v.id("pushSubs")) },
   handler: async (ctx, { ids }) => {
-    for (const id of ids)
-      if (await ctx.db.get("pushSubs", id)) await ctx.db.delete("pushSubs", id);
+    const now = Date.now();
+    for (const id of ids) {
+      const sub = await ctx.db.get("pushSubs", id);
+      if (!sub) continue;
+      await ctx.db.delete("pushSubs", id);
+      if (!sub.customerId) continue;
+      // The phone said the app is gone. If no other phone of theirs still
+      // gets pings, the parent deleted the app.
+      const left = await ctx.db
+        .query("pushSubs")
+        .withIndex("by_customer", (q) => q.eq("customerId", sub.customerId))
+        .first();
+      if (left) continue;
+      const links = await ctx.db
+        .query("parentLinks")
+        .withIndex("by_customer", (q) => q.eq("customerId", sub.customerId!))
+        .take(50);
+      for (const l of links)
+        if (l.appAt && !l.revoked)
+          await ctx.db.patch("parentLinks", l._id, { appGoneAt: now });
+    }
   },
 });
 

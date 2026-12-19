@@ -51,11 +51,13 @@ export const add = mutation({
       throw new ConvexError("Enter an amount above zero.");
     if (args.amountPaise > MAX_PAISE)
       throw new ConvexError("That amount looks too big. Check it again.");
-    if (!isIsoDate(args.date)) throw new ConvexError("Pick the day it was paid.");
+    if (!isIsoDate(args.date))
+      throw new ConvexError("Pick the day it was paid.");
     if (args.date > todayIst())
       throw new ConvexError("The day can't be in the future.");
     const note = args.note?.trim();
-    if (note && note.length > 300) throw new ConvexError("Keep the note short.");
+    if (note && note.length > 300)
+      throw new ConvexError("Keep the note short.");
     return ctx.db.insert("expenses", {
       date: args.date,
       title,

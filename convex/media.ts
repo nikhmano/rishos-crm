@@ -60,7 +60,10 @@ const isWhole = (n: number) => Number.isInteger(n) && n > 0 && n <= 10_000;
  * Checks what the phone says it uploaded against what storage really holds.
  * Sizes come from storage, not from the phone.
  */
-export async function checkMedia(ctx: MutationCtx, media: Media[]): Promise<Media[]> {
+export async function checkMedia(
+  ctx: MutationCtx,
+  media: Media[],
+): Promise<Media[]> {
   if (media.length > MAX_ITEMS)
     throw new ConvexError(`Send ${MAX_ITEMS} photos or videos at most.`);
   const seen = new Set<string>();
@@ -68,29 +71,46 @@ export async function checkMedia(ctx: MutationCtx, media: Media[]): Promise<Medi
   for (const m of media) {
     for (const id of [m.storageId, m.posterId]) {
       if (!id) continue;
-      if (seen.has(id)) throw new ConvexError("The same file is in there twice.");
+      if (seen.has(id))
+        throw new ConvexError("The same file is in there twice.");
       seen.add(id);
     }
     if (!isWhole(m.width) || !isWhole(m.height))
-      throw new ConvexError("One of the files looks broken. Take it off and add it again.");
+      throw new ConvexError(
+        "One of the files looks broken. Take it off and add it again.",
+      );
     const meta = await ctx.db.system.get("_storage", m.storageId);
-    if (!meta) throw new ConvexError("One of the files didn't finish uploading. Add it again.");
+    if (!meta)
+      throw new ConvexError(
+        "One of the files didn't finish uploading. Add it again.",
+      );
     const type = meta.contentType ?? "";
     if (m.kind === "photo") {
-      if (!type.startsWith("image/")) throw new ConvexError("That photo isn't a picture.");
-      if (meta.size > MAX_PHOTO_BYTES) throw new ConvexError("That photo is too big.");
+      if (!type.startsWith("image/"))
+        throw new ConvexError("That photo isn't a picture.");
+      if (meta.size > MAX_PHOTO_BYTES)
+        throw new ConvexError("That photo is too big.");
       if (m.posterId || m.durationS !== undefined)
-        throw new ConvexError("One of the files looks broken. Take it off and add it again.");
+        throw new ConvexError(
+          "One of the files looks broken. Take it off and add it again.",
+        );
     } else {
-      if (!type.startsWith("video/")) throw new ConvexError("That video isn't a video.");
+      if (!type.startsWith("video/"))
+        throw new ConvexError("That video isn't a video.");
       if (meta.size > MAX_VIDEO_BYTES)
         throw new ConvexError("That video is too big. Record a shorter one.");
       if (m.durationS !== undefined && !(m.durationS > 0 && m.durationS <= 600))
         throw new ConvexError("That video's length looks wrong.");
       if (m.posterId) {
         const poster = await ctx.db.system.get("_storage", m.posterId);
-        if (!poster || !(poster.contentType ?? "").startsWith("image/") || poster.size > MAX_PHOTO_BYTES)
-          throw new ConvexError("One of the files looks broken. Take it off and add it again.");
+        if (
+          !poster ||
+          !(poster.contentType ?? "").startsWith("image/") ||
+          poster.size > MAX_PHOTO_BYTES
+        )
+          throw new ConvexError(
+            "One of the files looks broken. Take it off and add it again.",
+          );
       }
     }
     out.push({ ...m, bytes: meta.size });
@@ -130,10 +150,14 @@ export async function withUrls(ctx: QueryCtx, media: Media[] | undefined) {
 }
 
 /** Deletes an update's files. Files already gone are skipped. */
-export async function deleteMedia(ctx: MutationCtx, media: Media[] | undefined) {
+export async function deleteMedia(
+  ctx: MutationCtx,
+  media: Media[] | undefined,
+) {
   for (const m of media ?? []) {
     for (const id of [m.storageId, m.posterId]) {
-      if (id && (await ctx.db.system.get("_storage", id))) await ctx.storage.delete(id);
+      if (id && (await ctx.db.system.get("_storage", id)))
+        await ctx.storage.delete(id);
     }
   }
 }

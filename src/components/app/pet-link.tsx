@@ -3,6 +3,7 @@
 import type { ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { cn } from "@/lib/utils";
+import { useMe } from "@/components/app/me";
 
 /** Where a pet's profile lives. Every pet has one id, used everywhere. */
 export const petHref = (petId: string) => `/customers/${petId}`;
@@ -22,7 +23,9 @@ export function PetLink({
   className?: string;
 }) {
   const router = useRouter();
-  if (!petId) return <>{children}</>;
+  // Profiles live under Customers, which is for owners only.
+  const admin = useMe().access === "admin";
+  if (!petId || !admin) return <>{children}</>;
   return (
     <span
       role="link"

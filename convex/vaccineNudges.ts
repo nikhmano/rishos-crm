@@ -7,7 +7,12 @@ import { OVERDUE_DAYS, dayMonthText, supersededBy } from "./lib/shotDue";
 // The daily vaccine check (see crons.ts and push.ts vaccineReminders).
 
 type Kind = "week" | "today" | "overdue";
-type Sub = { _id: Id<"pushSubs">; endpoint: string; p256dh: string; auth: string };
+type Sub = {
+  _id: Id<"pushSubs">;
+  endpoint: string;
+  p256dh: string;
+  auth: string;
+};
 
 /** What to send today: one ping per shot to its parent, one summary to the team. */
 export const plan = internalQuery({
@@ -16,10 +21,20 @@ export const plan = internalQuery({
     if (!isIsoDate(today)) throw new Error("Bad date.");
     const shots = await ctx.db
       .query("vaccinations")
-      .withIndex("by_dueOn", (q) => q.gte("dueOn", addDays(today, -OVERDUE_DAYS)).lte("dueOn", addDays(today, 7)))
+      .withIndex("by_dueOn", (q) =>
+        q
+          .gte("dueOn", addDays(today, -OVERDUE_DAYS))
+          .lte("dueOn", addDays(today, 7)),
+      )
       .take(2000);
 
-    const parents: { subs: Sub[]; title: string; body: string; url: string; tag: string }[] = [];
+    const parents: {
+      subs: Sub[];
+      title: string;
+      body: string;
+      url: string;
+      tag: string;
+    }[] = [];
     const team: { kind: Kind; text: string }[] = [];
     const marks: { vaccinationId: Id<"vaccinations">; kind: Kind }[] = [];
     const subsByCustomer = new Map<string, Sub[]>();
@@ -43,10 +58,13 @@ export const plan = internalQuery({
       const kind: Kind = left > 0 ? "week" : left === 0 ? "today" : "overdue";
       const sent = await ctx.db
         .query("vaccineNudges")
-        .withIndex("by_vaccination", (q) => q.eq("vaccinationId", s._id).eq("kind", kind))
+        .withIndex("by_vaccination", (q) =>
+          q.eq("vaccinationId", s._id).eq("kind", kind),
+        )
         .order("desc")
         .first();
-      if (sent && (kind !== "overdue" || diffDays(sent.sentOn, today) < 7)) continue;
+      if (sent && (kind !== "overdue" || diffDays(sent.sentOn, today) < 7))
+        continue;
 
       marks.push({ vaccinationId: s._id, kind });
       team.push({ kind, text: `${pet.name} (${s.vaccine})` });
@@ -58,7 +76,12 @@ export const plan = internalQuery({
             .query("pushSubs")
             .withIndex("by_customer", (q) => q.eq("customerId", pet.customerId))
             .take(20)
-        ).map((x) => ({ _id: x._id, endpoint: x.endpoint, p256dh: x.p256dh, auth: x.auth }));
+        ).map((x) => ({
+          _id: x._id,
+          endpoint: x.endpoint,
+          p256dh: x.p256dh,
+          auth: x.auth,
+        }));
         subsByCustomer.set(pet.customerId, subs);
       }
       if (subs.length === 0) continue;
@@ -85,7 +108,12 @@ export const plan = internalQuery({
       const all = await ctx.db.query("pushSubs").take(1000);
       const subs = all
         .filter((x) => x.staffId !== undefined)
-        .map((x) => ({ _id: x._id, endpoint: x.endpoint, p256dh: x.p256dh, auth: x.auth }));
+        .map((x) => ({
+          _id: x._id,
+          endpoint: x.endpoint,
+          p256dh: x.p256dh,
+          auth: x.auth,
+        }));
       const count = (k: Kind) => team.filter((t) => t.kind === k).length;
       const parts = [
         count("today") && `${count("today")} due today`,
@@ -93,8 +121,13 @@ export const plan = internalQuery({
         count("overdue") && `${count("overdue")} overdue`,
       ].filter(Boolean);
       const order: Kind[] = ["today", "week", "overdue"];
-      const names = order.flatMap((k) => team.filter((t) => t.kind === k).map((t) => t.text));
-      const body = names.length > 6 ? `${names.slice(0, 6).join(", ")} and ${names.length - 6} more` : names.join(", ");
+      const names = order.flatMap((k) =>
+        team.filter((t) => t.kind === k).map((t) => t.text),
+      );
+      const body =
+        names.length > 6
+          ? `${names.slice(0, 6).join(", ")} and ${names.length - 6} more`
+          : names.join(", ");
       const n = team.length;
       if (subs.length > 0) {
         staff = {
@@ -115,11 +148,16 @@ export const mark = internalMutation({
     marks: v.array(
       v.object({
         vaccinationId: v.id("vaccinations"),
-        kind: v.union(v.literal("week"), v.literal("today"), v.literal("overdue")),
+        kind: v.union(
+          v.literal("week"),
+          v.literal("today"),
+          v.literal("overdue"),
+        ),
       }),
     ),
   },
   handler: async (ctx, { today, marks }) => {
-    for (const m of marks) await ctx.db.insert("vaccineNudges", { ...m, sentOn: today });
+    for (const m of marks)
+      await ctx.db.insert("vaccineNudges", { ...m, sentOn: today });
   },
 });

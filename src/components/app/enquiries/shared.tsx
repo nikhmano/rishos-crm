@@ -30,6 +30,7 @@ import { errorText } from "@/lib/convex-error";
 import { dayMonth, diffDays, relativeDay, shortDay, today } from "@/lib/day";
 import { cn } from "@/lib/utils";
 import { Choice, Label, field } from "../kit";
+import { BreedPicker } from "@/components/breed-picker";
 
 /** "today", "yesterday" or "on Sat, 12 Dec". */
 function askedWhen(ms: number) {
@@ -373,13 +374,30 @@ function LeadForm({
     serviceId: e?.serviceId,
     from: e?.from,
     to: e?.to,
-    visitDate: e?.visitDate ?? prefill?.visitDate,
-    visitTime: e?.visitTime ?? prefill?.visitTime,
+    // A new one is someone at the desk right now, so the visit is now.
+    visitDate: e ? e.visitDate : (prefill?.visitDate ?? today()),
+    visitTime: e ? e.visitTime : (prefill?.visitTime ?? nowSlot()),
     // A lead typed in here is someone who walked in, unless changed.
     source: e?.source ?? ("walk_in" as Source),
     note: e?.note ?? "",
   }));
   const [saving, setSaving] = useState(false);
+  // A walk-in's visit is filled with now. Anyone else gets asked when.
+  const [nowFilled, setNowFilled] = useState(!e && !prefill?.visitDate);
+  const pickSource = (source: Source) => {
+    if (e || prefill?.visitDate) return set("source", source);
+    if (source === "walk_in") {
+      setF((x) => ({ ...x, source, visitDate: today(), visitTime: nowSlot() }));
+      setNowFilled(true);
+    } else {
+      setF((x) =>
+        nowFilled
+          ? { ...x, source, visitDate: undefined, visitTime: undefined }
+          : { ...x, source },
+      );
+      setNowFilled(false);
+    }
+  };
   const set = <K extends keyof Form>(k: K, v: Form[K]) =>
     setF((x) => ({ ...x, [k]: v }));
   const visitHalf = Boolean(f.visitDate) !== Boolean(f.visitTime);
@@ -387,7 +405,13 @@ function LeadForm({
     f.name.trim() !== "" &&
     f.phone.replace(/\D/g, "").length >= 7 &&
     f.source !== undefined &&
-    !visitHalf;
+    !visitHalf &&
+    // New enquiries always say when they're coming.
+    (e !== undefined || Boolean(f.visitDate && f.visitTime)) &&
+    f.species !== undefined &&
+    f.petName.trim() !== "" &&
+    f.breed.trim() !== "" &&
+    Boolean(f.from && f.to);
 
   const save = async (ev: FormEvent) => {
     ev.preventDefault();
@@ -474,9 +498,10 @@ function LeadForm({
             <VisitField
               date={f.visitDate}
               time={f.visitTime}
-              onChange={(visitDate, visitTime) =>
-                setF((x) => ({ ...x, visitDate, visitTime }))
-              }
+              onChange={(visitDate, visitTime) => {
+                setF((x) => ({ ...x, visitDate, visitTime }));
+                setNowFilled(false);
+              }}
             />
           </Group>
 
@@ -489,13 +514,18 @@ function LeadForm({
                   { value: "dog", label: "Dog" },
                   { value: "cat", label: "Cat" },
                 ]}
-                onChange={(v) => set("species", v)}
+                // A dog breed makes no sense on a cat, so switching clears it.
+                onChange={(v) =>
+                  setF((x) => ({
+                    ...x,
+                    species: v,
+                    breed: v === x.species ? x.breed : "",
+                  }))
+                }
               />
               <div className="grid gap-4 sm:grid-cols-2">
                 <div>
-                  <Label htmlFor="lead-pet" hint="Optional">
-                    Pet&rsquo;s name
-                  </Label>
+                  <Label htmlFor="lead-pet">Pet&rsquo;s name</Label>
                   <input
                     id="lead-pet"
                     className={field}
@@ -505,15 +535,12 @@ function LeadForm({
                   />
                 </div>
                 <div>
-                  <Label htmlFor="lead-breed" hint="Optional">
-                    Breed
-                  </Label>
-                  <input
+                  <Label htmlFor="lead-breed">Breed</Label>
+                  <BreedPicker
                     id="lead-breed"
-                    className={field}
+                    species={f.species}
                     value={f.breed}
-                    onChange={(x) => set("breed", x.target.value)}
-                    autoComplete="off"
+                    onChange={(breed) => set("breed", breed)}
                   />
                 </div>
               </div>
@@ -536,6 +563,7 @@ function LeadForm({
               <DatesField
                 from={f.from}
                 to={f.to}
+                optional={false}
                 onChange={(from, to) => setF((x) => ({ ...x, from, to }))}
               />
             </div>
@@ -550,7 +578,7 @@ function LeadForm({
                 ...SOURCES,
                 ...OLD_SOURCES.filter((x) => x.value === f.source),
               ]}
-              onChange={(v) => set("source", v)}
+              onChange={pickSource}
             />
           </Group>
 
@@ -605,6 +633,15 @@ export const toIso = (d: Date) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 
 /** Every 15 minutes the lounge takes visitors, 8 am to 9 pm. */
+/** The time in India now, to the nearest quarter hour, as HH:MM. */
+function nowSlot(): string {
+  const d = new Date(Date.now() + 330 * 60_000);
+  const mins =
+    (Math.round((d.getUTCHours() * 60 + d.getUTCMinutes()) / 15) * 15) %
+    (24 * 60);
+  return `${String(Math.floor(mins / 60)).padStart(2, "0")}:${String(mins % 60).padStart(2, "0")}`;
+}
+
 const SLOTS = Array.from({ length: (21 - 8) * 4 + 1 }, (_, i) => {
   const mins = 8 * 60 + i * 15;
   return `${String(Math.floor(mins / 60)).padStart(2, "0")}:${String(mins % 60).padStart(2, "0")}`;

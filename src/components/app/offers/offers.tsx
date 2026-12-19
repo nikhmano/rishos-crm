@@ -1,7 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useState } from "react";
 import { useMutation, useQuery } from "convex/react";
 import { Gift, Plus, Tag } from "lucide-react";
 import { toast } from "sonner";
@@ -12,7 +11,6 @@ import { errorText } from "@/lib/convex-error";
 import { today } from "@/lib/day";
 import { cn } from "@/lib/utils";
 import { Shimmer } from "../kit";
-import { useMe } from "../me";
 import { SectionSwitch } from "../section-switch";
 import { primary } from "../enquiries/shared";
 import { OfferPanel } from "./edit";
@@ -25,26 +23,23 @@ import {
   type Draft,
   type Offer,
 } from "./shared";
+import { PageHeader, PageTitle } from "@/components/app/page-header";
 
 const th = "h-10 px-4 text-[12.5px] font-medium text-ink-soft";
 const cell = "h-14 truncate px-4 text-[13.5px]";
 
 /** Discounts the desk can put on a bill. Admins only. */
 export function Offers() {
-  const me = useMe();
-  const router = useRouter();
-  const isAdmin = me.access === "admin";
-  useEffect(() => {
-    if (!isAdmin) router.replace("/home");
-  }, [isAdmin, router]);
-
-  const rows = useQuery(api.offers.list, isAdmin ? {} : "skip");
+  const rows = useQuery(api.offers.list, {});
   const [panel, setPanel] = useState(false);
-  const [draft, setDraft] = useState<{ d: Draft; n: number; focusTag?: boolean }>({
+  const [draft, setDraft] = useState<{
+    d: Draft;
+    n: number;
+    focusTag?: boolean;
+  }>({
     d: blankDraft,
     n: 0,
   });
-  if (!isAdmin) return null;
 
   const open = (d: Draft, focusTag?: boolean) => {
     setDraft((x) => ({ d, n: x.n + 1, focusTag }));
@@ -52,24 +47,26 @@ export function Offers() {
   };
 
   return (
-    <main className="animate-in fade-in mx-auto w-full max-w-[1120px] px-5 pt-10 pb-20 duration-500 sm:px-8 lg:pt-14">
-      <div className="flex flex-wrap items-end justify-between gap-4">
+    <main className="animate-in fade-in mx-auto w-full max-w-[1120px] px-5 pt-4 pb-20 duration-500 sm:px-8 lg:pt-8">
+      <PageHeader className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
-            <h1 className="font-heading text-[28px] leading-tight font-semibold tracking-[-0.025em] text-ink sm:text-[34px]">
-              Offers
-            </h1>
+            <PageTitle>Offers</PageTitle>
             <SectionSwitch group="invoice" />
           </div>
           <p className="mt-1.5 text-[15px] text-ink-soft">
             Discounts the desk can give at checkout.
           </p>
         </div>
-        <button type="button" onClick={() => open(blankDraft)} className={primary}>
+        <button
+          type="button"
+          onClick={() => open(blankDraft)}
+          className={primary}
+        >
           <Plus className="size-4" strokeWidth={2.4} />
           Add offer
         </button>
-      </div>
+      </PageHeader>
 
       <section aria-label="Offers" className="mt-10">
         {rows === undefined ? (
@@ -84,10 +81,18 @@ export function Offers() {
             <table className="stack-table w-full min-w-[860px] table-fixed border-collapse text-left">
               <thead>
                 <tr className="border-b border-line">
-                  <th scope="col" className={cn(th, "w-[32%]")}>Offer</th>
-                  <th scope="col" className={cn(th, "w-[28%]")}>For</th>
-                  <th scope="col" className={cn(th, "w-[25%]")}>Dates</th>
-                  <th scope="col" className={cn(th, "w-[15%] text-right")}>On</th>
+                  <th scope="col" className={cn(th, "w-[32%]")}>
+                    Offer
+                  </th>
+                  <th scope="col" className={cn(th, "w-[28%]")}>
+                    For
+                  </th>
+                  <th scope="col" className={cn(th, "w-[25%]")}>
+                    Dates
+                  </th>
+                  <th scope="col" className={cn(th, "w-[15%] text-right")}>
+                    On
+                  </th>
                 </tr>
               </thead>
               <tbody>
@@ -117,14 +122,18 @@ export function Offers() {
   );
 }
 
-function Templates({ onPick }: { onPick: (d: Draft, focusTag?: boolean) => void }) {
+function Templates({
+  onPick,
+}: {
+  onPick: (d: Draft, focusTag?: boolean) => void;
+}) {
   const icons = { buy_get: Gift, tag: Tag } as const;
   return (
     <div className="rounded-[20px] border border-dashed border-line px-5 py-8 sm:px-8">
       <p className="text-[15px] font-semibold text-ink">No offers yet</p>
       <p className="mt-1 max-w-md text-[14px] text-ink-soft">
-        Start from one of these, or add your own. Offers show up on the bill when
-        someone takes a payment.
+        Start from one of these, or add your own. Offers show up on the bill
+        when someone takes a payment.
       </p>
       <div className="mt-6 grid gap-3 sm:grid-cols-2">
         {TEMPLATES.map((t) => {
@@ -143,7 +152,9 @@ function Templates({ onPick }: { onPick: (d: Draft, focusTag?: boolean) => void 
                 <span className="block text-[14.5px] font-semibold text-ink">
                   {t.title}
                 </span>
-                <span className="mt-0.5 block text-[13px] text-ink-soft">{t.body}</span>
+                <span className="mt-0.5 block text-[13px] text-ink-soft">
+                  {t.body}
+                </span>
               </span>
             </button>
           );

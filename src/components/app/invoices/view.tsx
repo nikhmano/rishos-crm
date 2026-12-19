@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
-import { useParams, useRouter } from "next/navigation";
+import { useParams } from "next/navigation";
 import { useMutation, useQuery } from "convex/react";
 import { ChevronLeft, MessageCircle, Printer } from "lucide-react";
 import { toast } from "sonner";
@@ -14,7 +14,6 @@ import { dayMonth, stayLabel, today } from "@/lib/day";
 import { formatInr } from "@/lib/inr";
 import { cn } from "@/lib/utils";
 import { Empty, Shimmer, formatPhone } from "../kit";
-import { useMe } from "../me";
 import { outline, primary, quiet } from "../enquiries/shared";
 import { RecordPayment, methodLabel, petsText } from "../payments/record";
 import { StatePill, invoiceNo } from "./shared";
@@ -35,23 +34,14 @@ const longDate = (iso: string) =>
 
 /** One invoice, laid out to print. */
 export function InvoiceView() {
-  const me = useMe();
-  const router = useRouter();
-  const isAdmin = me.access === "admin";
-  useEffect(() => {
-    if (!isAdmin) router.replace("/home");
-  }, [isAdmin, router]);
-
   const { id } = useParams<{ id: string }>();
-  const inv = useQuery(api.invoices.get, isAdmin ? { id } : "skip");
+  const inv = useQuery(api.invoices.get, { id });
   const issue = useMutation(api.invoices.issue);
   const voidIt = useMutation(api.invoices.voidInvoice);
   const [panel, setPanel] = useState(false);
   const [opened, setOpened] = useState(0);
   const [busy, setBusy] = useState(false);
   const [sure, setSure] = useState(false);
-
-  if (!isAdmin) return null;
 
   const run = async (fn: () => Promise<unknown>, done: string) => {
     setBusy(true);
@@ -129,7 +119,9 @@ export function InvoiceView() {
             <button
               type="button"
               disabled={busy}
-              onClick={() => void run(() => issue({ id: inv._id }), `${number} issued`)}
+              onClick={() =>
+                void run(() => issue({ id: inv._id }), `${number} issued`)
+              }
               className={primary}
             >
               Issue
@@ -142,7 +134,11 @@ export function InvoiceView() {
                 setOpened((n) => n + 1);
                 setPanel(true);
               }}
-              className={inv.status === "draft" ? cn(outline, "h-10 rounded-xl px-3.5 text-[14px]") : primary}
+              className={
+                inv.status === "draft"
+                  ? cn(outline, "h-10 rounded-xl px-3.5 text-[14px]")
+                  : primary
+              }
             >
               Record payment
             </button>
@@ -172,20 +168,29 @@ export function InvoiceView() {
                   type="button"
                   disabled={busy}
                   onClick={() =>
-                    void run(() => voidIt({ id: inv._id }), `${number} is void`).then(
-                      () => setSure(false),
-                    )
+                    void run(
+                      () => voidIt({ id: inv._id }),
+                      `${number} is void`,
+                    ).then(() => setSure(false))
                   }
                   className="inline-flex h-10 cursor-pointer items-center rounded-xl px-3.5 text-[14px] font-semibold text-terracotta transition-colors hover:bg-terracotta/10"
                 >
                   Yes, void it
                 </button>
-                <button type="button" onClick={() => setSure(false)} className={quiet}>
+                <button
+                  type="button"
+                  onClick={() => setSure(false)}
+                  className={quiet}
+                >
                   Keep
                 </button>
               </span>
             ) : (
-              <button type="button" onClick={() => setSure(true)} className={quiet}>
+              <button
+                type="button"
+                onClick={() => setSure(true)}
+                className={quiet}
+              >
                 Void
               </button>
             ))}
@@ -206,7 +211,11 @@ export function InvoiceView() {
           </div>
           <div className="text-left sm:text-right">
             <p className="text-[13px] font-medium tracking-[0.08em] text-ink-soft uppercase print:text-[#555]">
-              {inv.status === "draft" ? "Draft invoice" : inv.status === "void" ? "Void invoice" : "Invoice"}
+              {inv.status === "draft"
+                ? "Draft invoice"
+                : inv.status === "void"
+                  ? "Void invoice"
+                  : "Invoice"}
             </p>
             <p className="mt-1 font-heading text-[22px] font-semibold text-ink tabular-nums print:text-[#111]">
               {number}
@@ -222,7 +231,9 @@ export function InvoiceView() {
             <p className="text-[12px] font-medium tracking-[0.08em] text-ink-soft uppercase print:text-[#555]">
               Bill to
             </p>
-            <p className="mt-1.5 text-[15px] font-semibold text-ink print:text-[#111]">{owner}</p>
+            <p className="mt-1.5 text-[15px] font-semibold text-ink print:text-[#111]">
+              {owner}
+            </p>
             {inv.customer && (
               <p className="mt-0.5 text-[13.5px] text-ink-soft print:text-[#555]">
                 {formatPhone(inv.customer.phone)}
@@ -246,7 +257,11 @@ export function InvoiceView() {
               {inv.stay && (
                 <p className="mt-0.5 text-[13.5px] text-ink-soft print:text-[#555]">
                   {inv.stay.service},{" "}
-                  {stayLabel(inv.stay.checkIn, inv.stay.checkOut, inv.stay.unit)}
+                  {stayLabel(
+                    inv.stay.checkIn,
+                    inv.stay.checkOut,
+                    inv.stay.unit,
+                  )}
                 </p>
               )}
             </div>
@@ -256,13 +271,22 @@ export function InvoiceView() {
         <table className="stack-table mt-9 w-full border-collapse text-left text-[14px]">
           <thead>
             <tr className="border-b border-line print:border-[#ccc]">
-              <th scope="col" className="pb-2.5 text-[12.5px] font-medium text-ink-soft print:text-[#555]">
+              <th
+                scope="col"
+                className="pb-2.5 text-[12.5px] font-medium text-ink-soft print:text-[#555]"
+              >
                 Item
               </th>
-              <th scope="col" className="w-14 pb-2.5 text-right text-[12.5px] font-medium text-ink-soft print:text-[#555]">
+              <th
+                scope="col"
+                className="w-14 pb-2.5 text-right text-[12.5px] font-medium text-ink-soft print:text-[#555]"
+              >
                 Qty
               </th>
-              <th scope="col" className="w-28 pb-2.5 text-right text-[12.5px] font-medium text-ink-soft print:text-[#555]">
+              <th
+                scope="col"
+                className="w-28 pb-2.5 text-right text-[12.5px] font-medium text-ink-soft print:text-[#555]"
+              >
                 Amount
               </th>
             </tr>
@@ -271,18 +295,40 @@ export function InvoiceView() {
             {inv.lines.map((l, i) => {
               const off = l.amountPaise < 0;
               return (
-                <tr key={`${l.itemId}-${i}`} className="border-b border-line/60 print:border-[#e5e5e5]">
-                  <td className={cn("py-3 pr-3 align-top", off ? "text-lawn print:text-[#111]" : "text-ink print:text-[#111]")}>
+                <tr
+                  key={`${l.itemId}-${i}`}
+                  className="border-b border-line/60 print:border-[#e5e5e5]"
+                >
+                  <td
+                    className={cn(
+                      "py-3 pr-3 align-top",
+                      off
+                        ? "text-lawn print:text-[#111]"
+                        : "text-ink print:text-[#111]",
+                    )}
+                  >
                     {l.name}
                     {l.size && (
-                      <span className="text-ink-soft print:text-[#555]"> {l.size}</span>
+                      <span className="text-ink-soft print:text-[#555]">
+                        {" "}
+                        {l.size}
+                      </span>
                     )}
                   </td>
                   <td className="py-3 text-right align-top text-ink-soft tabular-nums print:text-[#555]">
                     {off ? "" : l.qty}
                   </td>
-                  <td className={cn("py-3 text-right align-top tabular-nums", off ? "text-lawn print:text-[#111]" : "text-ink print:text-[#111]")}>
-                    {off ? `−${formatInr(-l.amountPaise)}` : formatInr(l.amountPaise)}
+                  <td
+                    className={cn(
+                      "py-3 text-right align-top tabular-nums",
+                      off
+                        ? "text-lawn print:text-[#111]"
+                        : "text-ink print:text-[#111]",
+                    )}
+                  >
+                    {off
+                      ? `−${formatInr(-l.amountPaise)}`
+                      : formatInr(l.amountPaise)}
                   </td>
                 </tr>
               );

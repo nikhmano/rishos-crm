@@ -5,38 +5,58 @@ import type { FunctionReturnType } from "convex/server";
 import { ArrowDown, ArrowUp, Search } from "lucide-react";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
-import { relativeDay, today } from "@/lib/day";
+import { today } from "@/lib/day";
 import { cn } from "@/lib/utils";
 import { PetMark, Shimmer, formatPhone } from "../kit";
-import { dayOf } from "../enquiries/shared";
 import { TONE_TEXT, dateText, vaccineSummary } from "./shared";
 import { TagChips } from "./tags";
+import { ColumnFilter, type Choice } from "./column-filter";
 
 export type PetRow = FunctionReturnType<typeof api.customers.pets>[number];
-type SortKey = "name" | "added";
-type Filter = "all" | "dog" | "cat" | "due";
+type ColKey = "owner" | "phone" | "id" | "pet" | "stays" | "last" | "vaccines";
+type Filter = "all" | "dog" | "cat" | "due" | "here" | "coming" | "past";
 
 const FILTERS: { value: Filter; label: string; dot?: string }[] = [
   { value: "all", label: "All" },
   { value: "dog", label: "Dogs" },
   { value: "cat", label: "Cats" },
   { value: "due", label: "Vaccine due", dot: "bg-terracotta" },
+  { value: "here", label: "With us now", dot: "bg-lawn" },
+  { value: "coming", label: "Coming soon", dot: "bg-pillar" },
+  { value: "past", label: "Ex customers", dot: "bg-ink-soft/60" },
 ];
 
-const COLUMNS: {
-  key: string;
-  label: string;
-  sort?: SortKey;
-  className?: string;
-}[] = [
-  { key: "owner", label: "Owner", className: "w-[17%]" },
-  { key: "phone", label: "Phone", className: "w-[12%]" },
-  { key: "pet", label: "Pets", sort: "name", className: "w-[19%]" },
-  { key: "stays", label: "Stays", className: "w-[8%]" },
-  { key: "last", label: "Last stay", className: "w-[12%]" },
-  { key: "vaccines", label: "Vaccines", className: "w-[19%]" },
-  { key: "added", label: "Added", sort: "added", className: "w-[13%]" },
+const STATUS_ORDER = { here: 0, coming: 1, past: 2, new: 3 } as const;
+
+const STATUS_DOT = {
+  here: { tone: "bg-lawn", text: "With Risho's now" },
+  coming: { tone: "bg-pillar", text: "Coming soon" },
+  past: { tone: "bg-ink-soft/60", text: "Ex customer" },
+} as const;
+
+const COLUMNS: { key: ColKey; label: string; className?: string }[] = [
+  { key: "owner", label: "Owner", className: "w-[18%]" },
+  { key: "phone", label: "Phone", className: "w-[13%]" },
+  { key: "id", label: "Pet ID", className: "w-[11%]" },
+  { key: "pet", label: "Pets", className: "w-[20%]" },
+  { key: "stays", label: "Stays", className: "w-[9%]" },
+  { key: "last", label: "Last stay", className: "w-[15%]" },
+  { key: "vaccines", label: "Vaccines", className: "w-[14%]" },
 ];
+
+const VACCINE_WORD = {
+  none: "None saved",
+  valid: "Up to date",
+  soon: "Due soon",
+  overdue: "Overdue",
+} as const;
+
+const monthYear = (iso: string) =>
+  new Date(`${iso.slice(0, 7)}-01T00:00:00Z`).toLocaleDateString("en-IN", {
+    month: "short",
+    year: "numeric",
+    timeZone: "UTC",
+  });
 
 /** Every owner with their pets grouped under them, one row per pet. */
 export function CustomersTable({
@@ -48,10 +68,11 @@ export function CustomersTable({
 }) {
   const [filter, setFilter] = useState<Filter>("all");
   const [search, setSearch] = useState("");
-  const [sort, setSort] = useState<{ key: SortKey; desc: boolean }>({
-    key: "added",
-    desc: true,
-  });
+  // Null until a column is sorted: then pets with us now come first, then
+  // those coming soon, then ex customers, newest Pet ID first within each.
+  const [sort, setSort] = useState<{ key: ColKey; desc: boolean } | null>(null);
+  // Per column, the values kept by its filter. Missing means "everything".
+  const [kept, setKept] = useState<Partial<Record<ColKey, Set<string>>>>({});
 
   const base = today();
   const withSummary = (all ?? []).map((r) => ({
@@ -62,12 +83,65 @@ export function CustomersTable({
     f === "all" ||
     (f === "due"
       ? r.summary.tone === "soon" || r.summary.tone === "overdue"
-      : r.species === f);
+      : f === "here" || f === "coming" || f === "past"
+        ? r.status === f
+        : r.species === f);
+
+  type Row = (typeof withSummary)[number];
+  // What a row shows in a column, for the column's filter list.
+  const valueOf = (r: Row, k: ColKey): string => {
+    switch (k) {
+      case "owner":
+        return r.owner;
+      case "phone":
+        return formatPhone(r.phone);
+      case "pet":
+        return (
+          r.breed ||
+          (r.species === "dog" ? "Dog" : r.species === "cat" ? "Cat" : "Other")
+        );
+      case "stays":
+        return String(r.stays);
+      case "last":
+        return r.lastStay
+          ? monthYear(r.lastStay)
+          : r.nextStay
+            ? "Coming up"
+            : "None";
+      case "vaccines":
+        return VACCINE_WORD[r.summary.tone];
+      case "id":
+        return r.code || "No ID";
+    }
+  };
+  // How a column sorts: numbers and dates by size, words A to Z.
+  const sortValue = (r: Row, k: ColKey): string | number => {
+    switch (k) {
+      case "pet":
+        return r.name.toLowerCase();
+      case "stays":
+        return r.stays;
+      case "last":
+        return r.lastStay ?? r.nextStay ?? "";
+      case "vaccines":
+        return ["overdue", "soon", "valid", "none"].indexOf(r.summary.tone);
+      case "id":
+        return r.num;
+      default:
+        return valueOf(r, k).toLowerCase();
+    }
+  };
+  const passes = (r: Row, skip?: ColKey) =>
+    COLUMNS.every(
+      (c) =>
+        c.key === skip || !kept[c.key] || kept[c.key]!.has(valueOf(r, c.key)),
+    );
 
   const q = search.trim().toLowerCase();
   const digits = q.replace(/\D/g, "");
   const rows = withSummary
     .filter((r) => matches(r, filter))
+    .filter((r) => passes(r))
     .filter(
       (r) =>
         !q ||
@@ -78,10 +152,34 @@ export function CustomersTable({
         (digits.length >= 3 && r.phone.includes(digits)),
     )
     .sort((a, b) => {
+      if (!sort)
+        return STATUS_ORDER[a.status] - STATUS_ORDER[b.status] || b.num - a.num;
       const dir = sort.desc ? -1 : 1;
-      if (sort.key === "name") return a.name.localeCompare(b.name) * dir;
-      return (a.addedAt - b.addedAt) * dir;
+      const x = sortValue(a, sort.key);
+      const y = sortValue(b, sort.key);
+      return (x < y ? -1 : x > y ? 1 : 0) * dir;
     });
+
+  // A column's choices come from rows the other filters leave, like Sheets.
+  const choicesFor = (k: ColKey): Choice[] => {
+    const counts = new Map<string, number>();
+    const order = new Map<string, string | number>();
+    for (const r of withSummary) {
+      if (!matches(r, filter) || !passes(r, k)) continue;
+      const v = valueOf(r, k);
+      counts.set(v, (counts.get(v) ?? 0) + 1);
+      if (!order.has(v))
+        order.set(v, k === "pet" ? v.toLowerCase() : sortValue(r, k));
+    }
+    return [...counts]
+      .map(([value, count]) => ({ value, count }))
+      .sort((a, b) => {
+        const x = order.get(a.value)!;
+        const y = order.get(b.value)!;
+        return x < y ? -1 : x > y ? 1 : 0;
+      });
+  };
+  const filtered = Object.keys(kept).length;
 
   // Keep each owner's pets together, in the order the owner first shows up.
   const groups = new Map<string, typeof rows>();
@@ -90,11 +188,6 @@ export function CustomersTable({
     if (g) g.push(r);
     else groups.set(r.customerId, [r]);
   }
-
-  const toggleSort = (key: SortKey) =>
-    setSort((s) =>
-      s.key === key ? { key, desc: !s.desc } : { key, desc: key === "added" },
-    );
 
   return (
     <section aria-label="Pets and owners" className="mt-10">
@@ -109,31 +202,46 @@ export function CustomersTable({
                 aria-pressed={on}
                 onClick={() => setFilter(f.value)}
                 className={cn(
-                  "inline-flex h-8 cursor-pointer items-center gap-2 rounded-lg border px-3 text-[13px] font-medium transition-colors",
+                  "inline-flex h-8 cursor-pointer items-center gap-2 rounded-lg border px-2.5 text-[13px] font-medium whitespace-nowrap transition-colors",
                   on
                     ? "border-line bg-surface-2 text-ink"
                     : "border-transparent text-ink-soft hover:text-ink",
                 )}
               >
-                {f.dot && <span className={cn("size-1.5 rounded-full", f.dot)} />}
+                {f.dot && (
+                  <span className={cn("size-1.5 rounded-full", f.dot)} />
+                )}
                 {f.label}
                 <span className="text-ink-soft tabular-nums">
-                  {all ? withSummary.filter((r) => matches(r, f.value)).length : ""}
+                  {all
+                    ? withSummary.filter((r) => matches(r, f.value)).length
+                    : ""}
                 </span>
               </button>
             );
           })}
         </div>
-        <label className="relative">
-          <span className="sr-only">Search pets and owners</span>
-          <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-ink-soft" />
-          <input
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search pet, owner, phone or breed"
-            className="h-9 w-72 rounded-lg border border-line bg-surface pr-3 pl-9 text-[13.5px] text-ink outline-none placeholder:text-[#6b7590] focus:border-sunflower/70"
-          />
-        </label>
+        <div className="flex items-center gap-3">
+          {filtered > 0 && (
+            <button
+              type="button"
+              onClick={() => setKept({})}
+              className="h-9 cursor-pointer rounded-lg px-3 text-[13px] font-medium text-sunflower hover:bg-surface-2"
+            >
+              Clear {filtered === 1 ? "filter" : `${filtered} filters`}
+            </button>
+          )}
+          <label className="relative">
+            <span className="sr-only">Search pets and owners</span>
+            <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-ink-soft" />
+            <input
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Pet, owner, phone, breed"
+              className="h-9 w-56 rounded-lg border border-line bg-surface pr-3 pl-9 text-[13.5px] text-ink outline-none placeholder:text-[#6b7590] focus:border-sunflower/70"
+            />
+          </label>
+        </div>
       </div>
 
       <div className="mt-4 overflow-x-auto rounded-2xl border border-line">
@@ -145,27 +253,42 @@ export function CustomersTable({
                   key={c.key}
                   scope="col"
                   className={cn(
-                    "h-10 px-4 text-[12.5px] font-medium text-ink-soft",
+                    "h-10 px-4 text-[12.5px] font-medium whitespace-nowrap text-ink-soft",
                     c.className,
                   )}
                 >
-                  {c.sort ? (
-                    <button
-                      type="button"
-                      onClick={() => toggleSort(c.sort!)}
-                      className="inline-flex cursor-pointer items-center gap-1 hover:text-ink"
-                    >
-                      {c.label}
-                      {sort.key === c.sort &&
-                        (sort.desc ? (
-                          <ArrowDown className="size-3.5" />
-                        ) : (
-                          <ArrowUp className="size-3.5" />
-                        ))}
-                    </button>
-                  ) : (
-                    c.label
-                  )}
+                  <span className="inline-flex items-center gap-1.5">
+                    {c.label}
+                    {sort?.key === c.key &&
+                      (sort.desc ? (
+                        <ArrowDown className="size-3.5" />
+                      ) : (
+                        <ArrowUp className="size-3.5" />
+                      ))}
+                    <ColumnFilter
+                      label={c.label}
+                      choices={all ? choicesFor(c.key) : []}
+                      kept={kept[c.key]}
+                      sorted={
+                        sort?.key === c.key
+                          ? sort.desc
+                            ? "desc"
+                            : "asc"
+                          : null
+                      }
+                      onSort={(dir) =>
+                        setSort({ key: c.key, desc: dir === "desc" })
+                      }
+                      onApply={(next) =>
+                        setKept((k) => {
+                          const n = { ...k };
+                          if (next) n[c.key] = next;
+                          else delete n[c.key];
+                          return n;
+                        })
+                      }
+                    />
+                  </span>
                 </th>
               ))}
             </tr>
@@ -193,82 +316,139 @@ export function CustomersTable({
             ) : (
               [...groups.values()].flatMap((pets) =>
                 pets.map((r, i) => {
-                const cell = "h-14 truncate px-4 text-[13.5px]";
-                const first = i === 0;
-                const last = i === pets.length - 1;
-                return (
-                  <tr
-                    key={r._id}
-                    onClick={() => onOpen(r._id)}
-                    className={cn(
-                      "cursor-pointer transition-colors hover:bg-surface",
-                      last && "border-b border-line last:border-0",
-                      // On phones a second pet sits tucked under the owner's card.
-                      !first && "max-md:-mt-2 max-md:pl-4",
-                    )}
-                  >
-                    {first && (
-                      <td rowSpan={pets.length} className={cn(cell, "align-middle text-ink md:border-r md:border-line")}>
-                        <span className="flex min-w-0 items-center gap-2">
-                          <span className="truncate font-medium">{r.owner}</span>
-                          {pets.length > 1 && (
-                            <span className="shrink-0 text-[12px] text-ink-soft tabular-nums">{pets.length} pets</span>
-                          )}
-                          <TagChips tags={r.tags} className="flex-nowrap overflow-hidden" />
-                        </span>
-                      </td>
-                    )}
-                    {first && (
-                      <td rowSpan={pets.length} className={cn(cell, "align-middle text-ink-soft tabular-nums md:border-r md:border-line")}>
-                        {formatPhone(r.phone)}
-                      </td>
-                    )}
-                    <td className={cell}>
-                      <span className="flex min-w-0 items-center gap-3">
-                        <PetMark name={r.name} species={r.species} size={30} />
-                        <span className="min-w-0 truncate">
-                          <span className="font-semibold text-ink">{r.name}</span>
-                          <span className="text-ink-soft">
-                            {" "}
-                            {r.breed ||
-                              (r.species === "dog"
-                                ? "Dog"
-                                : r.species === "cat"
-                                  ? "Cat"
-                                  : "")}
-                          </span>
-                        </span>
-                      </span>
-                    </td>
-                    <td
+                  // Text wraps rather than getting cut off.
+                  const cell = "h-14 px-4 py-3 text-[13.5px] break-words";
+                  const first = i === 0;
+                  const last = i === pets.length - 1;
+                  return (
+                    <tr
+                      key={r._id}
+                      onClick={() => onOpen(r._id)}
                       className={cn(
-                        cell,
-                        "tabular-nums",
-                        r.stays ? "text-ink" : "text-ink-soft/45",
+                        "cursor-pointer transition-colors hover:bg-surface",
+                        last && "border-b border-line last:border-0",
+                        // On phones a second pet sits tucked under the owner's card.
+                        !first && "max-md:-mt-2 max-md:pl-4",
                       )}
                     >
-                      {r.stays}
-                    </td>
-                    <td className={cn(cell, "tabular-nums")}>
-                      {r.lastStay ? (
-                        <span className="text-ink">{dateText(r.lastStay, base)}</span>
-                      ) : r.nextStay ? (
-                        <span className="text-pillar-ink">
-                          Coming {dateText(r.nextStay, base)}
-                        </span>
-                      ) : (
-                        <span className="text-ink-soft/45">None</span>
+                      {first && (
+                        <td
+                          rowSpan={pets.length}
+                          className={cn(
+                            cell,
+                            "align-middle text-ink md:border-r md:border-line",
+                          )}
+                        >
+                          <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                            <span className="font-medium">{r.owner}</span>
+                            {pets.length > 1 && (
+                              <span className="shrink-0 text-[12px] text-ink-soft tabular-nums">
+                                {pets.length} pets
+                              </span>
+                            )}
+                            <TagChips tags={r.tags} />
+                          </span>
+                        </td>
                       )}
-                    </td>
-                    <td className={cn(cell, TONE_TEXT[r.summary.tone])}>
-                      {r.summary.text}
-                    </td>
-                    <td className={cn(cell, "text-ink-soft")}>
-                      {relativeDay(dayOf(r.addedAt))}
-                    </td>
-                  </tr>
-                );
-              }),
+                      {first && (
+                        <td
+                          rowSpan={pets.length}
+                          className={cn(
+                            cell,
+                            "align-middle text-ink-soft tabular-nums md:border-r md:border-line",
+                          )}
+                        >
+                          {formatPhone(r.phone)}
+                        </td>
+                      )}
+                      <td className={cn(cell, "text-ink-soft tabular-nums")}>
+                        {r.code || "No ID"}
+                      </td>
+                      <td className={cell}>
+                        <span className="flex min-w-0 items-center gap-3">
+                          <PetMark
+                            name={r.name}
+                            species={r.species}
+                            breed={r.breed}
+                            size={30}
+                          />
+                          <span className="min-w-0">
+                            {r.status !== "new" && (
+                              <span
+                                role="img"
+                                aria-label={STATUS_DOT[r.status].text}
+                                title={STATUS_DOT[r.status].text}
+                                className={cn(
+                                  "mr-1.5 inline-block size-2 rounded-full align-middle",
+                                  STATUS_DOT[r.status].tone,
+                                )}
+                              />
+                            )}
+                            <span className="font-semibold text-ink">
+                              {r.name}
+                            </span>
+                            <span className="text-ink-soft">
+                              {" "}
+                              {r.breed ||
+                                (r.species === "dog"
+                                  ? "Dog"
+                                  : r.species === "cat"
+                                    ? "Cat"
+                                    : "")}
+                            </span>
+                          </span>
+                        </span>
+                      </td>
+                      <td
+                        className={cn(
+                          cell,
+                          "overflow-visible tabular-nums",
+                          r.stays ? "text-ink" : "text-ink-soft/45",
+                        )}
+                      >
+                        <span className="group/days relative inline-block">
+                          {r.stays}
+                          <span
+                            role="tooltip"
+                            className="pointer-events-none absolute bottom-full left-1/2 z-30 mb-2 hidden -translate-x-1/2 rounded-lg border border-line bg-surface-2 px-2.5 py-1.5 text-[12.5px] whitespace-nowrap text-ink shadow-xl group-hover/days:block"
+                          >
+                            {r.days === 0
+                              ? "No days with us yet"
+                              : `${r.days} ${r.days === 1 ? "day" : "days"} with Risho's`}
+                          </span>
+                        </span>
+                      </td>
+                      <td className={cn(cell, "tabular-nums")}>
+                        {r.lastStay ? (
+                          <>
+                            <span className="block text-ink">
+                              {dateText(r.lastStay, base)}
+                              {r.lastOut && r.lastOut !== r.lastStay
+                                ? ` to ${dateText(r.lastOut, base)}`
+                                : ""}
+                            </span>
+                            {(r.lastService || r.lastKennel) && (
+                              <span className="block text-[12.5px] text-ink-soft">
+                                {[r.lastService, r.lastKennel]
+                                  .filter(Boolean)
+                                  .join(", ")}
+                              </span>
+                            )}
+                          </>
+                        ) : r.nextStay ? (
+                          <span className="text-pillar-ink">
+                            Coming {dateText(r.nextStay, base)}
+                          </span>
+                        ) : (
+                          <span className="text-ink-soft/45">None</span>
+                        )}
+                      </td>
+                      <td className={cn(cell, TONE_TEXT[r.summary.tone])}>
+                        {r.summary.text}
+                      </td>
+                    </tr>
+                  );
+                }),
               )
             )}
           </tbody>

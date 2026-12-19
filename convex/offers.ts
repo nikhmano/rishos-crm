@@ -2,7 +2,7 @@ import { ConvexError, v } from "convex/values";
 import { mutation, query } from "./_generated/server";
 import type { Doc } from "./_generated/dataModel";
 import { offerKindValidator } from "./schema";
-import { requireAdmin, requireStaff } from "./lib/auth";
+import { requireStaff } from "./lib/auth";
 import { isIsoDate, todayIst } from "./lib/dates";
 import { PRICE_LIST } from "./lib/prices";
 import { cleanTag } from "./lib/tags";
@@ -43,7 +43,8 @@ const whole = (n: number | undefined, min: number, max: number) =>
 function prepare(a: OfferInput) {
   const name = a.name.trim();
   if (!name) throw new ConvexError("Give the offer a name.");
-  if (name.length > 60) throw new ConvexError("Keep the name under 60 letters.");
+  if (name.length > 60)
+    throw new ConvexError("Keep the name under 60 letters.");
 
   const itemId = a.itemId?.trim() || undefined;
   if (itemId && !ITEM_IDS.has(itemId))
@@ -52,23 +53,29 @@ function prepare(a: OfferInput) {
   const tag = a.tag?.trim() ? cleanTag(a.tag) : undefined;
   const validFrom = a.validFrom?.trim() || undefined;
   const validTo = a.validTo?.trim() || undefined;
-  if (validFrom && !isIsoDate(validFrom)) throw new ConvexError("The start date looks wrong.");
-  if (validTo && !isIsoDate(validTo)) throw new ConvexError("The end date looks wrong.");
+  if (validFrom && !isIsoDate(validFrom))
+    throw new ConvexError("The start date looks wrong.");
+  if (validTo && !isIsoDate(validTo))
+    throw new ConvexError("The end date looks wrong.");
   if (validFrom && validTo && validTo < validFrom)
     throw new ConvexError("The offer can't end before it starts.");
 
   const base = { name, kind: a.kind, itemId, tag, validFrom, validTo };
   if (a.kind === "percent") {
-    if (!whole(a.percent, 1, 100)) throw new ConvexError("Pick a percent from 1 to 100.");
+    if (!whole(a.percent, 1, 100))
+      throw new ConvexError("Pick a percent from 1 to 100.");
     return { ...base, percent: a.percent };
   }
   if (a.kind === "flat") {
-    if (!whole(a.flatPaise, 1, 10_000_000)) throw new ConvexError("Enter an amount above zero.");
+    if (!whole(a.flatPaise, 1, 10_000_000))
+      throw new ConvexError("Enter an amount above zero.");
     return { ...base, flatPaise: a.flatPaise };
   }
   if (!itemId) throw new ConvexError("Pick the item for buy and get.");
-  if (!whole(a.buy, 1, 50)) throw new ConvexError("Buy needs to be at least 1.");
-  if (!whole(a.get, 1, 50)) throw new ConvexError("Get needs to be at least 1.");
+  if (!whole(a.buy, 1, 50))
+    throw new ConvexError("Buy needs to be at least 1.");
+  if (!whole(a.get, 1, 50))
+    throw new ConvexError("Get needs to be at least 1.");
   return { ...base, buy: a.buy, get: a.get };
 }
 
@@ -93,7 +100,7 @@ function rule(o: Doc<"offers">) {
 export const list = query({
   args: {},
   handler: async (ctx) => {
-    await requireAdmin(ctx);
+    await requireStaff(ctx);
     return await ctx.db.query("offers").order("desc").take(200);
   },
 });
@@ -102,7 +109,7 @@ export const list = query({
 export const active = query({
   args: {},
   handler: async (ctx) => {
-    await requireAdmin(ctx);
+    await requireStaff(ctx);
     const today = todayIst();
     const all = await ctx.db.query("offers").order("desc").take(200);
     return all
@@ -131,7 +138,7 @@ export const tagsForBooking = query({
 export const create = mutation({
   args: offerFields,
   handler: async (ctx, args) => {
-    const me = await requireAdmin(ctx);
+    const me = await requireStaff(ctx);
     return await ctx.db.insert("offers", {
       ...prepare(args),
       active: true,
@@ -143,7 +150,7 @@ export const create = mutation({
 export const update = mutation({
   args: { id: v.id("offers"), ...offerFields },
   handler: async (ctx, { id, ...args }) => {
-    await requireAdmin(ctx);
+    await requireStaff(ctx);
     const old = await ctx.db.get("offers", id);
     if (!old) throw new ConvexError("That offer is gone.");
     await ctx.db.replace("offers", id, {
@@ -157,7 +164,7 @@ export const update = mutation({
 export const setActive = mutation({
   args: { id: v.id("offers"), active: v.boolean() },
   handler: async (ctx, { id, active }) => {
-    await requireAdmin(ctx);
+    await requireStaff(ctx);
     const old = await ctx.db.get("offers", id);
     if (!old) throw new ConvexError("That offer is gone.");
     await ctx.db.patch("offers", id, { active });
@@ -167,7 +174,7 @@ export const setActive = mutation({
 export const remove = mutation({
   args: { id: v.id("offers") },
   handler: async (ctx, { id }) => {
-    await requireAdmin(ctx);
+    await requireStaff(ctx);
     const old = await ctx.db.get("offers", id);
     if (!old) return;
     await ctx.db.delete("offers", id);

@@ -11,7 +11,11 @@ export const toggle = mutation({
     bookingId: v.id("bookings"),
     petId: v.id("pets"),
     date: v.string(),
-    kind: v.union(v.literal("meal"), v.literal("walk"), v.literal("medication")),
+    kind: v.union(
+      v.literal("meal"),
+      v.literal("walk"),
+      v.literal("medication"),
+    ),
     slot: slotValidator,
   },
   handler: async (ctx, args) => {
@@ -21,7 +25,8 @@ export const toggle = mutation({
     if (!booking || !booking.petIds.includes(args.petId)) {
       throw new ConvexError("That pet isn't on this booking.");
     }
-    if (booking.status !== "checked_in") throw new ConvexError("Check the pet in first.");
+    if (booking.status !== "checked_in")
+      throw new ConvexError("Check the pet in first.");
 
     const logs = await ctx.db
       .query("careLogs")
@@ -29,15 +34,24 @@ export const toggle = mutation({
       .take(1000);
     const done = logs.find(
       (l) =>
-        l.petId === args.petId && l.date === args.date && l.kind === args.kind && l.slot === args.slot,
+        l.petId === args.petId &&
+        l.date === args.date &&
+        l.kind === args.kind &&
+        l.slot === args.slot,
     );
     if (done) {
       await ctx.db.delete("careLogs", done._id);
       return false;
     }
-    const id = await ctx.db.insert("careLogs", { ...args, staffId: me.id, staffName: me.name });
+    const id = await ctx.db.insert("careLogs", {
+      ...args,
+      staffId: me.id,
+      staffName: me.name,
+    });
     // A short wait, so a tick undone by mistake never reaches the parent.
-    await ctx.scheduler.runAfter(30_000, internal.push.careDone, { careLogId: id });
+    await ctx.scheduler.runAfter(30_000, internal.push.careDone, {
+      careLogId: id,
+    });
     return true;
   },
 });
@@ -55,13 +69,19 @@ export const note = mutation({
     const me = await requireStaff(ctx);
     const note = args.note.trim();
     if (!note) throw new ConvexError("Write something first.");
-    if (note.length > 2000) throw new ConvexError("That's too long. Keep it under 2000 letters.");
+    if (note.length > 2000)
+      throw new ConvexError("That's too long. Keep it under 2000 letters.");
     if (!isIsoDate(args.date)) throw new ConvexError("Bad date.");
     const booking = await ctx.db.get("bookings", args.bookingId);
     if (!booking || !booking.petIds.includes(args.petId)) {
       throw new ConvexError("That pet isn't on this booking.");
     }
-    await ctx.db.insert("careLogs", { ...args, note, staffId: me.id, staffName: me.name });
+    await ctx.db.insert("careLogs", {
+      ...args,
+      note,
+      staffId: me.id,
+      staffName: me.name,
+    });
   },
 });
 
@@ -72,7 +92,9 @@ export const remove = mutation({
     const log = await ctx.db.get("careLogs", logId);
     if (!log) return;
     if (log.staffId !== me.id && me.access !== "admin") {
-      throw new ConvexError("Only the person who wrote it, or an admin, can delete it.");
+      throw new ConvexError(
+        "Only the person who wrote it, or an admin, can delete it.",
+      );
     }
     await ctx.db.delete("careLogs", logId);
   },

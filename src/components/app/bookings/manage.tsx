@@ -3,7 +3,7 @@
 import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { Cat, Dog } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
@@ -39,22 +39,61 @@ export function Manage({
   const toggle = useMutation(api.checks.toggle);
   // Boxes ticked on this visit: their tick draws itself; older ones sit still.
   const [fresh, setFresh] = useState<Set<string>>(() => new Set());
+  // The clock, checked every half minute so the slot that's on moves by itself.
+  const [now, setNow] = useState(nowIst);
+  useEffect(() => {
+    const t = setInterval(() => setNow(nowIst()), 30_000);
+    return () => clearInterval(t);
+  }, []);
+  // The slot that's on now: the last one that has started.
+  const current = [...SCHEDULE].reverse().find((t) => t.at <= now)?.key;
+  // Bring that slot to the middle of the sheet whenever it changes.
+  const sheet = useRef<HTMLDivElement>(null);
+  const ready = Boolean(data && checks);
+  useEffect(() => {
+    const box = sheet.current;
+    if (!box || !current) return;
+    const col = box.querySelector<HTMLElement>(`[data-slot="${current}"]`);
+    const pet = box.querySelector<HTMLElement>("[data-pet-col]");
+    if (!col) return;
+    // Centred in the room right of the pinned Pet column.
+    const left = pet?.offsetWidth ?? 0;
+    const room = box.clientWidth - left;
+    box.scrollLeft = Math.max(
+      0,
+      col.offsetLeft - left - (room - col.offsetWidth) / 2,
+    );
+  }, [current, ready]);
 
   if (!data || !checks)
     return <div className="mt-10 h-[420px] rounded-xl bg-surface-2/60" />;
+
+  const roomName = new Map(data.rooms.map((r) => [r._id, r.name]));
+  const order = new Map(
+    [...data.rooms]
+      .sort(
+        (a, b) =>
+          a.sortOrder - b.sortOrder ||
+          a.name.localeCompare(b.name, undefined, { numeric: true }),
+      )
+      .map((r, i) => [r._id as string, i]),
+  );
+  const place = (id: string | null) =>
+    (id ? order.get(id) : undefined) ?? Number.MAX_SAFE_INTEGER;
 
   const pets = data.stays
     .filter(
       (s) =>
         s.status === "checked_in" && s.checkIn <= date && s.checkOut >= date,
     )
-    .sort((a, b) => a.petName.localeCompare(b.petName));
-  const roomName = new Map(data.rooms.map((r) => [r._id, r.name]));
+    // Walk the building in order: Kennel 1 to 28, then the cat rooms.
+    // Pets without a kennel yet come last.
+    .sort(
+      (a, b) =>
+        place(a.roomId) - place(b.roomId) || a.petName.localeCompare(b.petName),
+    );
 
   const done = new Map(checks.map((c) => [`${c.petId}:${c.task}`, c]));
-  const now = nowIst();
-  // The slot that's on now: the last one that has started.
-  const current = [...SCHEDULE].reverse().find((t) => t.at <= now)?.key;
 
   const tick = (s: Stay, task: string) => {
     const k = `${s.petId}:${task}`;
@@ -83,16 +122,23 @@ export function Manage({
 
   return (
     <section aria-label="Today's schedule" className="mt-10">
-      <div className="max-h-[calc(100dvh-240px)] min-h-[320px] overflow-auto overscroll-contain rounded-xl border border-line">
+      <div
+        ref={sheet}
+        className="isolate max-h-[calc(100dvh-240px)] min-h-[320px] overflow-auto overscroll-contain rounded-xl border border-line"
+      >
         <table className="w-max min-w-full border-separate border-spacing-0 text-[13.5px]">
           <thead>
             <tr>
-              <th className="sticky top-0 left-0 z-30 min-w-[180px] border-r border-b border-line bg-app px-4 py-3 text-left font-medium text-ink-soft">
+              <th
+                data-pet-col
+                className="sticky top-0 left-0 z-30 min-w-[180px] border-r border-b border-line bg-app px-4 py-3 text-left font-medium text-ink-soft"
+              >
                 Pet
               </th>
               {SCHEDULE.map((t) => (
                 <th
                   key={t.key}
+                  data-slot={t.key}
                   title={t.detail}
                   className={cn(
                     "sticky top-0 z-20 w-[112px] min-w-[112px] border-b border-line bg-app px-2.5 py-3 text-center align-top font-normal",

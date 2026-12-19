@@ -12,13 +12,18 @@ async function signatureOk(body: string, signature: string, secret: string) {
     false,
     ["sign"],
   );
-  const mac = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(body));
+  const mac = await crypto.subtle.sign(
+    "HMAC",
+    key,
+    new TextEncoder().encode(body),
+  );
   const hex = [...new Uint8Array(mac)]
     .map((b) => b.toString(16).padStart(2, "0"))
     .join("");
   if (hex.length !== signature.length) return false;
   let diff = 0;
-  for (let i = 0; i < hex.length; i++) diff |= hex.charCodeAt(i) ^ signature.charCodeAt(i);
+  for (let i = 0; i < hex.length; i++)
+    diff |= hex.charCodeAt(i) ^ signature.charCodeAt(i);
   return diff === 0;
 }
 
@@ -53,8 +58,14 @@ http.route({
       return new Response("Bad body", { status: 400 });
     }
     if (razorpayId) {
-      const id = await ctx.runQuery(internal.razorpay.byRazorpayId, { razorpayId });
-      if (id) await ctx.scheduler.runAfter(0, internal.razorpay.check, { id, once: true });
+      const id = await ctx.runQuery(internal.razorpay.byRazorpayId, {
+        razorpayId,
+      });
+      if (id)
+        await ctx.scheduler.runAfter(0, internal.razorpay.check, {
+          id,
+          once: true,
+        });
     }
     return new Response("ok");
   }),

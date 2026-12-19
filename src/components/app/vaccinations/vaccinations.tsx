@@ -3,18 +3,17 @@
 import { useState } from "react";
 import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
-import { Check, MessageCircle, Plus, RotateCcw, X } from "lucide-react";
+import { Check, MessageCircle, RotateCcw, X } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "@/convex/_generated/api";
-import { Sheet, SheetContent } from "@/components/ui/sheet";
 import { errorText } from "@/lib/convex-error";
 import { relativeDay, shortDay, today } from "@/lib/day";
 import { cn } from "@/lib/utils";
 import { Shimmer } from "../kit";
 import { SectionSwitch } from "../section-switch";
-import { outline, primary, timeLabel } from "../enquiries/shared";
-import { BookVaccination } from "./book";
+import { outline, timeLabel } from "../enquiries/shared";
 import { PetLink } from "@/components/app/pet-link";
+import { PageHeader, PageTitle } from "@/components/app/page-header";
 
 type Visit = FunctionReturnType<typeof api.vaccineVisits.list>[number];
 
@@ -22,8 +21,6 @@ type Visit = FunctionReturnType<typeof api.vaccineVisits.list>[number];
 export function Vaccinations() {
   const [now] = useState(today);
   const rows = useQuery(api.vaccineVisits.list, { today: now });
-  const [panel, setPanel] = useState(false);
-  const [opened, setOpened] = useState(0);
 
   const sorted = [...(rows ?? [])].sort((a, b) =>
     `${a.date} ${a.time}`.localeCompare(`${b.date} ${b.time}`),
@@ -33,26 +30,13 @@ export function Vaccinations() {
   const earlier = sorted.filter((r) => r.date < now).reverse();
 
   return (
-    <main className="animate-in fade-in mx-auto w-full max-w-[1120px] px-5 pt-10 pb-20 duration-500 sm:px-8 lg:pt-14">
-      <div className="flex flex-wrap items-end justify-between gap-4">
+    <main className="animate-in fade-in mx-auto w-full max-w-[1120px] px-5 pt-4 pb-20 duration-500 sm:px-8 lg:pt-8">
+      <PageHeader className="flex flex-wrap items-end justify-between gap-4">
         <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
-          <h1 className="font-heading text-[28px] leading-tight font-semibold tracking-[-0.025em] text-ink sm:text-[34px]">
-            Vaccinations
-          </h1>
+          <PageTitle>Vaccinations</PageTitle>
           <SectionSwitch group="meds" />
         </div>
-        <button
-          type="button"
-          onClick={() => {
-            setOpened((n) => n + 1);
-            setPanel(true);
-          }}
-          className={primary}
-        >
-          <Plus className="size-4" strokeWidth={2.4} />
-          Book vaccination
-        </button>
-      </div>
+      </PageHeader>
 
       {rows === undefined ? (
         <div className="mt-10 grid gap-3">
@@ -83,15 +67,6 @@ export function Vaccinations() {
           )}
         </div>
       )}
-
-      <Sheet open={panel} onOpenChange={setPanel}>
-        <SheetContent
-          side="right"
-          className="w-full gap-0 border-line bg-app p-0 data-[side=right]:w-full data-[side=right]:sm:max-w-[480px]"
-        >
-          <BookVaccination key={opened} onDone={() => setPanel(false)} />
-        </SheetContent>
-      </Sheet>
     </main>
   );
 }

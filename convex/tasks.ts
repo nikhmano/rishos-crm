@@ -5,16 +5,26 @@ import { makeEnricher, touching } from "./bookings";
 import { requireStaff } from "./lib/auth";
 import { isIsoDate } from "./lib/dates";
 
-const statusValidator = v.union(v.literal("todo"), v.literal("doing"), v.literal("done"));
+const statusValidator = v.union(
+  v.literal("todo"),
+  v.literal("doing"),
+  v.literal("done"),
+);
 const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 /** Is this stay's pet on site on `date`, as far as the board is concerned? */
-function hereOn(b: Doc<"bookings">, unit: "night" | "day", date: string, today: string) {
+function hereOn(
+  b: Doc<"bookings">,
+  unit: "night" | "day",
+  date: string,
+  today: string,
+) {
   if (b.checkIn > date) return false;
   // Overnight stays leave in the morning, so the last day has no rounds.
   const lastDay = unit === "night" ? b.checkOut > date : b.checkOut >= date;
   if (b.status === "checked_in") return lastDay || date <= today; // overstaying pets are still here
-  if (b.status === "booked") return date >= today && (b.checkIn === date || lastDay);
+  if (b.status === "booked")
+    return date >= today && (b.checkIn === date || lastDay);
   if (b.status === "checked_out") return lastDay && date < today;
   return false;
 }
@@ -27,7 +37,8 @@ export const board = query({
   args: { date: v.string(), today: v.string() },
   handler: async (ctx, { date, today }) => {
     const me = await requireStaff(ctx);
-    if (!isIsoDate(date) || !isIsoDate(today)) throw new ConvexError("Bad date.");
+    if (!isIsoDate(date) || !isIsoDate(today))
+      throw new ConvexError("Bad date.");
     const enrich = makeEnricher(ctx, me);
 
     const [stays, logs, tasks] = await Promise.all([
@@ -45,8 +56,14 @@ export const board = query({
     return {
       date,
       stays: stays
-        .filter((s) => s.pets.length > 0 && hereOn(s, s.service.unit, date, today))
-        .sort((a, b) => a.checkIn.localeCompare(b.checkIn) || a._creationTime - b._creationTime),
+        .filter(
+          (s) => s.pets.length > 0 && hereOn(s, s.service.unit, date, today),
+        )
+        .sort(
+          (a, b) =>
+            a.checkIn.localeCompare(b.checkIn) ||
+            a._creationTime - b._creationTime,
+        ),
       logs: logs.filter((l) => l.kind !== "note" && l.kind !== "incident"),
       tasks,
     };
@@ -56,7 +73,8 @@ export const board = query({
 function clean(text: string | undefined, max: number, what: string) {
   const t = text?.trim();
   if (!t) return undefined;
-  if (t.length > max) throw new ConvexError(`${what} is too long. Keep it under ${max} letters.`);
+  if (t.length > max)
+    throw new ConvexError(`${what} is too long. Keep it under ${max} letters.`);
   return t;
 }
 

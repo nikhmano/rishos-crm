@@ -6,6 +6,12 @@ import { requireStaff, type Staff } from "./lib/auth";
 import { addDays, diffDays, isIsoDate, stayDates } from "./lib/dates";
 import { withoutMoney } from "./lib/money";
 import { readSettings } from "./settings";
+import {
+  boardSizeFromKg,
+  extrasQuote,
+  stayQuote,
+  type BoardSize,
+} from "./lib/prices";
 
 // Longest stay we accept. Also how far back we look for stays that overlap a date.
 export const LONGEST_STAY = 120;
@@ -157,6 +163,17 @@ export async function insertBooking(
     checkOut: string;
     notes?: string;
     unitPricePaise?: number;
+    // Boarding size per pet, when the screen asked for it.
+    sizes?: Partial<Record<Id<"pets">, BoardSize>>;
+    // Add-ons from the price list. petId left out means the whole booking.
+    extras?: {
+      itemId: string;
+      qty: number;
+      petId?: Id<"pets">;
+      date: string;
+    }[];
+    // Nights of boarding on this visit, for the Check-out Fresh offer.
+    boardingNights?: number;
   },
 ) {
   const service = await ctx.db.get("services", args.serviceId);
@@ -211,8 +228,83 @@ export async function insertBooking(
       throw new ConvexError("The rate looks wrong.");
     }
   }
-  const rate = args.unitPricePaise ?? service.pricePaise;
+  // Admin's own rate, else the service's set price, else the price sheet
+  // (with its multi-pet and long-stay savings).
   const units = days.size;
+  // An add-on service (grooming, a party...) has no stay charge of its own.
+  const addOn = service.groups !== undefined;
+  const fixed = addOn ? 0 : (args.unitPricePaise ?? service.pricePaise);
+  const sizeOf = (pet: Doc<"pets">) =>
+    args.sizes?.[pet._id] ?? pet.boardSize ?? boardSizeFromKg(pet.weightKg);
+  const quote =
+    fixed === undefined
+      ? stayQuote(
+          service.unit,
+          units,
+          pets.map((pet) => ({
+            species: pet!.species,
+            size: sizeOf(pet!),
+          })),
+        )
+      : undefined;
+  const rate = addOn
+    ? undefined
+    : (fixed ??
+      (quote && petIds.length === 1
+        ? Math.round(quote.fullPaise / units)
+        : undefined));
+  const stayPaise =
+    fixed !== undefined ? fixed * units * petIds.length : quote?.totalPaise;
+
+  // Add-ons, priced from the list here, never from what the screen sent.
+  let extras: Doc<"bookings">["extras"];
+  let extrasPaise = 0;
+  if (args.extras && args.extras.length > 0) {
+    if (args.extras.length > 40)
+      throw new ConvexError("That's too many extras.");
+    for (const x of args.extras) {
+      if (!isIsoDate(x.date)) throw new ConvexError("An extra has no day.");
+      if (x.petId && !petIds.includes(x.petId)) {
+        throw new ConvexError("An extra is for a pet not on this booking.");
+      }
+    }
+    let quoted;
+    try {
+      quoted = extrasQuote(
+        args.extras.map((x) => {
+          const pet = x.petId
+            ? pets.find((p) => p!._id === x.petId)!
+            : undefined;
+          return {
+            itemId: x.itemId,
+            qty: x.qty,
+            pet: x.petId ? petIds.indexOf(x.petId) : undefined,
+            species: pet?.species,
+            size: pet ? sizeOf(pet) : undefined,
+          };
+        }),
+        args.boardingNights ?? 0,
+      );
+    } catch (err) {
+      throw new ConvexError((err as Error).message);
+    }
+    extrasPaise = quoted.totalPaise;
+    extras = quoted.lines.map((l, i) => {
+      const src = args.extras![i];
+      return {
+        itemId: l.itemId,
+        name: l.name,
+        qty: l.qty,
+        petId: l.pet !== undefined ? petIds[l.pet] : undefined,
+        // The offer line has no pick of its own: it takes the first day.
+        date: src?.date ?? args.extras![0].date,
+        amountPaise: l.amountPaise,
+      };
+    });
+  }
+  // Unknown if the stay itself has no price yet.
+  const totalPaise =
+    stayPaise === undefined ? undefined : stayPaise + extrasPaise;
   return await ctx.db.insert("bookings", {
     customerId: args.customerId,
     serviceId: args.serviceId,
@@ -221,9 +313,10 @@ export async function insertBooking(
     checkOut: args.checkOut,
     units,
     unitPricePaise: rate,
-    totalPaise: rate === undefined ? undefined : rate * units * petIds.length,
+    totalPaise,
     status: "booked",
     notes: args.notes?.trim() || undefined,
+    extras,
     createdBy: me.id,
   });
 }

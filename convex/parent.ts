@@ -12,7 +12,9 @@ import { getParent, requireParent } from "./lib/parentAuth";
 async function ownPets(ctx: QueryCtx, customerId: Id<"customers">) {
   return ctx.db
     .query("pets")
-    .withIndex("by_customer", (q) => q.eq("customerId", customerId).eq("archived", false))
+    .withIndex("by_customer", (q) =>
+      q.eq("customerId", customerId).eq("archived", false),
+    )
     .take(30);
 }
 
@@ -27,7 +29,14 @@ async function ownBookings(ctx: QueryCtx, customerId: Id<"customers">) {
 
 /** The parts of a pet a parent sees. */
 function petCard(p: Doc<"pets">) {
-  return { _id: p._id, name: p.name, species: p.species, breed: p.breed, sex: p.sex, birthDate: p.birthDate };
+  return {
+    _id: p._id,
+    name: p.name,
+    species: p.species,
+    breed: p.breed,
+    sex: p.sex,
+    birthDate: p.birthDate,
+  };
 }
 
 const firstName = (name: string) => name.trim().split(/\s+/)[0] ?? name;
@@ -49,13 +58,22 @@ export const me = query({
 
 /** Remembers when the parent last opened the app, so the team can see it's in use. */
 export const seen = mutation({
-  args: {},
-  handler: async (ctx) => {
+  args: { app: v.optional(v.boolean()) },
+  handler: async (ctx, { app }) => {
     const { link } = await requireParent(ctx);
     const now = Date.now();
-    // Once an hour is plenty.
-    if (!link.lastSeenAt || now - link.lastSeenAt > 3_600_000) {
-      await ctx.db.patch("parentLinks", link._id, { lastSeenAt: now });
+    const hour = 3_600_000;
+    // Once an hour is plenty, unless the app just got (re)installed.
+    const fresh =
+      app === true &&
+      (!link.appAt ||
+        now - link.appAt > hour ||
+        (link.appGoneAt ?? 0) > link.appAt);
+    if (fresh || !link.lastSeenAt || now - link.lastSeenAt > hour) {
+      await ctx.db.patch("parentLinks", link._id, {
+        lastSeenAt: now,
+        ...(app === true ? { appAt: now } : {}),
+      });
     }
   },
 });
@@ -75,7 +93,10 @@ export const home = query({
   handler: async (ctx, { date }) => {
     const { customer } = await requireParent(ctx);
     if (!isIsoDate(date)) throw new ConvexError("Bad date.");
-    const [pets, bookings] = await Promise.all([ownPets(ctx, customer._id), ownBookings(ctx, customer._id)]);
+    const [pets, bookings] = await Promise.all([
+      ownPets(ctx, customer._id),
+      ownBookings(ctx, customer._id),
+    ]);
     const here = bookings.filter((b) => b.status === "checked_in");
     const next = bookings
       .filter((b) => b.status === "booked" && b.checkIn >= date)
@@ -103,10 +124,19 @@ export const home = query({
           .withIndex("by_pet", (q) => q.eq("petId", p._id))
           .take(100);
         const open = shots
-          .filter((s) => s.dueOn && s.dueOn <= addDays(date, 30) && s.dueOn >= addDays(date, -OVERDUE_DAYS))
+          .filter(
+            (s) =>
+              s.dueOn &&
+              s.dueOn <= addDays(date, 30) &&
+              s.dueOn >= addDays(date, -OVERDUE_DAYS),
+          )
           .filter((s) => !supersededBy(s, shots))
           .sort((a, b) => a.dueOn!.localeCompare(b.dueOn!));
-        if (open[0]) shotDue.set(p._id, { vaccine: open[0].vaccine, dueOn: open[0].dueOn! });
+        if (open[0])
+          shotDue.set(p._id, {
+            vaccine: open[0].vaccine,
+            dueOn: open[0].dueOn!,
+          });
       }),
     );
 
@@ -115,17 +145,32 @@ export const home = query({
       pets: pets.map((p) => {
         const stay = here.find((b) => b.petIds.includes(p._id));
         const soon = next.find((b) => b.petIds.includes(p._id));
-        const mine = stay ? logs.filter((l) => l.petId === p._id && l.bookingId === stay._id) : [];
+        const mine = stay
+          ? logs.filter((l) => l.petId === p._id && l.bookingId === stay._id)
+          : [];
         const care = stay
-          ? ROUNDS.filter((r) => r.kind !== "medication" || Boolean(p.medication?.trim())).map((r) => {
-              const log = mine.find((l) => l.kind === r.kind && l.slot === r.slot);
-              return { key: `${r.kind}-${r.slot}`, label: r.label, doneAt: log?._creationTime };
+          ? ROUNDS.filter(
+              (r) => r.kind !== "medication" || Boolean(p.medication?.trim()),
+            ).map((r) => {
+              const log = mine.find(
+                (l) => l.kind === r.kind && l.slot === r.slot,
+              );
+              return {
+                key: `${r.kind}-${r.slot}`,
+                label: r.label,
+                doneAt: log?._creationTime,
+              };
             })
           : [];
         return {
           ...petCard(p),
-          stay: stay ? { checkIn: stay.checkIn, checkOut: stay.checkOut } : null,
-          nextStay: !stay && soon ? { checkIn: soon.checkIn, checkOut: soon.checkOut } : null,
+          stay: stay
+            ? { checkIn: stay.checkIn, checkOut: stay.checkOut }
+            : null,
+          nextStay:
+            !stay && soon
+              ? { checkIn: soon.checkIn, checkOut: soon.checkOut }
+              : null,
           shotDue: shotDue.get(p._id) ?? null,
           care,
         };
@@ -140,9 +185,13 @@ export const feed = query({
   handler: async (ctx, args) => {
     const { customer } = await requireParent(ctx);
     const limit = Math.min(Math.max(Math.floor(args.limit), 1), 100);
-    const [pets, bookings] = await Promise.all([ownPets(ctx, customer._id), ownBookings(ctx, customer._id)]);
+    const [pets, bookings] = await Promise.all([
+      ownPets(ctx, customer._id),
+      ownBookings(ctx, customer._id),
+    ]);
     const names = new Map(pets.map((p) => [p._id as string, p.name]));
-    if (args.petId && !names.has(args.petId)) throw new ConvexError("That pet isn't one of yours.");
+    if (args.petId && !names.has(args.petId))
+      throw new ConvexError("That pet isn't one of yours.");
 
     // The newest stays carry the newest updates; 30 is far more than one screen.
     const lists = await Promise.all(
@@ -168,7 +217,9 @@ export const feed = query({
         message: u.message,
         tags: u.tags,
         from: firstName(u.sentByName),
-        pets: u.petIds.map((id) => names.get(id)).filter((n): n is string => Boolean(n)),
+        pets: u.petIds
+          .map((id) => names.get(id))
+          .filter((n): n is string => Boolean(n)),
         media: (
           await Promise.all(
             (u.media ?? []).map(async (m) => {
@@ -180,7 +231,9 @@ export const feed = query({
                 width: m.width,
                 height: m.height,
                 durationS: m.durationS,
-                poster: m.posterId ? ((await ctx.storage.getUrl(m.posterId)) ?? undefined) : undefined,
+                poster: m.posterId
+                  ? ((await ctx.storage.getUrl(m.posterId)) ?? undefined)
+                  : undefined,
               };
             }),
           )
@@ -218,7 +271,8 @@ export const pet = query({
     const stays = [];
     for (const b of bookings) {
       if (!b.petIds.includes(p._id)) continue;
-      if (!services.has(b.serviceId)) services.set(b.serviceId, await ctx.db.get("services", b.serviceId));
+      if (!services.has(b.serviceId))
+        services.set(b.serviceId, await ctx.db.get("services", b.serviceId));
       const s = services.get(b.serviceId);
       stays.push({
         _id: b._id,
@@ -264,7 +318,12 @@ export const pet = query({
         .sort((a, b) => (a.dueOn ?? "9999").localeCompare(b.dueOn ?? "9999")),
       booked: visits
         .filter((x) => x.petId === p._id && x.status === "booked")
-        .map((x) => ({ _id: x._id, vaccine: x.vaccine, date: x.date, time: x.time })),
+        .map((x) => ({
+          _id: x._id,
+          vaccine: x.vaccine,
+          date: x.date,
+          time: x.time,
+        })),
       stays,
     };
   },
@@ -285,7 +344,11 @@ export const subscribe = mutation({
       .withIndex("by_endpoint", (q) => q.eq("endpoint", args.endpoint))
       .unique();
     if (have) {
-      await ctx.db.patch("pushSubs", have._id, { customerId: customer._id, p256dh: args.p256dh, auth: args.auth });
+      await ctx.db.patch("pushSubs", have._id, {
+        customerId: customer._id,
+        p256dh: args.p256dh,
+        auth: args.auth,
+      });
     } else {
       await ctx.db.insert("pushSubs", { ...args, customerId: customer._id });
     }
@@ -301,6 +364,7 @@ export const unsubscribe = mutation({
       .query("pushSubs")
       .withIndex("by_endpoint", (q) => q.eq("endpoint", endpoint))
       .unique();
-    if (have && have.customerId === customer._id) await ctx.db.delete("pushSubs", have._id);
+    if (have && have.customerId === customer._id)
+      await ctx.db.delete("pushSubs", have._id);
   },
 });

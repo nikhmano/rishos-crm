@@ -29,11 +29,18 @@ export const setCapacity = mutation({
   args: { capacity: v.optional(v.number()) },
   handler: async (ctx, { capacity }) => {
     await requireAdmin(ctx);
-    if (capacity !== undefined && (!Number.isInteger(capacity) || capacity < 1 || capacity > 500)) {
+    if (
+      capacity !== undefined &&
+      (!Number.isInteger(capacity) || capacity < 1 || capacity > 500)
+    ) {
       throw new ConvexError("Capacity should be a whole number from 1 to 500.");
     }
     const row = await ctx.db.query("settings").first();
     if (row) await ctx.db.patch("settings", row._id, { capacity });
-    else await ctx.db.insert("settings", { ...(await readSettings(ctx)), capacity });
+    else
+      await ctx.db.insert("settings", {
+        ...(await readSettings(ctx)),
+        capacity,
+      });
   },
 });

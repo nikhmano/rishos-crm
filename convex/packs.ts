@@ -35,14 +35,17 @@ function cleanPack(p: PackInput): PackInput {
   if (!name) throw new ConvexError("Give the pack a name.");
   if (name.length > 60) throw new ConvexError("Keep the name short.");
   const service = p.service.trim();
-  if (!service) throw new ConvexError("Say what each session is, like Daycare.");
+  if (!service)
+    throw new ConvexError("Say what each session is, like Daycare.");
   if (service.length > 40) throw new ConvexError("Keep the service short.");
   if (!Number.isInteger(p.sessions) || p.sessions < 1 || p.sessions > 365)
     throw new ConvexError("Sessions should be a whole number from 1 to 365.");
   if (!Number.isInteger(p.validDays) || p.validDays < 1 || p.validDays > 730)
     throw new ConvexError("Valid for should be 1 to 730 days.");
   if (p.validDays < p.sessions)
-    throw new ConvexError("It has to stay valid for at least as many days as it has sessions.");
+    throw new ConvexError(
+      "It has to stay valid for at least as many days as it has sessions.",
+    );
   if (!Number.isInteger(p.pricePaise) || p.pricePaise <= 0)
     throw new ConvexError("Enter a price above zero.");
   if (p.pricePaise > MAX_PAISE)
@@ -57,7 +60,10 @@ export const list = query({
     const me = await requireStaff(ctx);
     const packs = await ctx.db.query("packs").take(100);
     return packs
-      .sort((a, b) => Number(b.active) - Number(a.active) || a.name.localeCompare(b.name))
+      .sort(
+        (a, b) =>
+          Number(b.active) - Number(a.active) || a.name.localeCompare(b.name),
+      )
       .map((p) => ({
         ...p,
         pricePaise: me.access === "admin" ? p.pricePaise : undefined,
@@ -108,7 +114,8 @@ export const archive = mutation({
   args: { id: v.id("packs"), active: v.optional(v.boolean()) },
   handler: async (ctx, { id, active }) => {
     await requireAdmin(ctx);
-    if (!(await ctx.db.get("packs", id))) throw new ConvexError("That pack is gone.");
+    if (!(await ctx.db.get("packs", id)))
+      throw new ConvexError("That pack is gone.");
     await ctx.db.patch("packs", id, { active: active ?? false });
   },
 });
@@ -208,13 +215,19 @@ const filterArg = v.union(
  * cancelled ones too. `today` comes from the screen so the query stays cached.
  */
 export const sales = query({
-  args: { filter: filterArg, search: v.optional(v.string()), today: v.string() },
+  args: {
+    filter: filterArg,
+    search: v.optional(v.string()),
+    today: v.string(),
+  },
   handler: async (ctx, { filter, search, today }) => {
     const me = await requireStaff(ctx);
     if (!isIsoDate(today)) throw new ConvexError("Bad date.");
-    const base = ctx.db.query("packSales").withIndex("by_expiresOn", (q) =>
-      filter === "active" ? q.gte("expiresOn", today) : q,
-    );
+    const base = ctx.db
+      .query("packSales")
+      .withIndex("by_expiresOn", (q) =>
+        filter === "active" ? q.gte("expiresOn", today) : q,
+      );
     const rows =
       filter === "active"
         ? await base.order("asc").take(500)
@@ -226,7 +239,8 @@ export const sales = query({
       const d = await describe(ctx, sale, today, owners);
       const keep =
         filter === "all" ||
-        (filter === "active" && (d.status === "active" || d.status === "upcoming")) ||
+        (filter === "active" &&
+          (d.status === "active" || d.status === "upcoming")) ||
         d.status === filter;
       if (keep) out.push(d);
     }
@@ -268,7 +282,11 @@ export const sale = query({
         .map((u) => ({ _id: u._id, date: u.date, byName: u.byName }))
         .reverse(),
       payment: payment
-        ? { amountPaise: payment.amountPaise, method: payment.method, paidOn: payment.paidOn }
+        ? {
+            amountPaise: payment.amountPaise,
+            method: payment.method,
+            paidOn: payment.paidOn,
+          }
         : null,
     };
   },
@@ -308,7 +326,8 @@ export const sell = mutation({
     const me = await requireAdmin(ctx);
     const pack = await ctx.db.get("packs", args.packId);
     if (!pack) throw new ConvexError("That pack is gone.");
-    if (!pack.active) throw new ConvexError("That pack isn't on sale any more.");
+    if (!pack.active)
+      throw new ConvexError("That pack isn't on sale any more.");
     const customer = await ctx.db.get("customers", args.customerId);
     if (!customer) throw new ConvexError("Owner not found.");
     const pet = await ctx.db.get("pets", args.petId);
@@ -377,13 +396,20 @@ export const use = mutation({
     const sale = await saleOrThrow(ctx, saleId);
     const today = todayIst();
     if (sale.cancelled) throw new ConvexError("This pack was cancelled.");
-    if (today < sale.startsOn) throw new ConvexError("This pack hasn't started yet.");
+    if (today < sale.startsOn)
+      throw new ConvexError("This pack hasn't started yet.");
     if (today > sale.expiresOn) throw new ConvexError("This pack has expired.");
     const uses = await usesOf(ctx, saleId);
-    if (uses.length >= sale.sessions) throw new ConvexError("Every session is used up.");
+    if (uses.length >= sale.sessions)
+      throw new ConvexError("Every session is used up.");
     if (uses.some((u) => u.date === today))
       throw new ConvexError("Already counted for today.");
-    await ctx.db.insert("packUses", { saleId, date: today, by: me.id, byName: me.name });
+    await ctx.db.insert("packUses", {
+      saleId,
+      date: today,
+      by: me.id,
+      byName: me.name,
+    });
     return { used: uses.length + 1, left: sale.sessions - uses.length - 1 };
   },
 });
@@ -401,7 +427,9 @@ export const undoUse = mutation({
       .first();
     if (!last) throw new ConvexError("No sessions to take back.");
     if (last.date !== todayIst() && me.access !== "admin")
-      throw new ConvexError("Only today's session can be taken back. Ask an admin.");
+      throw new ConvexError(
+        "Only today's session can be taken back. Ask an admin.",
+      );
     await ctx.db.delete("packUses", last._id);
   },
 });

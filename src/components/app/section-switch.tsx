@@ -7,10 +7,6 @@ import { useMe } from "./me";
 
 // Screens that sit under one sidebar item. The switch sits next to the page's title.
 export const GROUPS = {
-  customers: [
-    { href: "/customers", label: "Customers", admin: false },
-    { href: "/packs", label: "Packs", admin: false },
-  ],
   meds: [
     { href: "/meds", label: "Meds", admin: false },
     { href: "/vaccinations", label: "Vaccinations", admin: false },

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import type { DateRange } from "react-day-picker";
@@ -27,14 +27,12 @@ import { cn } from "@/lib/utils";
 import { Shimmer } from "./kit";
 import { Odometer } from "./odometer";
 import { useMe } from "./me";
-import { Moving } from "@/components/still";
 
-// The greeting tucks up and shrinks a little as the page scrolls.
-const SLIDE = { duration: 0.32, ease: [0.22, 1, 0.36, 1] } as const;
 import { MonthReport } from "./month-report";
 import { ParentMix } from "./parent-mix";
 import { VisitApprovals } from "./visit-approvals";
 import { PetLink } from "@/components/app/pet-link";
+import { PageHeader, PageTitle } from "@/components/app/page-header";
 
 type Board = FunctionReturnType<typeof api.today.board>;
 type Stay = Board["here"][number];
@@ -69,23 +67,6 @@ const Swatch = ({ color }: { color: string }) => (
 export function Home() {
   const me = useMe();
   const date = today();
-  // True once the page has scrolled past the greeting's resting place.
-  const mark = useRef<HTMLDivElement>(null);
-  const [pinned, setPinned] = useState(false);
-  const [phone, setPhone] = useState(false);
-  useEffect(() => {
-    const el = mark.current;
-    if (!el) return;
-    // Phones have the logo bar on top (4rem plus the notch); wide screens don't.
-    const phone = !window.matchMedia("(min-width: 768px)").matches;
-    setPhone(phone);
-    const observer = new IntersectionObserver(
-      ([entry]) => setPinned(!entry.isIntersecting),
-      { rootMargin: phone ? "-65px 0px 0px 0px" : "0px" },
-    );
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, []);
   // Money starts hidden on every visit; whoever is looking chooses to reveal it.
   const [shown, setShown] = useState(false);
   // The wheels roll only for the eye button. Opening the screen, changing the
@@ -102,39 +83,23 @@ export function Home() {
 
   return (
     <main className="mx-auto w-full max-w-[1120px] px-5 pt-4 pb-20 sm:px-8 lg:pt-8">
-      {/* The greeting stays pinned at the top while the rest scrolls under it,
-          a little smaller once the page moves. On phones it sits just under the
-          bar with the logo. The bar keeps its size, so nothing below it jumps. */}
-      <div ref={mark} aria-hidden className="h-px" />
-      <Moving>
-        <motion.div
-          initial={false}
-          animate={{ y: pinned ? (phone ? -14 : -20) : 0 }}
-          transition={SLIDE}
-          className="sticky top-[calc(4rem+1px+env(safe-area-inset-top))] z-20 -mx-5 flex items-center justify-between gap-4 bg-app px-5 pt-6 pb-3 sm:-mx-8 sm:px-8 md:top-0 lg:pt-8 lg:pb-4 print:static"
-        >
-          <motion.h1
-            initial={false}
-            animate={{ scale: pinned ? 0.82 : 1 }}
-            transition={SLIDE}
-            className="origin-left font-heading text-[28px] leading-tight font-semibold tracking-[-0.025em] text-ink sm:text-[34px]"
+      <PageHeader className="flex items-center justify-between gap-4">
+        <PageTitle>
+          {greeting()}, {me.name}
+        </PageTitle>
+        {me.access === "admin" && (
+          // Saves the page as a PDF through the browser's print sheet.
+          // Visits approval, the menus and buttons stay out of it.
+          <button
+            type="button"
+            onClick={() => window.print()}
+            className={cn(outline, "shrink-0 gap-2 print:hidden")}
           >
-            {greeting()}, {me.name}
-          </motion.h1>
-          {me.access === "admin" && (
-            // Saves the page as a PDF through the browser's print sheet.
-            // Visits approval, the menus and buttons stay out of it.
-            <button
-              type="button"
-              onClick={() => window.print()}
-              className={cn(outline, "shrink-0 gap-2 print:hidden")}
-            >
-              <FileDown className="size-4" />
-              <span className="max-sm:hidden">Download PDF</span>
-            </button>
-          )}
-        </motion.div>
-      </Moving>
+            <FileDown className="size-4" />
+            <span className="max-sm:hidden">Download PDF</span>
+          </button>
+        )}
+      </PageHeader>
 
       {/* Wide screens: money on the left, today's flow on the right. */}
       <div
@@ -161,7 +126,6 @@ export function Home() {
         ) : (
           <>
             <Today date={date} spaced={false} />
-            <VisitApprovals className="mt-14 max-w-[360px]" />
           </>
         )}
       </div>

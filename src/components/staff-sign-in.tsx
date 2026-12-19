@@ -221,7 +221,7 @@ export function StaffSignIn() {
     if (next.length === PIN_LENGTH) void submit(next);
   }
 
-  // On the PIN screen the physical keyboard works too: digits, Backspace, Esc.
+  // On the PIN screen the keyboard types the PIN: numbers, and Backspace to fix one.
   const onWindowKey = useEffectEvent((e: globalThis.KeyboardEvent) => {
     if (e.metaKey || e.ctrlKey || e.altKey) return;
     if (/^[0-9]$/.test(e.key)) {
@@ -230,8 +230,6 @@ export function StaffSignIn() {
     } else if (e.key === "Backspace") {
       e.preventDefault();
       press("del");
-    } else if (e.key === "Escape") {
-      back();
     }
   });
   useEffect(() => {
@@ -390,6 +388,8 @@ export function StaffSignIn() {
 
                           <div
                             ref={dotsRef}
+                            // Lets number keys through the app's keyboard block.
+                            data-pin-keys
                             tabIndex={-1}
                             role="status"
                             aria-label={`PIN, ${pin.length} of ${PIN_LENGTH} digits entered`}

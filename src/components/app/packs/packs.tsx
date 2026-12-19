@@ -12,13 +12,20 @@ import { today as todayIst } from "@/lib/day";
 import { cn } from "@/lib/utils";
 import { Empty, PetMark, Shimmer } from "../kit";
 import { useMe } from "../me";
-import { SectionSwitch } from "../section-switch";
 import { outline, primary } from "../enquiries/shared";
 import { Catalog } from "./catalog";
 import { SaleDetail } from "./detail";
 import { SellPack } from "./sell";
 import { UseToday } from "./use-today";
-import { FILTERS, Progress, endsText, endsTone, type Filter, type Sale } from "./shared";
+import {
+  FILTERS,
+  Progress,
+  endsText,
+  endsTone,
+  type Filter,
+  type Sale,
+} from "./shared";
+import { PageHeader, PageTitle } from "@/components/app/page-header";
 
 type PanelState =
   | { kind: "sell" }
@@ -59,17 +66,18 @@ export function Packs() {
   };
 
   return (
-    <main className="animate-in fade-in mx-auto w-full max-w-[1120px] px-5 pt-10 pb-20 duration-500 sm:px-8 lg:pt-14">
-      <div className="flex flex-wrap items-end justify-between gap-4">
+    <main className="animate-in fade-in mx-auto w-full max-w-[1120px] px-5 pt-4 pb-20 duration-500 sm:px-8 lg:pt-8">
+      <PageHeader className="flex flex-wrap items-end justify-between gap-4">
         <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
-          <h1 className="font-heading text-[28px] leading-tight font-semibold tracking-[-0.025em] text-ink sm:text-[34px]">
-            Packs
-          </h1>
-          <SectionSwitch group="customers" />
+          <PageTitle>Packs</PageTitle>
         </div>
         {isAdmin && (
           <div className="flex flex-wrap items-center gap-2">
-            <button type="button" onClick={() => open({ kind: "catalog" })} className={cn(outline, "h-10 rounded-xl px-3.5")}>
+            <button
+              type="button"
+              onClick={() => open({ kind: "catalog" })}
+              className={cn(outline, "h-10 rounded-xl px-3.5")}
+            >
               <Tags className="size-4" />
               Packs on sale
             </button>
@@ -84,7 +92,7 @@ export function Packs() {
             </button>
           </div>
         )}
-      </div>
+      </PageHeader>
 
       {noCatalog ? (
         <div className="mt-10">
@@ -98,10 +106,18 @@ export function Packs() {
             action={
               isAdmin && (
                 <div className="flex flex-wrap justify-center gap-2">
-                  <button type="button" onClick={addDefault} className={primary}>
+                  <button
+                    type="button"
+                    onClick={addDefault}
+                    className={primary}
+                  >
                     Add the 10 Day Pack
                   </button>
-                  <button type="button" onClick={() => open({ kind: "catalog" })} className={cn(outline, "h-10 rounded-xl")}>
+                  <button
+                    type="button"
+                    onClick={() => open({ kind: "catalog" })}
+                    className={cn(outline, "h-10 rounded-xl")}
+                  >
                     Make my own
                   </button>
                 </div>
@@ -112,7 +128,11 @@ export function Packs() {
       ) : (
         <section aria-label="Sold packs" className="mt-8">
           <div className="flex min-h-10 flex-wrap items-center justify-between gap-3">
-            <div role="radiogroup" aria-label="Show" className="flex flex-wrap gap-2">
+            <div
+              role="radiogroup"
+              aria-label="Show"
+              className="flex flex-wrap gap-2"
+            >
               {FILTERS.map((f) => (
                 <button
                   key={f.value}
@@ -147,10 +167,18 @@ export function Packs() {
             <table className="stack-table w-full min-w-[820px] table-fixed border-collapse text-left">
               <thead>
                 <tr className="border-b border-line">
-                  <th scope="col" className={cn(th, "w-[27%]")}>Pet</th>
-                  <th scope="col" className={cn(th, "w-[20%]")}>Pack</th>
-                  <th scope="col" className={cn(th, "w-[20%]")}>Used</th>
-                  <th scope="col" className={cn(th, "w-[17%]")}>Ends</th>
+                  <th scope="col" className={cn(th, "w-[27%]")}>
+                    Pet
+                  </th>
+                  <th scope="col" className={cn(th, "w-[20%]")}>
+                    Pack
+                  </th>
+                  <th scope="col" className={cn(th, "w-[20%]")}>
+                    Used
+                  </th>
+                  <th scope="col" className={cn(th, "w-[17%]")}>
+                    Ends
+                  </th>
                   <th scope="col" className={cn(th, "w-[16%]")}>
                     <span className="sr-only">Today</span>
                   </th>
@@ -167,7 +195,10 @@ export function Packs() {
                   ))
                 ) : rows.length === 0 ? (
                   <tr>
-                    <td colSpan={5} className="px-4 py-14 text-center text-[14px] text-ink-soft">
+                    <td
+                      colSpan={5}
+                      className="px-4 py-14 text-center text-[14px] text-ink-soft"
+                    >
                       {search.trim()
                         ? "Nothing matches that."
                         : filter === "active"
@@ -179,7 +210,11 @@ export function Packs() {
                   </tr>
                 ) : (
                   rows.map((s) => (
-                    <SaleRow key={s._id} s={s} onOpen={() => open({ kind: "sale", id: s._id })} />
+                    <SaleRow
+                      key={s._id}
+                      s={s}
+                      onOpen={() => open({ kind: "sale", id: s._id })}
+                    />
                   ))
                 )}
               </tbody>
@@ -194,11 +229,22 @@ export function Packs() {
           className="w-full gap-0 border-line bg-app p-0 data-[side=right]:sm:max-w-[540px]"
         >
           {panel?.kind === "sell" && (
-            <SellPack key={opened} packs={onSale} onDone={() => setPanel(null)} />
+            <SellPack
+              key={opened}
+              packs={onSale}
+              onDone={() => setPanel(null)}
+            />
           )}
-          {panel?.kind === "catalog" && <Catalog key={opened} packs={catalog ?? []} />}
+          {panel?.kind === "catalog" && (
+            <Catalog key={opened} packs={catalog ?? []} />
+          )}
           {panel?.kind === "sale" && (
-            <SaleDetail key={opened} id={panel.id} today={today} onGone={() => setPanel(null)} />
+            <SaleDetail
+              key={opened}
+              id={panel.id}
+              today={today}
+              onGone={() => setPanel(null)}
+            />
           )}
         </SheetContent>
       </Sheet>
@@ -217,7 +263,9 @@ function SaleRow({ s, onOpen }: { s: Sale; onOpen: () => void }) {
           <PetMark name={s.pet} species={s.species} size={32} />
           <span className="min-w-0">
             <span className="block truncate font-semibold">{s.pet}</span>
-            <span className="block truncate text-[12.5px] text-ink-soft">{s.owner}</span>
+            <span className="block truncate text-[12.5px] text-ink-soft">
+              {s.owner}
+            </span>
           </span>
         </span>
       </td>

@@ -1,8 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { Plus, Search, X } from "lucide-react";
@@ -14,13 +13,13 @@ import { dayMonth, relativeDay, stayLabel, today } from "@/lib/day";
 import { formatInr } from "@/lib/inr";
 import { cn } from "@/lib/utils";
 import { Shimmer } from "../kit";
-import { useMe } from "../me";
 import { SectionSwitch } from "../section-switch";
 import { primary } from "../enquiries/shared";
 import { MonthNav, monthEnd, monthName, monthStart } from "../expenses/shared";
 import { methodLabel, petsText } from "../payments/record";
 import { invoiceNo } from "../invoices/shared";
 import { AddRefund } from "./add";
+import { PageHeader, PageTitle } from "@/components/app/page-header";
 
 type Row = FunctionReturnType<typeof api.refunds.list>[number];
 type Kind = "refund" | "credit";
@@ -28,28 +27,18 @@ type Kind = "refund" | "credit";
 const th = "h-10 px-4 text-[12.5px] font-medium text-ink-soft";
 const cell = "h-12 truncate px-4 text-[13.5px]";
 
-export const kindLabel = (k: Kind) => (k === "refund" ? "Refund" : "Credit note");
+export const kindLabel = (k: Kind) =>
+  k === "refund" ? "Refund" : "Credit note";
 
 /** Money paid back, and credit kept for later. Admins only. */
 export function Refunds() {
-  const me = useMe();
-  const router = useRouter();
-  const isAdmin = me.access === "admin";
-  useEffect(() => {
-    if (!isAdmin) router.replace("/home");
-  }, [isAdmin, router]);
-
   const [month, setMonth] = useState(() => monthStart(today()));
   const [kind, setKind] = useState<Kind | "all">("all");
   const [search, setSearch] = useState("");
   const [panel, setPanel] = useState(false);
   const [opened, setOpened] = useState(0);
 
-  const rows = useQuery(
-    api.refunds.list,
-    isAdmin ? { from: month, to: monthEnd(month) } : "skip",
-  );
-  if (!isAdmin) return null;
+  const rows = useQuery(api.refunds.list, { from: month, to: monthEnd(month) });
 
   const all = rows ?? [];
   const t = search.trim().toLowerCase();
@@ -70,13 +59,11 @@ export function Refunds() {
       .reduce((s, r) => s + r.amountPaise, 0);
 
   return (
-    <main className="animate-in fade-in mx-auto w-full max-w-[1120px] px-5 pt-10 pb-20 duration-500 sm:px-8 lg:pt-14">
-      <div className="flex flex-wrap items-end justify-between gap-4">
+    <main className="animate-in fade-in mx-auto w-full max-w-[1120px] px-5 pt-4 pb-20 duration-500 sm:px-8 lg:pt-8">
+      <PageHeader className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
-            <h1 className="font-heading text-[28px] leading-tight font-semibold tracking-[-0.025em] text-ink sm:text-[34px]">
-              Refunds
-            </h1>
+            <PageTitle>Refunds</PageTitle>
             <SectionSwitch group="invoice" />
           </div>
           <p className="mt-1.5 flex flex-wrap items-baseline gap-x-1.5 text-[15px] text-ink-soft">
@@ -101,7 +88,7 @@ export function Refunds() {
           <Plus className="size-4" strokeWidth={2.4} />
           Refund or credit
         </button>
-      </div>
+      </PageHeader>
 
       <section aria-label="Refunds and credit notes" className="mt-10">
         <div className="flex min-h-10 flex-wrap items-center justify-between gap-3">
@@ -128,7 +115,11 @@ export function Refunds() {
                       : "border-transparent text-ink-soft hover:text-ink",
                   )}
                 >
-                  {k === "all" ? "All" : k === "refund" ? "Refunds" : "Credit notes"}
+                  {k === "all"
+                    ? "All"
+                    : k === "refund"
+                      ? "Refunds"
+                      : "Credit notes"}
                   <span className="text-ink-soft tabular-nums">
                     {rows ? formatInr(sumOf(k)) : ""}
                   </span>
@@ -152,13 +143,27 @@ export function Refunds() {
           <table className="stack-table w-full min-w-[960px] table-fixed border-collapse text-left">
             <thead>
               <tr className="border-b border-line">
-                <th scope="col" className={cn(th, "w-[9%]")}>Date</th>
-                <th scope="col" className={cn(th, "w-[14%]")}>Kind</th>
-                <th scope="col" className={cn(th, "w-[15%]")}>Customer</th>
-                <th scope="col" className={cn(th, "w-[22%]")}>For</th>
-                <th scope="col" className={cn(th, "w-[10%]")}>Method</th>
-                <th scope="col" className={cn(th, "w-[11%] text-right")}>Amount</th>
-                <th scope="col" className={cn(th, "w-[14%]")}>Reason</th>
+                <th scope="col" className={cn(th, "w-[9%]")}>
+                  Date
+                </th>
+                <th scope="col" className={cn(th, "w-[14%]")}>
+                  Kind
+                </th>
+                <th scope="col" className={cn(th, "w-[15%]")}>
+                  Customer
+                </th>
+                <th scope="col" className={cn(th, "w-[22%]")}>
+                  For
+                </th>
+                <th scope="col" className={cn(th, "w-[10%]")}>
+                  Method
+                </th>
+                <th scope="col" className={cn(th, "w-[11%] text-right")}>
+                  Amount
+                </th>
+                <th scope="col" className={cn(th, "w-[14%]")}>
+                  Reason
+                </th>
                 <th scope="col" className={cn(th, "w-[5%]")} />
               </tr>
             </thead>
@@ -248,7 +253,10 @@ function RefundRow({ r }: { r: Row }) {
             </span>
           </>
         ) : r.invoiceNumber !== null && r.invoiceId ? (
-          <Link href={`/invoices/${r.invoiceId}`} className="hover:text-sunflower">
+          <Link
+            href={`/invoices/${r.invoiceId}`}
+            className="hover:text-sunflower"
+          >
             Invoice {invoiceNo(r.invoiceNumber)}
           </Link>
         ) : (
@@ -256,7 +264,11 @@ function RefundRow({ r }: { r: Row }) {
         )}
       </td>
       <td className={cn(cell, "text-ink")}>
-        {r.method ? methodLabel(r.method) : <span className="text-ink-soft">Kept as credit</span>}
+        {r.method ? (
+          methodLabel(r.method)
+        ) : (
+          <span className="text-ink-soft">Kept as credit</span>
+        )}
       </td>
       <td
         className={cn(

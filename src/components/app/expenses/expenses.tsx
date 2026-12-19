@@ -26,6 +26,7 @@ import {
   monthStart,
   type Category,
 } from "./shared";
+import { PageHeader, PageTitle } from "@/components/app/page-header";
 
 type Expense = FunctionReturnType<typeof api.expenses.list>[number];
 
@@ -71,13 +72,11 @@ export function Expenses() {
   const total = rows ? sumOf("all") : undefined;
 
   return (
-    <main className="animate-in fade-in mx-auto w-full max-w-[1120px] px-5 pt-10 pb-20 duration-500 sm:px-8 lg:pt-14">
-      <div className="flex flex-wrap items-end justify-between gap-4">
+    <main className="animate-in fade-in mx-auto w-full max-w-[1120px] px-5 pt-4 pb-20 duration-500 sm:px-8 lg:pt-8">
+      <PageHeader className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
-            <h1 className="font-heading text-[28px] leading-tight font-semibold tracking-[-0.025em] text-ink sm:text-[34px]">
-              Expenses
-            </h1>
+            <PageTitle>Expenses</PageTitle>
           </div>
           <p className="mt-1.5 flex items-baseline gap-1.5 text-[15px] text-ink-soft">
             <span className="font-heading text-[20px] font-semibold text-ink tabular-nums">
@@ -97,7 +96,7 @@ export function Expenses() {
           <Plus className="size-4" strokeWidth={2.4} />
           Add expense
         </button>
-      </div>
+      </PageHeader>
 
       <section aria-label="Money spent" className="mt-10">
         <div className="flex min-h-10 flex-wrap items-center justify-between gap-3">
@@ -148,14 +147,24 @@ export function Expenses() {
           <table className="stack-table w-full min-w-[900px] table-fixed border-collapse text-left">
             <thead>
               <tr className="border-b border-line">
-                <th scope="col" className={cn(th, "w-[11%]")}>Date</th>
-                <th scope="col" className={cn(th, "w-[29%]")}>Title</th>
-                <th scope="col" className={cn(th, "w-[13%]")}>Category</th>
-                <th scope="col" className={cn(th, "w-[13%]")}>Paid by</th>
+                <th scope="col" className={cn(th, "w-[11%]")}>
+                  Date
+                </th>
+                <th scope="col" className={cn(th, "w-[29%]")}>
+                  Title
+                </th>
+                <th scope="col" className={cn(th, "w-[13%]")}>
+                  Category
+                </th>
+                <th scope="col" className={cn(th, "w-[13%]")}>
+                  Paid by
+                </th>
                 <th scope="col" className={cn(th, "w-[13%] text-right")}>
                   Amount
                 </th>
-                <th scope="col" className={cn(th, "w-[15%]")}>Noted by</th>
+                <th scope="col" className={cn(th, "w-[15%]")}>
+                  Noted by
+                </th>
                 <th scope="col" className={cn(th, "w-[6%]")} />
               </tr>
             </thead>
@@ -230,13 +239,13 @@ function Row({ e }: { e: Expense }) {
       </td>
       <td className={cn(cell, "font-semibold text-ink")} title={e.note}>
         {e.title}
-        {e.note && (
-          <span className="font-normal text-ink-soft"> {e.note}</span>
-        )}
+        {e.note && <span className="font-normal text-ink-soft"> {e.note}</span>}
       </td>
       <td className={cn(cell, "text-ink")}>{categoryLabel(e.category)}</td>
       <td className={cn(cell, "text-ink")}>{methodLabel(e.method)}</td>
-      <td className={cn(cell, "text-right font-semibold text-ink tabular-nums")}>
+      <td
+        className={cn(cell, "text-right font-semibold text-ink tabular-nums")}
+      >
         {formatInr(e.amountPaise)}
       </td>
       <td className={cn(cell, "text-ink-soft")}>{e.createdByName}</td>

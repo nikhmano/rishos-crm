@@ -2,7 +2,7 @@ import { ConvexError, v } from "convex/values";
 import { mutation, query } from "./_generated/server";
 import type { QueryCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
-import { requireAdmin } from "./lib/auth";
+import { requireStaff } from "./lib/auth";
 import { isIsoDate, todayIst } from "./lib/dates";
 import { formatInr } from "./lib/money";
 import { refundMethodValidator } from "./schema";
@@ -62,7 +62,7 @@ export async function refundedForInvoice(
 export const creditBalance = query({
   args: { customerId: v.id("customers") },
   handler: async (ctx, { customerId }) => {
-    await requireAdmin(ctx);
+    await requireStaff(ctx);
     return creditOf(ctx, customerId);
   },
 });
@@ -71,7 +71,7 @@ export const creditBalance = query({
 export const list = query({
   args: { from: v.string(), to: v.string() },
   handler: async (ctx, { from, to }) => {
-    await requireAdmin(ctx);
+    await requireStaff(ctx);
     if (!isIsoDate(from) || !isIsoDate(to) || from > to)
       throw new ConvexError("Bad dates.");
     const rows = await ctx.db
@@ -124,7 +124,7 @@ export const list = query({
 export const forCustomer = query({
   args: { customerId: v.id("customers") },
   handler: async (ctx, { customerId }) => {
-    await requireAdmin(ctx);
+    await requireStaff(ctx);
     const refunds = await refundsOf(ctx, customerId);
     const payments = (await paymentsOf(ctx, customerId))
       .filter((p) => p.method !== "credit")
@@ -138,7 +138,9 @@ export const forCustomer = query({
         const invoice = p.invoiceId
           ? await ctx.db.get("invoices", p.invoiceId)
           : null;
-        const b = p.bookingId ? await ctx.db.get("bookings", p.bookingId) : null;
+        const b = p.bookingId
+          ? await ctx.db.get("bookings", p.bookingId)
+          : null;
         const pets = b
           ? (
               await Promise.all(b.petIds.map((id) => ctx.db.get("pets", id)))
@@ -154,7 +156,11 @@ export const forCustomer = query({
           invoiceId: p.invoiceId ?? null,
           invoiceNumber: invoice?.number ?? null,
           stay: b
-            ? { pets: pets.map((x) => x.name), checkIn: b.checkIn, checkOut: b.checkOut }
+            ? {
+                pets: pets.map((x) => x.name),
+                checkIn: b.checkIn,
+                checkOut: b.checkOut,
+              }
             : null,
         };
       }),
@@ -177,7 +183,7 @@ export const create = mutation({
     date: v.string(),
   },
   handler: async (ctx, args) => {
-    const me = await requireAdmin(ctx);
+    const me = await requireStaff(ctx);
     const customer = await ctx.db.get("customers", args.customerId);
     if (!customer) throw new ConvexError("That customer is gone.");
 
@@ -259,7 +265,9 @@ export const create = mutation({
             : `Only ${formatInr(left)} came in for ${what}.`,
         );
     } else if (args.method) {
-      throw new ConvexError("A credit note stays with us, so it has no method.");
+      throw new ConvexError(
+        "A credit note stays with us, so it has no method.",
+      );
     }
 
     const last = await ctx.db
@@ -288,7 +296,7 @@ export const create = mutation({
 export const remove = mutation({
   args: { id: v.id("refunds") },
   handler: async (ctx, { id }) => {
-    await requireAdmin(ctx);
+    await requireStaff(ctx);
     const r = await ctx.db.get("refunds", id);
     if (!r) throw new ConvexError("That's already gone.");
     if (r.kind === "credit") {

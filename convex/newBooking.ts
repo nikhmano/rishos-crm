@@ -1,11 +1,14 @@
 import { ConvexError, v } from "convex/values";
 import { mutation } from "./_generated/server";
+import { nextPetNum } from "./lib/petId";
 import type { Id } from "./_generated/dataModel";
 import { requireStaff } from "./lib/auth";
 import { normalizePhone, requireName, requirePhone, tidy } from "./lib/clean";
 import { insertBooking } from "./bookings";
+import { diffDays } from "./lib/dates";
 import { checkRoom } from "./rooms";
 import { speciesValidator } from "./schema";
+import type { BoardSize } from "./lib/prices";
 
 /**
  * The New booking screen in one step: a new or saved owner, saved pets and
@@ -26,11 +29,39 @@ export const save = mutation({
         breed: v.optional(v.string()),
         vaccinated: v.optional(v.boolean()),
         roomId: v.optional(v.id("rooms")),
+        // Boarding size, for dogs. Remembered on the pet.
+        size: v.optional(
+          v.union(
+            v.literal("small"),
+            v.literal("medium"),
+            v.literal("large"),
+            v.literal("giant"),
+          ),
+        ),
       }),
     ),
-    serviceId: v.id("services"),
-    checkIn: v.string(),
-    checkOut: v.string(),
+    // Boarding and day care can be booked together on different dates. With
+    // neither, it's one visit for the add-ons. Extras and kennels go on the
+    // first one.
+    stays: v.array(
+      v.object({
+        serviceId: v.id("services"),
+        checkIn: v.string(),
+        checkOut: v.string(),
+      }),
+    ),
+    // Add-ons from the price list. pet is an index into pets; left out means
+    // the whole booking (a party).
+    extras: v.optional(
+      v.array(
+        v.object({
+          itemId: v.string(),
+          qty: v.number(),
+          pet: v.optional(v.number()),
+          date: v.string(),
+        }),
+      ),
+    ),
     notes: v.optional(v.string()),
     unitPricePaise: v.optional(v.number()),
   },
@@ -70,9 +101,11 @@ export const save = mutation({
     }
 
     const petIds: Id<"pets">[] = [];
+    const sizes: Partial<Record<Id<"pets">, BoardSize>> = {};
     for (const p of args.pets) {
       if (p.petId) {
         petIds.push(p.petId);
+        if (p.size) sizes[p.petId] = p.size;
         continue;
       }
       if (!p.species)
@@ -85,20 +118,68 @@ export const save = mutation({
           species: p.species,
           breed: fields.breed,
           vaccinated: p.vaccinated ?? false,
+          boardSize: p.species === "dog" ? p.size : undefined,
           archived: false,
+          num: await nextPetNum(ctx),
         }),
       );
     }
 
-    const bookingId = await insertBooking(ctx, me, {
-      customerId,
-      serviceId: args.serviceId,
-      petIds,
-      checkIn: args.checkIn,
-      checkOut: args.checkOut,
-      notes: args.notes,
-      unitPricePaise: args.unitPricePaise,
-    });
+    if (args.stays.length === 0 || args.stays.length > 2) {
+      throw new ConvexError("Pick what they're coming for.");
+    }
+    if (
+      new Set(args.stays.map((s) => s.serviceId)).size !== args.stays.length
+    ) {
+      throw new ConvexError("A service is on the booking twice.");
+    }
+    for (const x of args.extras ?? []) {
+      if (x.pet !== undefined && (x.pet < 0 || x.pet >= petIds.length)) {
+        throw new ConvexError("An extra is for a pet not on this booking.");
+      }
+    }
+    let boardingNights = 0;
+    for (const s of args.stays) {
+      const service = await ctx.db.get("services", s.serviceId);
+      if (service?.unit === "night") {
+        boardingNights = diffDays(s.checkIn, s.checkOut);
+      }
+    }
+
+    // One booking per stay. The second checks the first for overlaps.
+    let bookingId: Id<"bookings"> | undefined;
+    for (const [i, s] of args.stays.entries()) {
+      const id = await insertBooking(ctx, me, {
+        customerId,
+        serviceId: s.serviceId,
+        petIds,
+        checkIn: s.checkIn,
+        checkOut: s.checkOut,
+        notes: args.notes,
+        unitPricePaise: i === 0 ? args.unitPricePaise : undefined,
+        sizes,
+        extras:
+          i === 0
+            ? (args.extras ?? []).map((x) => ({
+                itemId: x.itemId,
+                qty: x.qty,
+                petId: x.pet !== undefined ? petIds[x.pet] : undefined,
+                date: x.date,
+              }))
+            : undefined,
+        boardingNights,
+      });
+      bookingId ??= id;
+    }
+    if (!bookingId) throw new ConvexError("Pick what they're coming for.");
+
+    // Remember a saved dog's size for next time.
+    for (const [id, size] of Object.entries(sizes)) {
+      const pet = await ctx.db.get("pets", id as Id<"pets">);
+      if (pet && pet.species === "dog" && pet.boardSize !== size) {
+        await ctx.db.patch("pets", pet._id, { boardSize: size });
+      }
+    }
 
     // Kennels last, so the stay's nights are known. A full kennel undoes everything.
     const rooms: { petId: Id<"pets">; roomId: Id<"rooms"> }[] = [];

@@ -1,5 +1,6 @@
 import { ConvexError, v } from "convex/values";
 import { mutation, query } from "./_generated/server";
+import { appStatus } from "./lib/appStatus";
 import { internal } from "./_generated/api";
 import { makeEnricher } from "./bookings";
 import { requireStaff } from "./lib/auth";
@@ -8,7 +9,14 @@ import { checkMedia, deleteMedia, mediaLine, withUrls } from "./media";
 import { mediaValidator } from "./schema";
 import { unreadFor } from "./chat";
 
-export const TAGS = ["Walk", "Meal", "Playtime", "Bath", "Nap", "Meds given"] as const;
+export const TAGS = [
+  "Walk",
+  "Meal",
+  "Playtime",
+  "Bath",
+  "Nap",
+  "Meds given",
+] as const;
 
 /** Pets in the lounge right now, each with the updates their parents got on `date`. */
 export const lounge = query({
@@ -35,13 +43,21 @@ export const lounge = query({
       sent.map(async (u) => ({ ...u, media: await withUrls(ctx, u.media) })),
     );
     const withPets = stays.filter((s) => s.pets.length > 0);
-    const unread = await Promise.all(withPets.map((s) => unreadFor(ctx, s.customer._id)));
+    const unread = await Promise.all(
+      withPets.map((s) => unreadFor(ctx, s.customer._id)),
+    );
+    const apps = await Promise.all(
+      withPets.map((s) => appStatus(ctx, s.customer._id)),
+    );
     return withPets
       .map((s, i) => {
         const mine = updates.filter((u) => u.bookingId === s._id);
-        // The newest photo sent for this stay, to show as the pet's picture.
-        const photo = mine.flatMap((u) => u.media).find((m) => m.kind === "photo" && m.url)?.url ?? null;
-        return { ...s, updates: mine, unread: unread[i], photo };
+        return {
+          ...s,
+          updates: mine,
+          unread: unread[i],
+          app: apps[i],
+        };
       })
       .sort((a, b) => a.pets[0].name.localeCompare(b.pets[0].name));
   },
@@ -64,25 +80,33 @@ export const send = mutation({
     const me = await requireStaff(ctx);
     if (!isIsoDate(args.date)) throw new ConvexError("Bad date.");
     const booking = await ctx.db.get("bookings", args.bookingId);
-    if (!booking || booking.status === "cancelled") throw new ConvexError("That stay is gone.");
-    if (args.petIds.length === 0) throw new ConvexError("Pick at least one pet.");
+    if (!booking || booking.status === "cancelled")
+      throw new ConvexError("That stay is gone.");
+    if (args.petIds.length === 0)
+      throw new ConvexError("Pick at least one pet.");
     if (args.petIds.some((id) => !booking.petIds.includes(id))) {
       throw new ConvexError("That pet isn't on this stay.");
     }
     const tags = [...new Set(args.tags)];
-    if (tags.some((t) => !(TAGS as readonly string[]).includes(t))) throw new ConvexError("Unknown tag.");
+    if (tags.some((t) => !(TAGS as readonly string[]).includes(t)))
+      throw new ConvexError("Unknown tag.");
     const media = await checkMedia(ctx, args.media ?? []);
     const petIds = [...new Set(args.petIds)];
     let message = args.message.trim();
     if (!message && media.length > 0) {
-      const pets = await Promise.all(petIds.map((id) => ctx.db.get("pets", id)));
+      const pets = await Promise.all(
+        petIds.map((id) => ctx.db.get("pets", id)),
+      );
       const list = pets.flatMap((p) => (p ? [p.name] : []));
       const joined =
-        list.length <= 1 ? (list[0] ?? "your pet") : `${list.slice(0, -1).join(", ")} and ${list.at(-1)}`;
+        list.length <= 1
+          ? (list[0] ?? "your pet")
+          : `${list.slice(0, -1).join(", ")} and ${list.at(-1)}`;
       message = mediaLine(media, joined);
     }
     if (!message) throw new ConvexError("Write something first.");
-    if (message.length > 1500) throw new ConvexError("That's too long. Keep it under 1500 letters.");
+    if (message.length > 1500)
+      throw new ConvexError("That's too long. Keep it under 1500 letters.");
 
     const id = await ctx.db.insert("petUpdates", {
       bookingId: args.bookingId,
@@ -110,7 +134,9 @@ export const remove = mutation({
     const u = await ctx.db.get("petUpdates", id);
     if (!u) return;
     if (me.access !== "admin" && (u.sentBy !== me.id || u.date !== todayIst()))
-      throw new ConvexError("Only the person who sent it can take it back, and only the same day.");
+      throw new ConvexError(
+        "Only the person who sent it can take it back, and only the same day.",
+      );
     await deleteMedia(ctx, u.media);
     await ctx.db.delete("petUpdates", id);
   },

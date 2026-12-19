@@ -2,7 +2,7 @@ import { ConvexError, v } from "convex/values";
 import { mutation, query } from "./_generated/server";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
-import { requireAdmin } from "./lib/auth";
+import { requireStaff } from "./lib/auth";
 import { isIsoDate, todayIst } from "./lib/dates";
 import { formatInr } from "./lib/money";
 import { OFFERS, PRICE_LIST, priceLines, type Line } from "./lib/prices";
@@ -23,9 +23,7 @@ const sizeValidator = v.union(
 export const billArgs = v.object({
   items: v.array(v.object({ id: v.string(), qty: v.number() })),
   size: v.optional(sizeValidator),
-  offer: v.optional(
-    v.union(...OFFERS.map((o) => v.literal(o.id))),
-  ),
+  offer: v.optional(v.union(...OFFERS.map((o) => v.literal(o.id)))),
   // One of the offers set up in Offers, on top of any grooming offer.
   offerId: v.optional(v.id("offers")),
   stayPaise: v.optional(v.number()), // part or all of what's left on the stay
@@ -63,7 +61,9 @@ export async function resolveBill(
     if (b.status === "cancelled")
       throw new ConvexError("That booking was cancelled.");
     const c = await ctx.db.get("customers", b.customerId);
-    const pets = await Promise.all(b.petIds.map((id) => ctx.db.get("pets", id)));
+    const pets = await Promise.all(
+      b.petIds.map((id) => ctx.db.get("pets", id)),
+    );
     species = new Set(pets.filter((p) => p !== null).map((p) => p.species));
     link = { bookingId: b._id, customerId: b.customerId };
     payer = { name: c?.name ?? "", phone: c?.phone ?? "", email: c?.email };
@@ -87,14 +87,11 @@ export async function resolveBill(
   if (bill.stayPaise !== undefined) {
     if (!pick.bookingId)
       throw new ConvexError("Only a booking has a stay bill.");
-    if (duePaise === null)
-      throw new ConvexError("This stay has no price yet.");
+    if (duePaise === null) throw new ConvexError("This stay has no price yet.");
     if (!Number.isInteger(bill.stayPaise) || bill.stayPaise <= 0)
       throw new ConvexError("Enter an amount above zero for the stay.");
     if (bill.stayPaise > duePaise)
-      throw new ConvexError(
-        `Only ${formatInr(duePaise)} is left on the stay.`,
-      );
+      throw new ConvexError(`Only ${formatInr(duePaise)} is left on the stay.`);
   }
   if (
     bill.customPaise !== undefined &&
@@ -195,7 +192,7 @@ function enquiryInfo(e: Doc<"enquiries">) {
 export const enquiries = query({
   args: {},
   handler: async (ctx) => {
-    await requireAdmin(ctx);
+    await requireStaff(ctx);
     const rows = await ctx.db.query("enquiries").order("desc").take(1000);
     return Promise.all(
       rows.map(async (e) => {
@@ -216,7 +213,7 @@ export const enquiries = query({
 export const received = query({
   args: { from: v.string(), to: v.string() },
   handler: async (ctx, { from, to }) => {
-    await requireAdmin(ctx);
+    await requireStaff(ctx);
     if (!isIsoDate(from) || !isIsoDate(to) || from > to)
       throw new ConvexError("Bad dates.");
     const rows = await ctx.db
@@ -237,7 +234,8 @@ export const received = query({
           !b && p.invoiceId ? await ctx.db.get("invoices", p.invoiceId) : null;
         // Not for a stay or an enquiry: an invoice, a pack, or anything else
         // sold to a saved customer.
-        const buyerId = !b && !e ? (inv?.customerId ?? p.customerId) : undefined;
+        const buyerId =
+          !b && !e ? (inv?.customerId ?? p.customerId) : undefined;
         const buyer = buyerId ? await ctx.db.get("customers", buyerId) : null;
         const invPets = inv
           ? await Promise.all(inv.petIds.map((id) => ctx.db.get("pets", id)))
@@ -271,7 +269,7 @@ export const received = query({
 export const balances = query({
   args: {},
   handler: async (ctx) => {
-    await requireAdmin(ctx);
+    await requireStaff(ctx);
     const rows = await ctx.db
       .query("bookings")
       .withIndex("by_checkIn")
@@ -319,7 +317,7 @@ export const balances = query({
 export const openInvoices = query({
   args: {},
   handler: async (ctx) => {
-    await requireAdmin(ctx);
+    await requireStaff(ctx);
     const rows = await ctx.db.query("invoices").order("desc").take(1000);
     const out = [];
     for (const inv of rows) {
@@ -362,7 +360,7 @@ const paymentArgs = {
 export const record = mutation({
   args: paymentArgs,
   handler: async (ctx, args) => {
-    const me = await requireAdmin(ctx);
+    const me = await requireStaff(ctx);
     let link: {
       bookingId?: Id<"bookings">;
       enquiryId?: Id<"enquiries">;
@@ -376,7 +374,8 @@ export const record = mutation({
         throw new ConvexError("Pay the invoice on its own.");
       const inv = await ctx.db.get("invoices", args.invoiceId);
       if (!inv) throw new ConvexError("That invoice is gone.");
-      if (inv.status === "void") throw new ConvexError("That invoice was voided.");
+      if (inv.status === "void")
+        throw new ConvexError("That invoice was voided.");
       // A booking's invoice is paid through the booking, like any stay.
       link = inv.bookingId
         ? { bookingId: inv.bookingId, customerId: inv.customerId }
@@ -451,7 +450,7 @@ export const record = mutation({
 export const remove = mutation({
   args: { id: v.id("payments") },
   handler: async (ctx, { id }) => {
-    await requireAdmin(ctx);
+    await requireStaff(ctx);
     const p = await ctx.db.get("payments", id);
     if (!p) throw new ConvexError("That payment is already gone.");
     await ctx.db.delete("payments", id);

@@ -6,7 +6,15 @@ import { AnimatePresence, motion } from "motion/react";
 import { Moving } from "@/components/still";
 import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
-import { ChevronLeft, ImagePlus, Search, Send, X } from "lucide-react";
+import {
+  ChevronLeft,
+  ImagePlus,
+  Search,
+  Send,
+  Smartphone,
+  X,
+} from "lucide-react";
+import { photoFor } from "@/lib/breed-photo";
 import { toast } from "sonner";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
@@ -19,6 +27,7 @@ import { dayOf, primary } from "../enquiries/shared";
 import { MediaPicker, SentThumbs, useMediaTray } from "./media";
 import { TAGS, type Tag, composeMessage, istHour, joinAnd } from "./message";
 import { PetNames } from "@/components/app/pet-link";
+import { PageHeader, PageTitle } from "@/components/app/page-header";
 
 type Stay = FunctionReturnType<typeof api.updates.lounge>[number];
 
@@ -78,12 +87,10 @@ export function Updates() {
     );
 
   const grid = (
-    <main className="mx-auto flex w-full max-w-[1120px] flex-col px-5 pt-8 pb-6 sm:px-8 lg:pt-10">
-      <div className="flex flex-wrap items-end justify-between gap-4">
+    <main className="mx-auto flex w-full max-w-[1120px] flex-col px-5 pt-4 pb-6 sm:px-8 lg:pt-8">
+      <PageHeader className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="font-heading text-[28px] leading-tight font-semibold tracking-[-0.025em] text-ink sm:text-[34px]">
-            Updates
-          </h1>
+          <PageTitle>Updates</PageTitle>
           <p className="mt-1 text-[15px] text-ink-soft">
             Tap a pet to chat with their parent.
           </p>
@@ -98,7 +105,7 @@ export function Updates() {
             className={cn(field, "h-10 pl-10 text-[14px]")}
           />
         </label>
-      </div>
+      </PageHeader>
 
       {stays === undefined ? (
         <div className="mt-8 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
@@ -158,9 +165,12 @@ export function Updates() {
   );
 }
 
-/** A pet's photo (the newest one sent this stay) or their initial. */
+/** A photo of the pet's breed, or their initial when the breed has none. */
 function Face({ stay, size }: { stay: Stay; size: number }) {
   const pet = stay.pets[0];
+  const photo = pet.breed
+    ? photoFor(pet.breed, pet.species === "other" ? undefined : pet.species)
+    : undefined;
   return (
     // Same id in the grid and the chat header, so the photo flies between
     // them. The grey ring travels with it: nothing waits behind as a placeholder.
@@ -173,10 +183,10 @@ function Face({ stay, size }: { stay: Stay; size: number }) {
         size >= 80 ? "p-1" : "p-0.5",
       )}
     >
-      {stay.photo ? (
+      {photo ? (
         // eslint-disable-next-line @next/next/no-img-element
         <img
-          src={stay.photo}
+          src={photo}
           alt=""
           draggable={false}
           style={{ width: size, height: size }}
@@ -215,6 +225,7 @@ function PetTile({ stay, onOpen }: { stay: Stay; onOpen: () => void }) {
         <span className="block truncate text-[12.5px] text-ink-soft">
           {stay.customer.name}
         </span>
+        <AppTag app={stay.app} />
         <span
           className={cn(
             "mt-1 block truncate text-[12px] tabular-nums",
@@ -361,6 +372,7 @@ function ChatScreen({
                 : `on ${d}`;
             })()}
           </p>
+          <AppTag app={stay.app} className="mt-0.5 justify-start" />
         </div>
       </header>
 
@@ -714,5 +726,34 @@ function Composer({
         </button>
       </div>
     </div>
+  );
+}
+
+const APP_TAGS = {
+  installed: { text: "Has the app", tone: "text-lawn" },
+  deleted: { text: "Deleted the app", tone: "text-[#ff6369]" },
+  none: { text: "No app yet", tone: "text-ink-soft/70" },
+} as const;
+
+/** Whether the parent has the app on their phone, deleted it, or never got it. */
+function AppTag({
+  app,
+  className,
+}: {
+  app: "installed" | "deleted" | "none";
+  className?: string;
+}) {
+  const t = APP_TAGS[app];
+  return (
+    <span
+      className={cn(
+        "mt-0.5 flex items-center justify-center gap-1 text-[12px]",
+        t.tone,
+        className,
+      )}
+    >
+      <Smartphone className="size-3.5 shrink-0" strokeWidth={1.75} />
+      {t.text}
+    </span>
   );
 }

@@ -11,6 +11,7 @@ import { cn } from "@/lib/utils";
 import { Shimmer } from "../kit";
 import { SectionSwitch } from "../section-switch";
 import { PetLink } from "@/components/app/pet-link";
+import { PageHeader, PageTitle } from "@/components/app/page-header";
 
 const time = (ms: number) =>
   new Intl.DateTimeFormat("en-IN", {
@@ -34,12 +35,10 @@ export function Meds() {
   const left = rows?.reduce((n, r) => n + (r.am ? 0 : 1) + (r.pm ? 0 : 1), 0);
 
   return (
-    <main className="animate-in fade-in mx-auto w-full max-w-[1120px] px-5 pt-10 pb-20 duration-500 sm:px-8 lg:pt-14">
-      <div className="flex flex-wrap items-end justify-between gap-4">
+    <main className="animate-in fade-in mx-auto w-full max-w-[1120px] px-5 pt-4 pb-20 duration-500 sm:px-8 lg:pt-8">
+      <PageHeader className="flex flex-wrap items-end justify-between gap-4">
         <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
-          <h1 className="font-heading text-[28px] leading-tight font-semibold tracking-[-0.025em] text-ink sm:text-[34px]">
-            Meds
-          </h1>
+          <PageTitle>Meds</PageTitle>
           <SectionSwitch group="meds" />
         </div>
         {rows && rows.length > 0 && (
@@ -49,7 +48,7 @@ export function Meds() {
               : `${left} ${left === 1 ? "dose" : "doses"} left today`}
           </p>
         )}
-      </div>
+      </PageHeader>
 
       {rows === undefined ? (
         <div className="mt-10 grid gap-3">

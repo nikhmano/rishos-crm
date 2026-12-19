@@ -2,15 +2,19 @@ import { ConvexError, v } from "convex/values";
 import { mutation, query } from "./_generated/server";
 import type { QueryCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
-import { requireStaff } from "./lib/auth";
+import { requireStaff, requireAdmin } from "./lib/auth";
 import { normalizePhone, requireName, requirePhone, tidy } from "./lib/clean";
 import { withoutMoney } from "./lib/money";
 import { cleanTags } from "./lib/tags";
+import { addDays } from "./lib/dates";
+import { petCode } from "./lib/petId";
 
 async function petsOf(ctx: QueryCtx, customerId: Id<"customers">) {
   return await ctx.db
     .query("pets")
-    .withIndex("by_customer", (q) => q.eq("customerId", customerId).eq("archived", false))
+    .withIndex("by_customer", (q) =>
+      q.eq("customerId", customerId).eq("archived", false),
+    )
     .take(30);
 }
 
@@ -29,7 +33,9 @@ export const search = query({
         digits.length >= 3 && /^[\d\s+()-]+$/.test(text)
           ? await ctx.db
               .query("customers")
-              .withIndex("by_phone", (i) => i.gte("phone", digits).lt("phone", `${digits}￿`))
+              .withIndex("by_phone", (i) =>
+                i.gte("phone", digits).lt("phone", `${digits}￿`),
+              )
               .take(20)
           : [];
       const byName = await ctx.db
@@ -38,9 +44,13 @@ export const search = query({
         .take(20);
       const pets = await ctx.db
         .query("pets")
-        .withSearchIndex("search_name", (s) => s.search("name", text).eq("archived", false))
+        .withSearchIndex("search_name", (s) =>
+          s.search("name", text).eq("archived", false),
+        )
         .take(20);
-      const petOwners = await Promise.all(pets.map((p) => ctx.db.get("customers", p.customerId)));
+      const petOwners = await Promise.all(
+        pets.map((p) => ctx.db.get("customers", p.customerId)),
+      );
       const seen = new Set<string>();
       found = [];
       for (const c of [...byPhone, ...byName, ...petOwners]) {
@@ -50,7 +60,9 @@ export const search = query({
         }
       }
     }
-    return await Promise.all(found.map(async (c) => ({ ...c, pets: await petsOf(ctx, c._id) })));
+    return await Promise.all(
+      found.map(async (c) => ({ ...c, pets: await petsOf(ctx, c._id) })),
+    );
   },
 });
 
@@ -141,7 +153,9 @@ export const create = mutation({
       .withIndex("by_phone", (i) => i.eq("phone", fields.phone))
       .first();
     if (existing) {
-      throw new ConvexError(`That number is already saved for ${existing.name}.`);
+      throw new ConvexError(
+        `That number is already saved for ${existing.name}.`,
+      );
     }
     return await ctx.db.insert("customers", { ...fields, createdBy: me.id });
   },
@@ -150,7 +164,7 @@ export const create = mutation({
 export const update = mutation({
   args: { customerId: v.id("customers"), ...customerFields },
   handler: async (ctx, { customerId, ...args }) => {
-    await requireStaff(ctx);
+    await requireAdmin(ctx);
     const customer = await ctx.db.get("customers", customerId);
     if (!customer) throw new ConvexError("Owner not found.");
     const fields = prepare(args);
@@ -169,7 +183,7 @@ export const update = mutation({
 export const setTags = mutation({
   args: { customerId: v.id("customers"), tags: v.array(v.string()) },
   handler: async (ctx, { customerId, tags }) => {
-    await requireStaff(ctx);
+    await requireAdmin(ctx);
     const customer = await ctx.db.get("customers", customerId);
     if (!customer) throw new ConvexError("Owner not found.");
     await ctx.db.patch("customers", customerId, { tags: cleanTags(tags) });
@@ -198,7 +212,7 @@ export const allTags = query({
 export const pets = query({
   args: {},
   handler: async (ctx) => {
-    await requireStaff(ctx);
+    await requireAdmin(ctx);
     const pets = (await ctx.db.query("pets").order("desc").take(1000)).filter(
       (p) => !p.archived,
     );
@@ -209,7 +223,24 @@ export const pets = query({
       }
     }
 
-    const stays = new Map<string, { count: number; last?: string; next?: string }>();
+    const stays = new Map<
+      string,
+      {
+        count: number;
+        last?: string;
+        next?: string;
+        here?: boolean;
+        lastB?: Doc<"bookings">;
+      }
+    >();
+    // Every day a pet spent with us: each night of a stay, each day care day,
+    // and any single visit (grooming, a vaccine shot) as one day.
+    const days = new Map<string, Set<string>>();
+    const addDay = (petId: string, day: string) => {
+      const set = days.get(petId) ?? new Set<string>();
+      set.add(day);
+      days.set(petId, set);
+    };
     const bookings = await ctx.db
       .query("bookings")
       .withIndex("by_checkIn")
@@ -220,14 +251,29 @@ export const pets = query({
       for (const id of b.petIds) {
         const s = stays.get(id) ?? { count: 0 };
         s.count += 1;
+        if (b.status === "checked_in") s.here = true;
         if (b.status === "booked") {
           if (!s.next || b.checkIn < s.next) s.next = b.checkIn;
         } else if (!s.last || b.checkIn > s.last) {
           s.last = b.checkIn;
+          s.lastB = b;
         }
         stays.set(id, s);
+        if (b.status === "booked") continue; // not here yet
+        if (b.checkOut > b.checkIn) {
+          for (let d = b.checkIn; d < b.checkOut; d = addDays(d, 1))
+            addDay(id, d);
+        } else addDay(id, b.checkIn);
+      }
+      if (b.status === "booked") continue;
+      for (const x of b.extras ?? []) {
+        if (x.amountPaise < 0) continue; // offer lines
+        for (const id of x.petId ? [x.petId] : b.petIds) addDay(id, x.date);
       }
     }
+    const visits = await ctx.db.query("vaccineVisits").take(4000);
+    for (const v of visits)
+      if (v.petId && v.status === "given") addDay(v.petId, v.date);
 
     const shots = new Map<string, { vaccine: string; dueOn?: string }[]>();
     const vaccinations = await ctx.db.query("vaccinations").take(4000);
@@ -236,6 +282,17 @@ export const pets = query({
       list.push({ vaccine: v.vaccine, dueOn: v.dueOn });
       shots.set(v.petId, list);
     }
+
+    // Names for the last stay's service and kennel, as Went home showed them.
+    const serviceName = new Map(
+      (await ctx.db.query("services").take(100)).map((x) => [x._id, x.name]),
+    );
+    const roomName = new Map(
+      (await ctx.db.query("rooms").take(200)).map((x) => [
+        x._id,
+        x.name.replace(/^Kennel\s+/, "K").replace(/^Cat\s+/, "C"),
+      ]),
+    );
 
     const rows = [];
     for (const p of pets) {
@@ -252,8 +309,25 @@ export const pets = query({
         owner: owner.name,
         phone: owner.phone,
         tags: owner.tags ?? [],
+        code: p.num ? petCode(p.num) : "",
+        num: p.num ?? 0,
         stays: s?.count ?? 0,
+        // Green: here now. Blue: booked to come. Grey: stayed before.
+        status: s?.here
+          ? ("here" as const)
+          : s?.next
+            ? ("coming" as const)
+            : s?.last
+              ? ("past" as const)
+              : ("new" as const),
+        days: days.get(p._id)?.size ?? 0,
         lastStay: s?.last,
+        lastOut: s?.lastB?.checkOut,
+        lastService: s?.lastB ? serviceName.get(s.lastB.serviceId) : undefined,
+        lastKennel: (() => {
+          const r = s?.lastB?.rooms?.find((x) => x.petId === p._id);
+          return r ? roomName.get(r.roomId) : undefined;
+        })(),
         nextStay: s?.next,
         vaccines: shots.get(p._id) ?? [],
       });

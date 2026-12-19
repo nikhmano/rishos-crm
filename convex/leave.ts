@@ -7,7 +7,11 @@ import { requireStaff } from "./lib/auth";
 import { addDays, diffDays, isIsoDate, todayIst } from "./lib/dates";
 
 /** Hours for someone with no shift saved yet. */
-export const DEFAULT_SHIFT = { start: "09:00", end: "18:00", weekOff: [] as number[] };
+export const DEFAULT_SHIFT = {
+  start: "09:00",
+  end: "18:00",
+  weekOff: [] as number[],
+};
 
 const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
 const MAX_DAYS = 60; // one request can't span more than this
@@ -38,12 +42,19 @@ function leaveDays(from: string, to: string, weekOff: number[]) {
 async function approvedAround(ctx: QueryCtx, from: string, to: string) {
   const rows = await ctx.db
     .query("leaves")
-    .withIndex("by_from", (q) => q.gte("from", addDays(from, -MAX_DAYS)).lte("from", to))
+    .withIndex("by_from", (q) =>
+      q.gte("from", addDays(from, -MAX_DAYS)).lte("from", to),
+    )
     .take(1000);
   return rows.filter((l) => l.status === "approved" && l.to >= from);
 }
 
-type Off = { staffId: string; name?: string; why: "leave" | "week off"; kind?: Doc<"leaves">["kind"] };
+type Off = {
+  staffId: string;
+  name?: string;
+  why: "leave" | "week off";
+  kind?: Doc<"leaves">["kind"];
+};
 
 /** Who is off on each day from..to: approved leave or their week off. */
 async function offOn(ctx: QueryCtx, from: string, to: string) {
@@ -55,9 +66,17 @@ async function offOn(ctx: QueryCtx, from: string, to: string) {
     const off: Off[] = [];
     for (const l of leaves)
       if (l.from <= date && l.to >= date)
-        off.push({ staffId: l.staffId, name: l.staffName, why: "leave", kind: l.kind });
+        off.push({
+          staffId: l.staffId,
+          name: l.staffName,
+          why: "leave",
+          kind: l.kind,
+        });
     for (const s of shifts)
-      if (s.weekOff.includes(weekdayOf(date)) && !off.some((o) => o.staffId === s.staffId))
+      if (
+        s.weekOff.includes(weekdayOf(date)) &&
+        !off.some((o) => o.staffId === s.staffId)
+      )
         off.push({ staffId: s.staffId, why: "week off" });
     return { date, off };
   });
@@ -85,18 +104,24 @@ export const setShift = mutation({
     const me = await requireStaff(ctx);
     if (!staffId.trim()) throw new ConvexError("Pick a person.");
     if (me.access !== "admin" && staffId === me.id)
-      throw new ConvexError("Ask an admin or a teammate to change your own hours.");
-    if (!HHMM.test(start) || !HHMM.test(end)) throw new ConvexError("Times look wrong.");
-    if (start === end) throw new ConvexError("Start and end can't be the same.");
+      throw new ConvexError(
+        "Ask an admin or a teammate to change your own hours.",
+      );
+    if (!HHMM.test(start) || !HHMM.test(end))
+      throw new ConvexError("Times look wrong.");
+    if (start === end)
+      throw new ConvexError("Start and end can't be the same.");
     const days = [...new Set(weekOff)].sort();
     if (days.some((d) => !Number.isInteger(d) || d < 0 || d > 6))
       throw new ConvexError("Week off days look wrong.");
-    if (days.length > 3) throw new ConvexError("That's more than three days off a week.");
+    if (days.length > 3)
+      throw new ConvexError("That's more than three days off a week.");
     const row = await ctx.db
       .query("shifts")
       .withIndex("by_staff", (q) => q.eq("staffId", staffId))
       .unique();
-    if (row) await ctx.db.patch("shifts", row._id, { start, end, weekOff: days });
+    if (row)
+      await ctx.db.patch("shifts", row._id, { start, end, weekOff: days });
     else await ctx.db.insert("shifts", { staffId, start, end, weekOff: days });
   },
 });
@@ -111,8 +136,10 @@ export const request = mutation({
   },
   handler: async (ctx, { from, to, kind, reason }) => {
     const me = await requireStaff(ctx);
-    if (!isIsoDate(from) || !isIsoDate(to)) throw new ConvexError("Pick the dates.");
-    if (from > to) throw new ConvexError("The last day is before the first day.");
+    if (!isIsoDate(from) || !isIsoDate(to))
+      throw new ConvexError("Pick the dates.");
+    if (from > to)
+      throw new ConvexError("The last day is before the first day.");
     if (diffDays(from, to) + 1 > MAX_DAYS)
       throw new ConvexError(`Ask for ${MAX_DAYS} days or fewer at a time.`);
     if (from < addDays(todayIst(), -LOOK_BACK))
@@ -120,12 +147,16 @@ export const request = mutation({
 
     const shift = await shiftOf(ctx, me.id);
     const days = leaveDays(from, to, shift.weekOff);
-    if (days === 0) throw new ConvexError("Those days are already your week off.");
+    if (days === 0)
+      throw new ConvexError("Those days are already your week off.");
 
     const mine = await ctx.db
       .query("leaves")
       .withIndex("by_staff", (q) =>
-        q.eq("staffId", me.id).gte("from", addDays(from, -MAX_DAYS)).lte("from", to),
+        q
+          .eq("staffId", me.id)
+          .gte("from", addDays(from, -MAX_DAYS))
+          .lte("from", to),
       )
       .take(500);
     if (mine.some((l) => l.status !== "declined" && l.to >= from))
@@ -151,8 +182,10 @@ export const cancel = mutation({
   handler: async (ctx, { id }) => {
     const me = await requireStaff(ctx);
     const row = await ctx.db.get("leaves", id);
-    if (!row || row.staffId !== me.id) throw new ConvexError("That request is gone.");
-    if (row.status !== "pending") throw new ConvexError("That request was already decided.");
+    if (!row || row.staffId !== me.id)
+      throw new ConvexError("That request is gone.");
+    if (row.status !== "pending")
+      throw new ConvexError("That request was already decided.");
     await ctx.db.delete("leaves", id);
   },
 });
@@ -165,7 +198,8 @@ export const decide = mutation({
     if (!row) throw new ConvexError("That request is gone.");
     if (me.access !== "admin" && row.staffId === me.id)
       throw new ConvexError("Someone else has to decide your own leave.");
-    if (row.status !== "pending") throw new ConvexError("Someone already decided this one.");
+    if (row.status !== "pending")
+      throw new ConvexError("Someone already decided this one.");
     await ctx.db.patch("leaves", id, {
       status: approve ? "approved" : "declined",
       decidedBy: me.id,
@@ -201,7 +235,9 @@ export const list = query({
     return rows.sort(
       (a, b) =>
         rank(a) - rank(b) ||
-        (rank(a) === 0 ? a.from.localeCompare(b.from) : b.from.localeCompare(a.from)),
+        (rank(a) === 0
+          ? a.from.localeCompare(b.from)
+          : b.from.localeCompare(a.from)),
     );
   },
 });
@@ -243,23 +279,44 @@ export const team = query({
       ctx.db.query("shifts").take(200),
       ctx.db
         .query("leaves")
-        .withIndex("by_from", (q) => q.gte("from", yearStart).lte("from", yearEnd))
+        .withIndex("by_from", (q) =>
+          q.gte("from", yearStart).lte("from", yearEnd),
+        )
         .take(2000),
     ]);
     const out = new Map<
       string,
-      { staffId: string; start: string; end: string; weekOff: number[]; saved: boolean; taken: number; pending: number }
+      {
+        staffId: string;
+        start: string;
+        end: string;
+        weekOff: number[];
+        saved: boolean;
+        taken: number;
+        pending: number;
+      }
     >();
     const get = (id: string) => {
       let row = out.get(id);
       if (!row) {
-        row = { staffId: id, ...DEFAULT_SHIFT, saved: false, taken: 0, pending: 0 };
+        row = {
+          staffId: id,
+          ...DEFAULT_SHIFT,
+          saved: false,
+          taken: 0,
+          pending: 0,
+        };
         out.set(id, row);
       }
       return row;
     };
     for (const s of shiftRows)
-      Object.assign(get(s.staffId), { start: s.start, end: s.end, weekOff: s.weekOff, saved: true });
+      Object.assign(get(s.staffId), {
+        start: s.start,
+        end: s.end,
+        weekOff: s.weekOff,
+        saved: true,
+      });
     for (const l of leaves) {
       if (l.status === "approved") get(l.staffId).taken += l.days;
       if (l.status === "pending") get(l.staffId).pending += l.days;

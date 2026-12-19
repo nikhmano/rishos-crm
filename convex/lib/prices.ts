@@ -140,7 +140,12 @@ export const PRICE_LIST: PriceGroup[] = [
         price: 499,
         species: "dog",
       },
-      { id: "nail_clipping", name: "Nail clipping", price: 199, species: "dog" },
+      {
+        id: "nail_clipping",
+        name: "Nail clipping",
+        price: 199,
+        species: "dog",
+      },
       { id: "ear_cleaning", name: "Ear cleaning", price: 199, species: "dog" },
       {
         id: "under_paw",
@@ -367,7 +372,8 @@ export function priceLines(args: {
   }
   for (const p of args.items) {
     const found = ITEMS.get(p.id);
-    if (!found) throw new Error("Something on the list isn't on the price list.");
+    if (!found)
+      throw new Error("Something on the list isn't on the price list.");
     if (seen.has(p.id)) throw new Error("Something is on the list twice.");
     seen.add(p.id);
     const { item, group } = found;
@@ -386,7 +392,13 @@ export function priceLines(args: {
     }
     const amountPaise = rupees * 100 * p.qty;
     if (group.grooming) groomingPaise += amountPaise;
-    lines.push({ itemId: item.id, name: item.name, qty: p.qty, size, amountPaise });
+    lines.push({
+      itemId: item.id,
+      name: item.name,
+      qty: p.qty,
+      size,
+      amountPaise,
+    });
   }
   if (args.offer) {
     const offer = OFFERS.find((o) => o.id === args.offer);
@@ -399,7 +411,8 @@ export function priceLines(args: {
       name: `${offer.name}, ${offer.percent}% off grooming`,
       qty: 1,
       // Whole rupees off, so bills never end in paise.
-      amountPaise: -Math.round((groomingPaise * offer.percent) / 100 / 100) * 100,
+      amountPaise:
+        -Math.round((groomingPaise * offer.percent) / 100 / 100) * 100,
     });
   }
   if (args.customPaise && args.customPaise > 0) {
@@ -418,4 +431,188 @@ export function priceLines(args: {
 export function sizeFromKg(kg?: number): Size | undefined {
   if (kg === undefined) return undefined;
   return kg <= 10 ? "small" : kg <= 25 ? "medium" : "large";
+}
+
+/** Boarding sizes from the boarding page, which adds Giant (over 40 kg). */
+export type BoardSize = "small" | "medium" | "large" | "giant";
+
+export const BOARD_SIZES: { value: BoardSize; label: string; hint: string }[] =
+  [
+    { value: "small", label: "Small", hint: "up to 10 kg" },
+    { value: "medium", label: "Medium", hint: "10 to 25 kg" },
+    { value: "large", label: "Large", hint: "25 to 40 kg" },
+    { value: "giant", label: "Giant", hint: "over 40 kg" },
+  ];
+
+/** Per night, from the boarding page (page 03). Meals included. */
+const BOARDING_DOG: Record<BoardSize, number> = {
+  small: 750,
+  medium: 850,
+  large: 1000,
+  giant: 1200,
+};
+const BOARDING_CAT = 700;
+
+export function boardSizeFromKg(kg?: number): BoardSize | undefined {
+  if (kg === undefined) return undefined;
+  return kg <= 10
+    ? "small"
+    : kg <= 25
+      ? "medium"
+      : kg <= 40
+        ? "large"
+        : "giant";
+}
+
+/**
+ * The usual rate for a stay, per pet, in rupees: per night for boarding,
+ * per day for day care (the menu's full day). Undefined when a dog's size
+ * isn't known yet.
+ */
+export function stayRate(
+  unit: "night" | "day",
+  species: "dog" | "cat" | "other",
+  size?: BoardSize,
+): number | undefined {
+  if (unit === "day") {
+    const full = PRICE_LIST.flatMap((g) => g.items).find(
+      (i) => i.id === "full_day",
+    );
+    return typeof full?.price === "number" ? full.price : undefined;
+  }
+  if (species === "cat") return BOARDING_CAT;
+  return size ? BOARDING_DOG[size] : undefined;
+}
+
+/**
+ * A stay at the menu's rates, in paise, with the boarding page's savings:
+ * 15% off every pet after the first from the same home (the dearest pays in
+ * full), then 10% off stays of 7+ nights or 15% off 15+ nights. Day care has
+ * no savings. Whole rupees only.
+ */
+export function stayQuote(
+  unit: "night" | "day",
+  units: number,
+  pets: { species: "dog" | "cat" | "other"; size?: BoardSize }[],
+):
+  | {
+      totalPaise: number;
+      fullPaise: number;
+      savings: { name: string; paise: number }[];
+    }
+  | undefined {
+  const rates = pets.map((p) => stayRate(unit, p.species, p.size));
+  if (pets.length === 0 || units <= 0 || rates.some((r) => r === undefined)) {
+    return undefined;
+  }
+  const sorted = (rates as number[]).slice().sort((a, b) => b - a);
+  const full = sorted.reduce((s, r) => s + r * units, 0);
+  if (unit === "day")
+    return { totalPaise: full * 100, fullPaise: full * 100, savings: [] };
+
+  const savings: { name: string; paise: number }[] = [];
+  const extra = sorted.slice(1).reduce((s, r) => s + r * units, 0);
+  const sibling = Math.round(extra * 0.15);
+  if (sibling > 0)
+    savings.push({ name: "15% off the second pet", paise: sibling * 100 });
+  const afterSibling = full - sibling;
+  const longPct = units >= 15 ? 15 : units >= 7 ? 10 : 0;
+  const long = Math.round((afterSibling * longPct) / 100);
+  if (long > 0) {
+    savings.push({
+      name: `${longPct}% off ${longPct === 15 ? "15+" : "7+"} nights`,
+      paise: long * 100,
+    });
+  }
+  return {
+    totalPaise: (afterSibling - long) * 100,
+    fullPaise: full * 100,
+    savings,
+  };
+}
+
+/** Price list groups whose items are for the whole booking, not each pet. */
+export const PER_BOOKING_GROUPS = ["party"];
+
+export const priceItem = (id: string) => ITEMS.get(id);
+
+/**
+ * Add-ons for a booking, in paise, line by line, with the grooming offer
+ * that fits applied by itself: Check-out Fresh (15%) when the stay is 5+
+ * nights of boarding, else Sibling Spa (10%) when two or more pets are
+ * groomed. Dogs priced by size use the grooming sizes (Giant counts as Large).
+ */
+export function extrasQuote(
+  picks: {
+    itemId: string;
+    qty: number;
+    pet?: number;
+    species?: "dog" | "cat" | "other";
+    size?: BoardSize;
+  }[],
+  boardingNights: number,
+): {
+  lines: {
+    itemId: string;
+    name: string;
+    qty: number;
+    pet?: number;
+    amountPaise: number;
+  }[];
+  totalPaise: number;
+} {
+  const lines: {
+    itemId: string;
+    name: string;
+    qty: number;
+    pet?: number;
+    amountPaise: number;
+  }[] = [];
+  let grooming = 0;
+  const groomed = new Set<number>();
+  for (const p of picks) {
+    const found = ITEMS.get(p.itemId);
+    if (!found) throw new Error("Something picked isn't on the price list.");
+    const { item, group } = found;
+    if (item.species && p.species && item.species !== p.species) {
+      throw new Error(`${item.name} is only for ${item.species}s.`);
+    }
+    const min = item.minQty ?? 1;
+    if (!Number.isInteger(p.qty) || p.qty < min || p.qty > 99) {
+      throw new Error(`${item.name}: pick at least ${min}.`);
+    }
+    let rupees: number;
+    if (typeof item.price === "number") rupees = item.price;
+    else {
+      if (!p.size) throw new Error(`Pick the dog's size for ${item.name}.`);
+      rupees = item.price[p.size === "giant" ? "large" : p.size];
+    }
+    const amountPaise = rupees * 100 * p.qty;
+    if (group.grooming) {
+      grooming += amountPaise;
+      if (p.pet !== undefined) groomed.add(p.pet);
+    }
+    lines.push({
+      itemId: item.id,
+      name: item.name,
+      qty: p.qty,
+      pet: p.pet,
+      amountPaise,
+    });
+  }
+  const offer =
+    grooming > 0 && boardingNights >= 5
+      ? OFFERS.find((o) => o.id === "checkout_fresh")
+      : grooming > 0 && groomed.size >= 2
+        ? OFFERS.find((o) => o.id === "sibling_spa")
+        : undefined;
+  if (offer) {
+    lines.push({
+      itemId: offer.id,
+      name: `${offer.name}, ${offer.percent}% off grooming`,
+      qty: 1,
+      amountPaise: -Math.round((grooming * offer.percent) / 100 / 100) * 100,
+    });
+  }
+  return { lines, totalPaise: lines.reduce((s, l) => s + l.amountPaise, 0) };
 }
