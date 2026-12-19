@@ -1,0 +1,181 @@
+"use node";
+
+import { v } from "convex/values";
+import { sendNotification, setVapidDetails, type PushSubscription } from "web-push";
+import { env, internalAction, type ActionCtx } from "./_generated/server";
+import { internal } from "./_generated/api";
+import type { Id } from "./_generated/dataModel";
+
+// Web push to pet parents' phones. Called by updates.send and care.toggle.
+
+type Sub = { _id: Id<"pushSubs">; endpoint: string; p256dh: string; auth: string };
+type Note = { title: string; body: string; tag: string; url: string };
+
+function ready(): boolean {
+  const pub = env.VAPID_PUBLIC_KEY;
+  const priv = env.VAPID_PRIVATE_KEY;
+  if (!pub || !priv) return false;
+  setVapidDetails(env.VAPID_SUBJECT ?? "mailto:hello@rishospawlounge.pet", pub, priv);
+  return true;
+}
+
+/** Sends to every phone; forgets the ones that no longer exist. */
+type Result = { sent: number; dropped: number } | null;
+
+export async function deliver(ctx: ActionCtx, subs: Sub[], note: Note): Promise<Result> {
+  if (!ready()) {
+    console.warn("Push skipped: VAPID keys are not set.");
+    return { sent: 0, dropped: 0 };
+  }
+  const payload = JSON.stringify(note);
+  const gone: Id<"pushSubs">[] = [];
+  let sent = 0;
+  await Promise.all(
+    subs.map(async (s) => {
+      const sub: PushSubscription = { endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } };
+      try {
+        await sendNotification(sub, payload, { TTL: 60 * 60 * 12, urgency: "high" });
+        sent++;
+      } catch (err) {
+        const code = (err as { statusCode?: number }).statusCode;
+        if (code === 404 || code === 410) gone.push(s._id);
+        else console.error("Push failed", code ?? (err as Error).message);
+      }
+    }),
+  );
+  if (gone.length > 0) await ctx.runMutation(internal.pushData.drop, { ids: gone });
+  return { sent, dropped: gone.length };
+}
+
+/** A photo, video or note went out to a parent. */
+export const updateSent = internalAction({
+  args: { updateId: v.id("petUpdates") },
+  handler: async (ctx, { updateId }): Promise<Result> => {
+    const job = await ctx.runQuery(internal.pushData.forUpdate, { updateId });
+    if (!job) return null;
+    return deliver(ctx, job.subs, { title: job.title, body: job.body, tag: job.tag, url: "/pet/chat" });
+  },
+});
+
+/** A meal, walk or meds round was ticked for a pet. */
+export const careDone = internalAction({
+  args: { careLogId: v.id("careLogs") },
+  handler: async (ctx, { careLogId }): Promise<Result> => {
+    // Runs 30 s after the tick; forCare returns null if it was undone since.
+    const job = await ctx.runQuery(internal.pushData.forCare, { careLogId });
+    if (!job) return null;
+    const time = new Date(job.at).toLocaleTimeString("en-IN", {
+      hour: "numeric",
+      minute: "2-digit",
+      timeZone: "Asia/Kolkata",
+    });
+    return deliver(ctx, job.subs, {
+      title: job.title,
+      body: `${job.staffName} ticked it at ${time}.`,
+      tag: job.tag,
+      url: "/pet",
+    });
+  },
+});
+
+/** Daily, from crons.ts: vaccine shots due in a week, due today, or overdue. */
+/** A slot on the daily schedule was ticked for a pet. */
+export const checkDone = internalAction({
+  args: { checkId: v.id("dailyChecks") },
+  handler: async (ctx, { checkId }): Promise<Result> => {
+    // Runs 30 s after the tick; forCheck returns null if it was undone since.
+    const job = await ctx.runQuery(internal.pushData.forCheck, { checkId });
+    if (!job) return null;
+    const time = new Date(job.at).toLocaleTimeString("en-IN", {
+      hour: "numeric",
+      minute: "2-digit",
+      timeZone: "Asia/Kolkata",
+    });
+    return deliver(ctx, job.subs, {
+      title: job.title,
+      body: `${job.staffName} ticked it at ${time}.`,
+      tag: job.tag,
+      url: "/pet",
+    });
+  },
+});
+
+export const vaccineReminders = internalAction({
+  args: {},
+  handler: async (ctx): Promise<{ shots: number; parents: number; staff: number }> => {
+    // The lounge's calendar day (IST, UTC+5:30).
+    const today = new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10);
+    const job = await ctx.runQuery(internal.vaccineNudges.plan, { today });
+    // Marked first: a failed push is better than the same ping twice.
+    await ctx.runMutation(internal.vaccineNudges.mark, { today, marks: job.marks });
+    for (const p of job.parents) {
+      await deliver(ctx, p.subs, { title: p.title, body: p.body, tag: p.tag, url: p.url });
+    }
+    if (job.staff) {
+      await deliver(ctx, job.staff.subs, {
+        title: job.staff.title,
+        body: job.staff.body,
+        tag: "vaccines-today",
+        url: "/reminders",
+      });
+    }
+    return { shots: job.marks.length, parents: job.parents.length, staff: job.staff?.subs.length ?? 0 };
+  },
+});
+
+/** A message the desk wrote to a group of parents. */
+export const broadcast = internalAction({
+  args: { broadcastId: v.id("broadcasts") },
+  handler: async (ctx, { broadcastId }): Promise<Result> => {
+    const job = await ctx.runQuery(internal.broadcasts.forPush, { broadcastId });
+    if (!job) return null;
+    const res = await deliver(ctx, job.subs, {
+      title: job.title,
+      body: job.body,
+      tag: `note-${broadcastId}`,
+      url: "/pet",
+    });
+    await ctx.runMutation(internal.broadcasts.reached, { broadcastId, phones: res?.sent ?? 0 });
+    return res;
+  },
+});
+
+/** A note to the owners and developer only. */
+export const toAdmins = internalAction({
+  args: { title: v.string(), body: v.string(), tag: v.string(), url: v.string() },
+  handler: async (ctx, note): Promise<Result> => {
+    const subs = await ctx.runQuery(internal.checkAlerts.subsForAdmins, {});
+    if (subs.length === 0) return null;
+    return deliver(ctx, subs, note);
+  },
+});
+
+/** A schedule box ticked after its deadline. */
+export const lateTick = internalAction({
+  args: { checkId: v.id("dailyChecks") },
+  handler: async (ctx, { checkId }): Promise<Result> => {
+    const job = await ctx.runQuery(internal.checkAlerts.lateJob, { checkId });
+    if (!job) return null;
+    return deliver(ctx, job.subs, { title: job.title, body: job.body, tag: job.tag, url: "/bookings" });
+  },
+});
+
+/** A pet parent wrote in the chat: every team phone hears it. */
+export const parentWrote = internalAction({
+  args: { messageId: v.id("chatMessages") },
+  handler: async (ctx, { messageId }): Promise<Result> => {
+    const job = await ctx.runQuery(internal.chat.wroteJob, { messageId });
+    if (!job) return null;
+    return deliver(ctx, job.subs, { title: job.title, body: job.body, tag: job.tag, url: job.url });
+  },
+});
+
+/** An admin marked an employee's salary paid. */
+export const salaryPaid = internalAction({
+  args: { paymentId: v.id("salaryPayments") },
+  handler: async (ctx, { paymentId }): Promise<Result> => {
+    const job = await ctx.runQuery(internal.salaryPay.paidJob, { paymentId });
+    if (!job) return null;
+    return deliver(ctx, job.subs, { title: job.title, body: job.body, tag: job.tag, url: "/attendance" });
+  },
+});

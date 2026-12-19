@@ -1,7 +1,9 @@
 "use client";
 
 import { useMutation, useQuery } from "convex/react";
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { AnimatePresence, motion } from "motion/react";
+import { Moving } from "@/components/still";
+import { DecidedMark, useDecided } from "./decided";
 import { Check, X } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "@/convex/_generated/api";
@@ -9,6 +11,7 @@ import { errorText } from "@/lib/convex-error";
 import { relativeDay, shortDay, today } from "@/lib/day";
 import { cn } from "@/lib/utils";
 import { Shimmer } from "../kit";
+import { RescheduleButton } from "./reschedule";
 import { timeLabel, useLeadPanel, type Lead } from "./shared";
 
 /**
@@ -42,13 +45,15 @@ export function Approvals() {
             Nothing to approve. New visit requests will show up here.
           </p>
         ) : (
-          <ul className="divide-y divide-line">
-            <AnimatePresence initial={false}>
-              {sorted.map((e) => (
-                <Request key={e._id} e={e} />
-              ))}
-            </AnimatePresence>
-          </ul>
+          <Moving>
+            <ul className="divide-y divide-line">
+              <AnimatePresence initial={false}>
+                {sorted.map((e) => (
+                  <Request key={e._id} e={e} />
+                ))}
+              </AnimatePresence>
+            </ul>
+          </Moving>
         )}
       </div>
     </section>
@@ -133,27 +138,25 @@ export function DecideButtons({
 function Request({ e }: { e: Lead }) {
   const { openLead } = useLeadPanel();
   const decideVisit = useVisitDecision();
-  const reduce = useReducedMotion();
   const date = e.visitDate!;
   const time = e.visitTime!;
   const pet =
     e.petName ||
     (e.species === "dog" ? "Dog" : e.species === "cat" ? "Cat" : "Pet");
   const isPast = date < today();
-  const decide = (yes: boolean) => decideVisit(e, yes);
+  // The tick or cross draws itself first, then the decision is saved.
+  const { going, decide: flourish } = useDecided((_, yes) => {
+    void decideVisit(e, yes);
+  });
+  const decide = (yes: boolean) => flourish(e._id, yes);
 
   return (
     <motion.li
-      layout={!reduce}
-      initial={reduce ? false : { opacity: 0 }}
-      animate={{ opacity: 1 }}
-      exit={
-        reduce
-          ? { opacity: 0 }
-          : { opacity: 0, x: 24, transition: { duration: 0.22 } }
-      }
-      className="flex items-center gap-4 px-5 py-4 sm:px-6"
+      exit={{ height: 0, opacity: 0 }}
+      transition={{ duration: 0.28, ease: [0.4, 0, 0.2, 1] }}
+      className="relative flex items-center gap-4 overflow-hidden px-5 py-4 sm:px-6"
     >
+      {e._id in going && <DecidedMark yes={going[e._id]} />}
       <button
         type="button"
         onClick={() => openLead(e._id)}
@@ -174,11 +177,17 @@ function Request({ e }: { e: Lead }) {
           {isPast && (
             <span className="ml-2 text-[12.5px] text-terracotta">passed</span>
           )}
+          {e.visitMovedAt && (
+            <span className="ml-2 text-[12.5px] text-sunflower">
+              waiting on their reply
+            </span>
+          )}
         </span>
         <span className="text-[14.5px] text-ink tabular-nums">
           {timeLabel(time)}
         </span>
       </button>
+      <RescheduleButton e={e} />
       <DecideButtons label={pet} onDecide={decide} />
     </motion.li>
   );

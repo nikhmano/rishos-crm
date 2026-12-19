@@ -232,7 +232,7 @@ export function NewBooking({
     <form onSubmit={submit} className="flex h-full min-h-0 flex-col">
       <div className="px-6 pt-7 pb-6">
         <SheetTitle className="font-heading text-[22px] font-semibold tracking-[-0.02em] text-ink">
-          New booking
+          Add booking
         </SheetTitle>
         <SheetDescription className="mt-1 text-[13.5px] text-ink-soft">
           Who, which pets, when, and where they sleep.

@@ -5,14 +5,14 @@ import { cn } from "@/lib/utils";
 
 export const button = {
   primary:
-    "inline-flex h-10 cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-pillar px-4 text-[14px] font-semibold text-white transition-colors hover:bg-[#3d61d0] active:translate-y-px disabled:cursor-default disabled:opacity-50 disabled:active:translate-y-0",
+    "inline-flex h-10 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-xl whitespace-nowrap bg-pillar px-4 text-[14px] font-semibold text-white transition-colors hover:bg-[#3d61d0] active:translate-y-px disabled:cursor-default disabled:opacity-50 disabled:active:translate-y-0",
   secondary:
-    "inline-flex h-10 cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-line bg-surface px-4 text-[14px] font-semibold text-ink transition-colors hover:bg-surface-2 active:translate-y-px disabled:cursor-default disabled:opacity-50",
+    "inline-flex h-10 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-xl whitespace-nowrap border border-line bg-surface px-4 text-[14px] font-semibold text-ink transition-colors hover:bg-surface-2 active:translate-y-px disabled:cursor-default disabled:opacity-50",
   quiet:
     "inline-flex h-9 cursor-pointer items-center justify-center gap-1.5 rounded-lg px-2.5 text-[13.5px] font-medium text-ink-soft transition-colors hover:bg-surface-2 hover:text-ink disabled:opacity-50",
   danger:
-    "inline-flex h-10 cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-terracotta/25 bg-surface px-4 text-[14px] font-semibold text-terracotta transition-colors hover:bg-terracotta/10 active:translate-y-px disabled:opacity-50",
-  go: "inline-flex h-10 cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-lawn px-4 text-[14px] font-semibold text-white transition-colors hover:bg-[#449c40] active:translate-y-px disabled:opacity-50",
+    "inline-flex h-10 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-xl whitespace-nowrap border border-terracotta/25 bg-surface px-4 text-[14px] font-semibold text-terracotta transition-colors hover:bg-terracotta/10 active:translate-y-px disabled:opacity-50",
+  go: "inline-flex h-10 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-xl whitespace-nowrap bg-lawn px-4 text-[14px] font-semibold text-white transition-colors hover:bg-[#449c40] active:translate-y-px disabled:opacity-50",
 };
 
 export const field =

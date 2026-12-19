@@ -6,7 +6,7 @@ import {
   enquiryStageValidator,
   speciesValidator,
 } from "./schema";
-import { requireAdmin } from "./lib/auth";
+import { requireStaff } from "./lib/auth";
 import { requireName, requirePhone, tidy } from "./lib/clean";
 import { isIsoDate, todayIst } from "./lib/dates";
 
@@ -22,11 +22,11 @@ async function named(ctx: QueryCtx, rows: Doc<"enquiries">[]) {
   }));
 }
 
-/** Every enquiry, newest first, grouped by stage. Admins only. */
+/** Every enquiry, newest first, grouped by stage. */
 export const board = query({
   args: {},
   handler: async (ctx) => {
-    await requireAdmin(ctx);
+    await requireStaff(ctx);
     const groups = await Promise.all(
       STAGES.map((stage) =>
         ctx.db
@@ -41,11 +41,11 @@ export const board = query({
   },
 });
 
-/** Visits booked between two days, for the calendar. Admins only. */
+/** Visits booked between two days, for the calendar. */
 export const visits = query({
   args: { from: v.string(), to: v.string() },
   handler: async (ctx, { from, to }) => {
-    await requireAdmin(ctx);
+    await requireStaff(ctx);
     if (!isIsoDate(from) || !isIsoDate(to) || from > to)
       throw new ConvexError("Bad dates.");
     const rows = await ctx.db
@@ -63,7 +63,7 @@ export const visits = query({
 export const approvals = query({
   args: {},
   handler: async (ctx) => {
-    await requireAdmin(ctx);
+    await requireStaff(ctx);
     const rows = await ctx.db
       .query("enquiries")
       .withIndex("by_visitStatus", (q) => q.eq("visitStatus", "pending"))
@@ -76,10 +76,13 @@ export const approvals = query({
 export const approveVisit = mutation({
   args: { id: v.id("enquiries") },
   handler: async (ctx, { id }) => {
-    await requireAdmin(ctx);
+    await requireStaff(ctx);
     const e = await ctx.db.get("enquiries", id);
     if (!e?.visitDate) throw new ConvexError("That visit is gone.");
-    await ctx.db.patch("enquiries", id, { visitStatus: "confirmed" });
+    await ctx.db.patch("enquiries", id, {
+      visitStatus: "confirmed",
+      visitMovedAt: undefined,
+    });
   },
 });
 
@@ -87,7 +90,7 @@ export const approveVisit = mutation({
 export const rejectVisit = mutation({
   args: { id: v.id("enquiries") },
   handler: async (ctx, { id }) => {
-    await requireAdmin(ctx);
+    await requireStaff(ctx);
     if (!(await ctx.db.get("enquiries", id))) {
       throw new ConvexError("That lead is gone.");
     }
@@ -95,6 +98,33 @@ export const rejectVisit = mutation({
       visitDate: undefined,
       visitTime: undefined,
       visitStatus: undefined,
+      visitMovedAt: undefined,
+    });
+  },
+});
+
+/**
+ * Offer a different visit time. The visit keeps waiting for a tick until the
+ * person says yes on WhatsApp.
+ */
+export const rescheduleVisit = mutation({
+  args: { id: v.id("enquiries"), visitDate: v.string(), visitTime: v.string() },
+  handler: async (ctx, { id, visitDate, visitTime }) => {
+    await requireStaff(ctx);
+    if (!(await ctx.db.get("enquiries", id))) {
+      throw new ConvexError("That lead is gone.");
+    }
+    if (!isIsoDate(visitDate) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(visitTime)) {
+      throw new ConvexError("Pick a day and a time.");
+    }
+    if (visitDate < todayIst()) {
+      throw new ConvexError("Pick a day from today on.");
+    }
+    await ctx.db.patch("enquiries", id, {
+      visitDate,
+      visitTime,
+      visitStatus: "pending",
+      visitMovedAt: Date.now(),
     });
   },
 });
@@ -103,7 +133,7 @@ export const rejectVisit = mutation({
 export const reopenVisit = mutation({
   args: { id: v.id("enquiries"), visitDate: v.string(), visitTime: v.string() },
   handler: async (ctx, { id, visitDate, visitTime }) => {
-    await requireAdmin(ctx);
+    await requireStaff(ctx);
     if (!(await ctx.db.get("enquiries", id))) {
       throw new ConvexError("That lead is gone.");
     }
@@ -122,7 +152,7 @@ export const reopenVisit = mutation({
 export const get = query({
   args: { id: v.id("enquiries") },
   handler: async (ctx, { id }) => {
-    await requireAdmin(ctx);
+    await requireStaff(ctx);
     const e = await ctx.db.get("enquiries", id);
     return e ? (await named(ctx, [e]))[0] : null;
   },
@@ -199,7 +229,7 @@ function prepare(args: Fields) {
 export const create = mutation({
   args: fields,
   handler: async (ctx, args) => {
-    const me = await requireAdmin(ctx);
+    const me = await requireStaff(ctx);
     const fields = prepare(args);
     return await ctx.db.insert("enquiries", {
       ...fields,
@@ -215,7 +245,7 @@ export const create = mutation({
 export const update = mutation({
   args: { id: v.id("enquiries"), ...fields },
   handler: async (ctx, { id, ...args }) => {
-    await requireAdmin(ctx);
+    await requireStaff(ctx);
     const old = await ctx.db.get("enquiries", id);
     if (!old) throw new ConvexError("That enquiry is gone.");
     const fields = prepare(args);
@@ -240,7 +270,7 @@ export const setStage = mutation({
     lostReason: v.optional(v.string()),
   },
   handler: async (ctx, { id, stage, lostReason }) => {
-    await requireAdmin(ctx);
+    await requireStaff(ctx);
     if (!(await ctx.db.get("enquiries", id))) {
       throw new ConvexError("That enquiry is gone.");
     }
@@ -256,7 +286,7 @@ export const setStage = mutation({
 export const remove = mutation({
   args: { id: v.id("enquiries") },
   handler: async (ctx, { id }) => {
-    await requireAdmin(ctx);
+    await requireStaff(ctx);
     await ctx.db.delete("enquiries", id);
   },
 });

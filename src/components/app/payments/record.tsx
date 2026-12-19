@@ -16,7 +16,7 @@ import {
 import { SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { errorText } from "@/lib/convex-error";
 import { addDays, dayMonth, shortDay, stayLabel, today } from "@/lib/day";
-import { formatInr } from "@/lib/inr";
+import { formatInr, parseRupees } from "@/lib/inr";
 import { cn } from "@/lib/utils";
 import { sizeFromKg } from "@/convex/lib/prices";
 import { Choice, Label, field } from "../kit";
@@ -30,6 +30,7 @@ import {
 } from "../enquiries/shared";
 import { BillPicker, billFor, emptyBill, type Bill } from "./bill";
 import { PayRequest } from "./request";
+import { useSendForm } from "../../sheet/use-send-form";
 
 export type Balance = FunctionReturnType<typeof api.payments.balances>[number];
 type Enquiry = FunctionReturnType<typeof api.payments.enquiries>[number];
@@ -51,8 +52,8 @@ export const METHODS: { value: Method; label: string }[] = [
   { value: "card", label: "Card" },
   { value: "bank", label: "Bank transfer" },
 ];
-export const methodLabel = (m: Method) =>
-  METHODS.find((x) => x.value === m)?.label ?? m;
+export const methodLabel = (m: Method | "credit") =>
+  m === "credit" ? "Credit" : (METHODS.find((x) => x.value === m)?.label ?? m);
 
 export const petsText = (pets: string[]) =>
   pets.length === 0
@@ -67,6 +68,20 @@ export const petsText = (pets: string[]) =>
  */
 export function RecordPayment({
   bookingId,
+  invoiceId,
+  onDone,
+}: {
+  bookingId?: Id<"bookings">;
+  /** A stand-alone invoice being paid from its own page. */
+  invoiceId?: Id<"invoices">;
+  onDone: () => void;
+}) {
+  if (invoiceId) return <InvoicePayment invoiceId={invoiceId} onDone={onDone} />;
+  return <StayPayment bookingId={bookingId} onDone={onDone} />;
+}
+
+function StayPayment({
+  bookingId,
   onDone,
 }: {
   bookingId?: Id<"bookings">;
@@ -76,6 +91,7 @@ export function RecordPayment({
   const enquiries = useQuery(api.payments.enquiries);
   const record = useMutation(api.payments.record);
   const remove = useMutation(api.payments.remove);
+  const sendForm = useSendForm();
   const startRequest = useMutation(api.razorpay.start);
 
   const [picked, setPicked] = useState<Pick | undefined>(
@@ -87,7 +103,7 @@ export function RecordPayment({
   // Paid in cash or some other way: note it down instead of asking Razorpay.
   const [manual, setManual] = useState(false);
   const [requestId, setRequestId] = useState<Id<"payRequests"> | undefined>();
-  const [method, setMethod] = useState<Method>("upi");
+  const [method, setMethod] = useState<Method | "credit">("upi");
   const [paidOn, setPaidOn] = useState(today);
   const [dayOpen, setDayOpen] = useState(false);
   const [note, setNote] = useState("");
@@ -143,10 +159,19 @@ export function RecordPayment({
     );
   const enquiryHits = (enquiries ?? []).filter(hit);
 
+  const credit = useQuery(
+    api.refunds.creditBalance,
+    booking ? { customerId: booking.customerId } : "skip",
+  );
   const hasStay = (booking?.duePaise ?? 0) > 0;
   const total = billFor(bill, hasStay);
+  const overCredit =
+    manual && method === "credit" && total.totalPaise > (credit ?? 0);
   const ready =
-    chosen !== undefined && total.problem === null && total.totalPaise > 0;
+    chosen !== undefined &&
+    total.problem === null &&
+    total.totalPaise > 0 &&
+    !overCredit;
   const forArgs = booking
     ? { bookingId: booking.bookingId }
     : enquiry
@@ -176,8 +201,13 @@ export function RecordPayment({
         paidOn,
         note: note.trim() || undefined,
       });
+      const stay = booking?.bookingId;
       toast(`${formatInr(total.totalPaise)} from ${chosen.owner} saved`, {
-        action: { label: "Undo", onClick: () => void remove({ id }) },
+        duration: stay ? 10000 : undefined,
+        cancel: { label: "Undo", onClick: () => void remove({ id }) },
+        ...(stay && {
+          action: { label: "Send admission form", onClick: () => void sendForm(stay) },
+        }),
       });
       onDone();
     } catch (err) {
@@ -318,6 +348,7 @@ export function RecordPayment({
                 onChange={setBill}
                 species={species}
                 duePaise={booking?.duePaise ?? null}
+                bookingId={booking?.bookingId}
                 search={menuQ}
                 onSearch={setMenuQ}
               />
@@ -330,11 +361,10 @@ export function RecordPayment({
                 <p className="mb-2.5 text-[13px] font-semibold text-ink">
                   Paid by
                 </p>
-                <Choice
-                  label="Paid by"
+                <MethodChoice
                   value={method}
-                  options={METHODS}
                   onChange={setMethod}
+                  creditPaise={credit ?? 0}
                 />
               </div>
 
@@ -402,6 +432,9 @@ export function RecordPayment({
           <div className="mb-3 flex items-baseline justify-between gap-3">
             <span className="text-[13px] text-ink-soft">
               {total.problem ??
+                (overCredit
+                  ? `Only ${formatInr(credit ?? 0)} in credit`
+                  : null) ??
                 (total.lines.length === 0
                   ? "Tick something above"
                   : `${total.lines.length} ${total.lines.length === 1 ? "thing" : "things"}`)}
@@ -538,5 +571,202 @@ function BookingLine({ b }: { b: Balance }) {
             : "Paid"}
       </span>
     </span>
+  );
+}
+
+/** UPI, cash, card or bank, plus their credit when they have some. */
+function MethodChoice({
+  value,
+  onChange,
+  creditPaise,
+}: {
+  value: Method | "credit";
+  onChange: (m: Method | "credit") => void;
+  creditPaise: number;
+}) {
+  const options: { value: Method | "credit"; label: string }[] =
+    creditPaise > 0
+      ? [...METHODS, { value: "credit", label: `Credit, ${formatInr(creditPaise)}` }]
+      : METHODS;
+  return (
+    <Choice
+      label="Paid by"
+      value={value === "credit" && creditPaise <= 0 ? undefined : value}
+      options={options}
+      onChange={onChange}
+    />
+  );
+}
+
+/** Money taken against a stand-alone invoice: an amount, not a bill. */
+function InvoicePayment({
+  invoiceId,
+  onDone,
+}: {
+  invoiceId: Id<"invoices">;
+  onDone: () => void;
+}) {
+  const inv = useQuery(api.invoices.get, { id: invoiceId });
+  const credit = useQuery(
+    api.refunds.creditBalance,
+    inv ? { customerId: inv.customerId } : "skip",
+  );
+  const record = useMutation(api.payments.record);
+  const remove = useMutation(api.payments.remove);
+  const [amount, setAmount] = useState<string | undefined>();
+  const [method, setMethod] = useState<Method | "credit">("upi");
+  const [paidOn, setPaidOn] = useState(today);
+  const [dayOpen, setDayOpen] = useState(false);
+  const [note, setNote] = useState("");
+  const [saving, setSaving] = useState(false);
+
+  const due = inv?.duePaise ?? 0;
+  const typed = amount ?? (due ? String(due / 100) : "");
+  const paise = parseRupees(typed) ?? 0;
+  const problem = !inv
+    ? null
+    : paise <= 0
+      ? "Enter an amount"
+      : paise > due
+        ? `Only ${formatInr(due)} is left`
+        : method === "credit" && paise > (credit ?? 0)
+          ? `Only ${formatInr(credit ?? 0)} in credit`
+          : null;
+  const ready = inv && problem === null;
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!ready || !inv) return;
+    setSaving(true);
+    try {
+      const id = await record({
+        invoiceId,
+        amountPaise: paise,
+        method,
+        paidOn,
+        note: note.trim() || undefined,
+      });
+      toast(`${formatInr(paise)} from ${inv.customer?.name ?? "them"} saved`, {
+        cancel: { label: "Undo", onClick: () => void remove({ id }) },
+      });
+      onDone();
+    } catch (err) {
+      toast.error(errorText(err));
+      setSaving(false);
+    }
+  };
+
+  return (
+    <form onSubmit={submit} className="flex h-full min-h-0 flex-col">
+      <div className="px-6 pt-7 pb-6">
+        <SheetTitle className="font-heading text-[22px] font-semibold tracking-[-0.02em] text-ink">
+          Record payment
+        </SheetTitle>
+        <SheetDescription className="mt-1 text-[13.5px] text-ink-soft">
+          {inv
+            ? `Invoice #${String(inv.number).padStart(4, "0")} for ${inv.customer?.name ?? "a removed customer"}, ${formatInr(due)} left to pay.`
+            : "Loading"}
+        </SheetDescription>
+      </div>
+
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-7 px-6 pb-8">
+          <div>
+            <Label htmlFor="inv-pay-amount">Amount</Label>
+            <div className="relative">
+              <span className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-[15px] text-ink-soft">
+                ₹
+              </span>
+              <input
+                id="inv-pay-amount"
+                inputMode="decimal"
+                className={cn(field, "pl-8 tabular-nums")}
+                placeholder="0"
+                value={typed}
+                onChange={(e) => setAmount(e.target.value.replace(/[^\d.,]/g, ""))}
+                autoComplete="off"
+              />
+            </div>
+          </div>
+
+          <div>
+            <p className="mb-2.5 text-[13px] font-semibold text-ink">Paid by</p>
+            <MethodChoice
+              value={method}
+              onChange={setMethod}
+              creditPaise={credit ?? 0}
+            />
+          </div>
+
+          <div>
+            <p className="mb-2.5 text-[13px] font-semibold text-ink">Paid on</p>
+            <Popover open={dayOpen} onOpenChange={setDayOpen}>
+              <PopoverTrigger
+                aria-label="Paid on"
+                className={cn(field, "flex cursor-pointer items-center text-left")}
+              >
+                {paidOn === today()
+                  ? "Today"
+                  : paidOn === addDays(today(), -1)
+                    ? "Yesterday"
+                    : shortDay(paidOn)}
+              </PopoverTrigger>
+              <PopoverContent
+                align="start"
+                className={cn("w-auto border border-line bg-surface p-3", unroll)}
+              >
+                <Calendar
+                  mode="single"
+                  selected={toDate(paidOn)}
+                  onSelect={(d) => {
+                    if (d) setPaidOn(toIso(d));
+                    setDayOpen(false);
+                  }}
+                  defaultMonth={toDate(paidOn)}
+                  disabled={{ after: toDate(today()) }}
+                  showOutsideDays={false}
+                  className="bg-transparent"
+                />
+              </PopoverContent>
+            </Popover>
+          </div>
+
+          <div>
+            <Label htmlFor="inv-pay-note" hint="Optional">
+              Note
+            </Label>
+            <textarea
+              id="inv-pay-note"
+              className={cn(field, "h-auto min-h-20 py-3")}
+              placeholder="UPI reference, anything to remember"
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              maxLength={300}
+            />
+          </div>
+        </div>
+      </div>
+
+      <div className="border-t border-line px-6 py-4">
+        <div className="mb-3 flex items-baseline justify-between gap-3">
+          <span className="text-[13px] text-ink-soft">{problem ?? "Paying"}</span>
+          <span className="font-heading text-[22px] font-semibold tracking-[-0.02em] text-ink tabular-nums">
+            {formatInr(paise)}
+          </span>
+        </div>
+        <div className="flex items-center justify-end gap-2">
+          <button type="button" onClick={onDone} className={quiet}>
+            Cancel
+          </button>
+          <button
+            type="submit"
+            disabled={!ready || saving}
+            className={cn(primary, "min-w-32")}
+          >
+            {saving ? "Saving" : "Save payment"}
+          </button>
+        </div>
+      </div>
+    </form>
   );
 }

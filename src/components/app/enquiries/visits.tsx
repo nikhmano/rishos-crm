@@ -1,5 +1,6 @@
 "use client";
 
+import { usePhone } from "@/lib/use-phone";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useQuery } from "convex/react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
@@ -63,7 +64,10 @@ function title(days: string[]): string {
 
 export function Visits() {
   const { openNew } = useLeadPanel();
-  const [view, setView] = useState<View>("week");
+  const [picked, setView] = useState<View>("week");
+  // A phone shows one day at a time and scrolls as a page, never sideways.
+  const phone = usePhone();
+  const view: View = phone ? "day" : picked;
   const [anchor, setAnchor] = useState(today);
   const [now, setNow] = useState(() => ({ day: today(), mins: nowMinutes() }));
   useEffect(() => {
@@ -98,6 +102,10 @@ export function Visits() {
     const el = body.current;
     if (!el) return;
     const fit = () => {
+      if (window.matchMedia("(max-width: 767px)").matches) {
+        el.style.height = "";
+        return;
+      }
       const top = el.getBoundingClientRect().top + window.scrollY;
       const below =
         document.documentElement.scrollHeight -
@@ -107,7 +115,7 @@ export function Visits() {
     fit();
     window.addEventListener("resize", fit);
     return () => window.removeEventListener("resize", fit);
-  }, [view]);
+  }, [view, phone]);
 
   useEffect(() => {
     const el = body.current;
@@ -155,7 +163,7 @@ export function Visits() {
         <div
           role="radiogroup"
           aria-label="View"
-          className="flex rounded-xl border border-line p-1"
+          className="hidden rounded-xl border border-line p-1 md:flex"
         >
           {(["day", "week"] as const).map((v) => (
             <button
@@ -178,7 +186,7 @@ export function Visits() {
       </div>
 
       {/* Calendar */}
-      <div className="mt-5 overflow-x-auto rounded-2xl border border-line">
+      <div className="mt-5 rounded-2xl border border-line md:overflow-x-auto">
         <div className={cn(view === "week" && "min-w-[820px]")}>
           {/* Day headers */}
           {/* Same gutter as the scrolling body below, so the columns line up. */}
@@ -224,7 +232,7 @@ export function Visits() {
           </div>
 
           {/* Time grid, scrolling inside the card */}
-          <div ref={body} className="overflow-y-auto [scrollbar-gutter:stable]">
+          <div ref={body} className="md:overflow-y-auto md:[scrollbar-gutter:stable]">
             <div
               className="relative grid"
               style={{

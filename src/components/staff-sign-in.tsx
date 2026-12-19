@@ -348,7 +348,7 @@ export function StaffSignIn() {
                         transition: { delay: 0.15, duration: 0.25 },
                       }}
                       exit={{ opacity: 0, transition: { duration: 0.15 } }}
-                      className="absolute top-0 left-0 z-10 -mt-2 -ml-2 inline-flex cursor-pointer items-center gap-1 rounded-full px-2.5 py-1.5 text-[14px] font-semibold text-white transition-colors hover:bg-white/15 focus-visible:ring-2 focus-visible:ring-white/60 focus-visible:outline-none sm:-mt-4 sm:-ml-4"
+                      className="absolute top-0 left-0 z-10 -mt-2 -ml-2 inline-flex cursor-pointer items-center gap-1 rounded-full px-2.5 py-1.5 text-[14px] font-semibold text-white transition-colors hover:bg-white/15 sm:-mt-4 sm:-ml-4"
                     >
                       <ChevronLeft className="size-4" aria-hidden />
                       Not you?
@@ -458,7 +458,7 @@ export function StaffSignIn() {
                               disabled={busy}
                               aria-label={k === "del" ? "Delete last digit" : k}
                               className={cn(
-                                "grid size-[54px] cursor-pointer place-items-center rounded-full text-white transition-[background-color,transform] duration-150 select-none focus-visible:ring-2 focus-visible:ring-white/70 focus-visible:outline-none active:scale-95 disabled:cursor-default sm:size-[58px]",
+                                "grid size-[54px] cursor-pointer place-items-center rounded-full text-white transition-[background-color,transform] duration-150 select-none active:scale-95 disabled:cursor-default sm:size-[58px]",
                                 k === "del"
                                   ? "hover:bg-white/12 active:bg-white/20"
                                   : "bg-white/14 font-heading text-[24px] font-medium tabular-nums hover:bg-white/24 active:bg-white/34",
@@ -539,7 +539,7 @@ function FaceTile({
       onClick={onPick}
       onKeyDown={onKey}
       className={cn(
-        "group flex w-1/3 cursor-pointer flex-col items-center gap-2 rounded-[16px] px-1 pt-2 pb-1.5 text-center outline-none select-none transition-[opacity,background-color] duration-[300ms,120ms] hover:bg-white/12 focus-visible:ring-2 focus-visible:ring-white/60 sm:w-1/4",
+        "group flex w-1/3 cursor-pointer flex-col items-center gap-2 rounded-[16px] px-1 pt-2 pb-1.5 text-center outline-none select-none transition-[opacity,background-color] duration-[300ms,120ms] hover:bg-white/12 sm:w-1/4",
         open && !on && "opacity-0",
       )}
       // Only the fade back in after "Not you?" is staggered; the hover is instant.

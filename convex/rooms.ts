@@ -57,6 +57,7 @@ function staysOf(bookings: Enriched[]) {
       status: b.status,
       roomId: b.rooms?.find((r) => r.petId === p._id)?.roomId ?? null,
       bookedAt: b._creationTime,
+      checkedInAt: b.checkedInAt ?? null,
     })),
   );
 }

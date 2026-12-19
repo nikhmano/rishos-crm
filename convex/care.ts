@@ -1,5 +1,6 @@
 import { ConvexError, v } from "convex/values";
 import { mutation } from "./_generated/server";
+import { internal } from "./_generated/api";
 import { requireStaff } from "./lib/auth";
 import { isIsoDate } from "./lib/dates";
 import { slotValidator } from "./schema";
@@ -34,7 +35,9 @@ export const toggle = mutation({
       await ctx.db.delete("careLogs", done._id);
       return false;
     }
-    await ctx.db.insert("careLogs", { ...args, staffId: me.id, staffName: me.name });
+    const id = await ctx.db.insert("careLogs", { ...args, staffId: me.id, staffName: me.name });
+    // A short wait, so a tick undone by mistake never reaches the parent.
+    await ctx.scheduler.runAfter(30_000, internal.push.careDone, { careLogId: id });
     return true;
   },
 });

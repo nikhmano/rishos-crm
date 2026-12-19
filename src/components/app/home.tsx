@@ -1,10 +1,13 @@
 "use client";
 
-import { useRef, useState } from "react";
+import Link from "next/link";
+import { useEffect, useRef, useState } from "react";
 import { useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import type { DateRange } from "react-day-picker";
-import { Eye, EyeOff } from "lucide-react";
+import { ArrowDown, Cat, Dog, Eye, EyeOff, FileDown } from "lucide-react";
+import { outline } from "./enquiries/shared";
+import { motion, useReducedMotion } from "motion/react";
 import { api } from "@/convex/_generated/api";
 import { Calendar } from "@/components/ui/calendar";
 import {
@@ -24,6 +27,14 @@ import { cn } from "@/lib/utils";
 import { Shimmer } from "./kit";
 import { Odometer } from "./odometer";
 import { useMe } from "./me";
+import { Moving } from "@/components/still";
+
+// The greeting tucks up and shrinks a little as the page scrolls.
+const SLIDE = { duration: 0.32, ease: [0.22, 1, 0.36, 1] } as const;
+import { MonthReport } from "./month-report";
+import { ParentMix } from "./parent-mix";
+import { VisitApprovals } from "./visit-approvals";
+import { PetLink } from "@/components/app/pet-link";
 
 type Board = FunctionReturnType<typeof api.today.board>;
 type Stay = Board["here"][number];
@@ -44,35 +55,6 @@ const unroll =
   "origin-top data-open:animate-[menu-unroll_280ms_cubic-bezier(0.16,1,0.3,1)]! data-closed:animate-[menu-roll-up_160ms_ease-in_forwards]!";
 
 /** One thin bar split into parts. Shows an empty track when there's nothing yet. */
-function SplitBar({
-  parts,
-}: {
-  parts: { value: number; color: string; label: string }[];
-}) {
-  const total = parts.reduce((n, p) => n + p.value, 0);
-  return (
-    <div
-      className="flex h-2 w-full gap-[3px] overflow-hidden rounded-full bg-surface-2"
-      aria-hidden
-    >
-      {total > 0 &&
-        parts
-          .filter((p) => p.value > 0)
-          .map((p) => (
-            <span
-              key={p.label}
-              className="h-full rounded-full transition-[flex-grow] duration-700 ease-out"
-              style={{
-                flexGrow: p.value,
-                flexBasis: 0,
-                backgroundColor: p.color,
-              }}
-            />
-          ))}
-    </div>
-  );
-}
-
 const Swatch = ({ color }: { color: string }) => (
   <span
     className="inline-block size-2 shrink-0 rounded-[2px]"
@@ -87,15 +69,111 @@ const Swatch = ({ color }: { color: string }) => (
 export function Home() {
   const me = useMe();
   const date = today();
+  // True once the page has scrolled past the greeting's resting place.
+  const mark = useRef<HTMLDivElement>(null);
+  const [pinned, setPinned] = useState(false);
+  const [phone, setPhone] = useState(false);
+  useEffect(() => {
+    const el = mark.current;
+    if (!el) return;
+    // Phones have the logo bar on top (4rem plus the notch); wide screens don't.
+    const phone = !window.matchMedia("(min-width: 768px)").matches;
+    setPhone(phone);
+    const observer = new IntersectionObserver(
+      ([entry]) => setPinned(!entry.isIntersecting),
+      { rootMargin: phone ? "-65px 0px 0px 0px" : "0px" },
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+  // Money starts hidden on every visit; whoever is looking chooses to reveal it.
+  const [shown, setShown] = useState(false);
+  // The wheels roll only for the eye button. Opening the screen, changing the
+  // period or a live update just shows the new figure in place.
+  const [rolling, setRolling] = useState(false);
+  const settle = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const toggleShown = () => {
+    clearTimeout(settle.current);
+    setRolling(true);
+    setShown((v) => !v);
+    // Long enough for the last wheel to stop.
+    settle.current = setTimeout(() => setRolling(false), 1800);
+  };
 
   return (
-    <main className="animate-in fade-in mx-auto w-full max-w-[1120px] px-5 pt-10 pb-20 duration-500 sm:px-8 lg:pt-16">
-      <h1 className="font-heading text-[28px] leading-tight font-semibold tracking-[-0.025em] text-ink sm:text-[34px]">
-        {greeting()}, {me.name}
-      </h1>
+    <main className="mx-auto w-full max-w-[1120px] px-5 pt-4 pb-20 sm:px-8 lg:pt-8">
+      {/* The greeting stays pinned at the top while the rest scrolls under it,
+          a little smaller once the page moves. On phones it sits just under the
+          bar with the logo. The bar keeps its size, so nothing below it jumps. */}
+      <div ref={mark} aria-hidden className="h-px" />
+      <Moving>
+        <motion.div
+          initial={false}
+          animate={{ y: pinned ? (phone ? -14 : -20) : 0 }}
+          transition={SLIDE}
+          className="sticky top-[calc(4rem+1px+env(safe-area-inset-top))] z-20 -mx-5 flex items-center justify-between gap-4 bg-app px-5 pt-6 pb-3 sm:-mx-8 sm:px-8 md:top-0 lg:pt-8 lg:pb-4 print:static"
+        >
+          <motion.h1
+            initial={false}
+            animate={{ scale: pinned ? 0.82 : 1 }}
+            transition={SLIDE}
+            className="origin-left font-heading text-[28px] leading-tight font-semibold tracking-[-0.025em] text-ink sm:text-[34px]"
+          >
+            {greeting()}, {me.name}
+          </motion.h1>
+          {me.access === "admin" && (
+            // Saves the page as a PDF through the browser's print sheet.
+            // Visits approval, the menus and buttons stay out of it.
+            <button
+              type="button"
+              onClick={() => window.print()}
+              className={cn(outline, "shrink-0 gap-2 print:hidden")}
+            >
+              <FileDown className="size-4" />
+              <span className="max-sm:hidden">Download PDF</span>
+            </button>
+          )}
+        </motion.div>
+      </Moving>
 
-      {me.access === "admin" && <Earnings date={date} />}
-      <Today date={date} spaced={me.access === "admin"} />
+      {/* Wide screens: money on the left, today's flow on the right. */}
+      <div
+        className={cn(
+          me.access === "admin" &&
+            "lg:grid lg:grid-cols-[minmax(0,1fr)_300px] lg:gap-14",
+        )}
+      >
+        {me.access === "admin" ? (
+          <>
+            {/* Both columns run to the same bottom line on wide screens. */}
+            <div className="lg:flex lg:flex-col">
+              <Earnings
+                date={date}
+                shown={shown}
+                rolling={rolling}
+                toggleShown={toggleShown}
+              />
+              <div className="lg:flex-1" />
+              <VisitApprovals className="mt-14 max-w-[680px]" />
+            </div>
+            <Today date={date} spaced />
+          </>
+        ) : (
+          <>
+            <Today date={date} spaced={false} />
+            <VisitApprovals className="mt-14 max-w-[360px]" />
+          </>
+        )}
+      </div>
+
+      {me.access === "admin" && (
+        <MonthReport
+          date={date}
+          shown={shown}
+          rolling={rolling}
+          onShow={toggleShown}
+        />
+      )}
     </main>
   );
 }
@@ -146,25 +224,20 @@ const toIso = (d: Date) =>
 const monthBefore = (d: Date) => new Date(d.getFullYear(), d.getMonth() - 1, 1);
 
 const DOG = "#f2c230";
-/** What a hidden amount shows: the same number of wheels whatever the figure, so its size isn't given away. */
-const MASK = "••••";
 const CAT = "#e6e6ea";
 
-function Earnings({ date }: { date: string }) {
+function Earnings({
+  date,
+  shown,
+  rolling,
+  toggleShown,
+}: {
+  date: string;
+  shown: boolean;
+  rolling: boolean;
+  toggleShown: () => void;
+}) {
   const [period, setPeriod] = useState<Period>("month");
-  // Money starts hidden on every visit; whoever is looking chooses to reveal it.
-  const [shown, setShown] = useState(false);
-  // The wheels roll only for the eye button. Opening the screen, changing the
-  // period or a live update just shows the new figure in place.
-  const [rolling, setRolling] = useState(false);
-  const settle = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const toggleShown = () => {
-    clearTimeout(settle.current);
-    setRolling(true);
-    setShown((v) => !v);
-    // Long enough for the last wheel to stop.
-    settle.current = setTimeout(() => setRolling(false), 1800);
-  };
   const [custom, setCustom] = useState<Range>({
     from: addDays(date, -6),
     to: date,
@@ -225,7 +298,7 @@ function Earnings({ date }: { date: string }) {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-1.5">
           <h2 id="earnings" className="text-[14px] font-medium text-ink-soft">
-            Earnings
+            Money collected
           </h2>
           <button
             type="button"
@@ -233,7 +306,7 @@ function Earnings({ date }: { date: string }) {
             aria-pressed={shown}
             aria-label={shown ? "Hide amounts" : "Show amounts"}
             title={shown ? "Hide amounts" : "Show amounts"}
-            className="grid size-8 cursor-pointer place-items-center rounded-lg text-ink-soft transition-colors hover:bg-surface-2 hover:text-ink focus-visible:ring-2 focus-visible:ring-sunflower/60 focus-visible:outline-none"
+            className="grid size-8 cursor-pointer place-items-center rounded-lg text-ink-soft transition-colors hover:bg-surface-2 hover:text-ink"
           >
             {shown ? (
               <EyeOff className="size-[17px]" />
@@ -327,108 +400,318 @@ function Earnings({ date }: { date: string }) {
         </div>
       ) : (
         <>
-          <p className="mt-3 flex flex-wrap items-baseline gap-x-4 gap-y-1">
-            <span className="font-heading text-[64px] leading-none font-semibold tracking-[-0.045em] text-ink tabular-nums sm:text-[84px]">
-              <span className="mr-1 align-[0.32em] text-[0.42em] font-medium tracking-normal text-ink-soft">
-                ₹
-              </span>
-              <Odometer
-                still={!rolling}
-                value={shown ? rupees(earnings.totalPaise) : MASK}
-                label={
-                  shown ? `₹${rupees(earnings.totalPaise)}` : "Amount hidden"
-                }
-              />
-            </span>
-            <span className="text-[15px] text-ink-soft">
-              from {plural(earnings.pets, "pet", "pets")}
-            </span>
-          </p>
-
-          <div className="mt-8">
-            <SplitBar
-              parts={[
-                // Hidden: the bar stays an empty track, so the split gives nothing away.
-                {
-                  label: "Dogs",
-                  value: shown ? earnings.dogsPaise : 0,
-                  color: DOG,
-                },
-                {
-                  label: "Cats",
-                  value: shown ? earnings.catsPaise : 0,
-                  color: CAT,
-                },
-                {
-                  label: "Other",
-                  value: shown ? earnings.otherPaise : 0,
-                  color: "#6b6b73",
-                },
-              ]}
-            />
-            <dl className="mt-4 flex flex-wrap gap-x-10 gap-y-3 text-[14px]">
-              <Share
-                still={!rolling}
-                shown={shown}
-                color={DOG}
-                label="Dogs"
-                paise={earnings.dogsPaise}
-                who={plural(earnings.dogs, "dog", "dogs")}
-              />
-              <Share
-                still={!rolling}
-                shown={shown}
-                color={CAT}
-                label="Cats"
-                paise={earnings.catsPaise}
-                who={plural(earnings.cats, "cat", "cats")}
-              />
-              {earnings.otherPaise > 0 && (
-                <Share
+          {/* The top padding keeps room for the note while hidden too, so revealing moves nothing. */}
+          <div className="mt-3 pt-16 sm:pt-9">
+            {shown ? (
+              <p className="relative inline-block font-heading text-[64px] leading-none font-semibold tracking-[-0.045em] text-ink tabular-nums sm:text-[84px]">
+                <span className="mr-1 align-[0.32em] text-[0.42em] font-medium tracking-normal text-ink-soft">
+                  ₹
+                </span>
+                <Odometer
+                  moving
                   still={!rolling}
-                  shown={shown}
-                  color="#6b6b73"
-                  label="Other"
-                  paise={earnings.otherPaise}
-                  who={plural(earnings.otherPets, "pet", "pets")}
+                  value={rupees(earnings.totalPaise)}
+                  label={`₹${rupees(earnings.totalPaise)}`}
                 />
-              )}
-            </dl>
+                <HandNote
+                  late={rolling}
+                  text={
+                    earnings.refundsPaise > 0
+                      ? `₹${rupees(earnings.receivedPaise)} received, ₹${rupees(earnings.refundsPaise)} refunded`
+                      : `paid for ${plural(earnings.pets, "pet", "pets")}`
+                  }
+                />
+              </p>
+            ) : (
+              // Same height as the figure, so nothing below moves when it's revealed.
+              <HiddenNote />
+            )}
           </div>
+
+          <PetTree
+            shown={shown}
+            still={!rolling}
+            pets={earnings.pets}
+            branches={[
+              {
+                key: "dogs",
+                label: plural(earnings.dogs, "dog", "dogs"),
+                paise: earnings.dogsPaise,
+                color: DOG,
+                show: earnings.dogs > 0 || earnings.dogsPaise > 0,
+              },
+              {
+                key: "cats",
+                label: plural(earnings.cats, "cat", "cats"),
+                paise: earnings.catsPaise,
+                color: CAT,
+                show: earnings.cats > 0 || earnings.catsPaise > 0,
+              },
+              {
+                key: "other",
+                label: "Packs and advances",
+                paise: earnings.otherPaise,
+                color: "#6b6b73",
+                show: earnings.otherPaise > 0,
+                loose: true,
+              },
+            ]}
+          />
+
+          <RevenueGraph
+            from={range.from === LIFETIME_FROM ? undefined : range.from}
+            to={range.to}
+            byDay={earnings.byDay}
+            shown={shown}
+          />
         </>
       )}
     </section>
   );
 }
 
-function Share({
-  still,
-  shown,
-  color,
-  label,
-  paise,
-  who,
-}: {
-  still: boolean;
-  shown: boolean;
-  color: string;
+/**
+ * A note scribbled above the total. The words are written in left to right,
+ * then an arrow draws itself from them down onto the end of the number.
+ * `late` waits for the number's wheels to finish spinning.
+ */
+function HandNote({ text, late }: { text: string; late: boolean }) {
+  const reduce = useReducedMotion();
+  const start = late ? 1.1 : 0.5;
+  const write = Math.min(1.4, 0.35 + text.length * 0.03);
+  const draw = (delay: number, duration: number) =>
+    reduce
+      ? { duration: 0 }
+      : { delay, duration, ease: [0.65, 0, 0.35, 1] as const };
+  const stroke = (d: string, delay: number, duration: number) => (
+    <motion.path
+      d={d}
+      // A round-capped line of zero length still paints a dot, so each
+      // stroke stays invisible until the moment it starts drawing.
+      initial={reduce ? false : { pathLength: 0, opacity: 0 }}
+      animate={{ pathLength: 1, opacity: 1 }}
+      transition={
+        reduce
+          ? { duration: 0 }
+          : { ...draw(delay, duration), opacity: { delay, duration: 0.01 } }
+      }
+    />
+  );
+  const arrow = (
+    className: string,
+    box: string,
+    line: string,
+    head: string,
+  ) => (
+    <svg
+      viewBox={box}
+      className={cn("absolute text-sunflower", className)}
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2.2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden
+    >
+      {stroke(line, start + write, 0.45)}
+      {stroke(head, start + write + 0.4, 0.2)}
+    </svg>
+  );
+  return (
+    // Wide screens: above and just past the figure's end, the arrow leaving the
+    // start of the words and curling down-left onto the last digits.
+    // Phones have no room there, so the words sit above the figure, ending at
+    // its last digit, and the arrow curls down from their end instead.
+    <span className="absolute right-3 bottom-full mb-2 w-max max-w-[13rem] -rotate-3 text-right font-hand text-[22px] leading-[0.95] font-medium tracking-normal text-ink-soft sm:right-auto sm:left-full sm:ml-12 sm:max-w-none sm:text-left sm:text-[26px]">
+      <motion.span
+        className="block"
+        // The clip runs a little past the box so Caveat's loops aren't cut off.
+        initial={
+          reduce ? false : { clipPath: "inset(-0.4em 100% -0.4em -0.4em)" }
+        }
+        animate={{ clipPath: "inset(-0.4em -0.4em -0.4em -0.4em)" }}
+        transition={draw(start, write)}
+      >
+        {text}
+      </motion.span>
+      {arrow(
+        "top-1 left-full ml-0.5 h-11 w-11 sm:hidden",
+        "0 0 50 50",
+        "M4 8 C 30 2, 44 20, 22 44",
+        "M22 33 L 22 44 L 33 42",
+      )}
+      {/* Leaves the first word sideways, swings down, and ends on the side of the last digit. */}
+      {arrow(
+        "top-0.5 right-full mr-1 hidden h-[62px] w-11 sm:block",
+        "0 0 50 70",
+        "M48 12 C 22 12, 30 58, 4 58",
+        "M12 51 L 4 58 L 12 65",
+      )}
+    </span>
+  );
+}
+
+const NOTE = "oops, money is hidden :)";
+
+/**
+ * Shown in place of the total while money is hidden. The letters rise in one
+ * after another, out of a blur, every time it appears. The face comes last
+ * with a small tilt, like a wink.
+ */
+function HiddenNote() {
+  const reduce = useReducedMotion();
+  // The face ":)" moves as one piece.
+  const chars = [...NOTE.slice(0, -2), NOTE.slice(-2)];
+  return (
+    // Same height as the figure, so nothing below moves when it's revealed.
+    <span className="flex h-16 items-center font-heading text-[28px] font-semibold tracking-[-0.02em] whitespace-pre text-ink-soft sm:h-[84px] sm:text-[36px]">
+      <span className="sr-only">{NOTE}</span>
+      <span aria-hidden>
+        {chars.map((ch, i) => {
+          const face = i === chars.length - 1;
+          return (
+            <motion.span
+              key={i}
+              className={cn("inline-block", face && "text-sunflower")}
+              initial={
+                reduce
+                  ? false
+                  : { opacity: 0, y: "0.45em", filter: "blur(6px)" }
+              }
+              animate={{
+                opacity: 1,
+                y: 0,
+                filter: "blur(0px)",
+                rotate: face && !reduce ? [0, 0, -14, 6, 0] : 0,
+              }}
+              transition={{
+                delay: i * 0.028,
+                duration: 0.5,
+                ease: [0.16, 1, 0.3, 1],
+                rotate: face
+                  ? { delay: chars.length * 0.028 + 0.25, duration: 0.7 }
+                  : undefined,
+              }}
+            >
+              {ch}
+            </motion.span>
+          );
+        })}
+      </span>
+    </span>
+  );
+}
+
+type Branch = {
+  key: string;
   label: string;
   paise: number;
-  who: string;
+  color: string;
+  show: boolean;
+  /** Money not tied to a dog or a cat: drawn with a dashed line and box. */
+  loose?: boolean;
+};
+
+/**
+ * Where the money came from, drawn as a split: one box for all the pets on
+ * the left, and a curved line out to a box for each kind on the right.
+ */
+function PetTree({
+  pets,
+  branches,
+  shown,
+  still,
+}: {
+  pets: number;
+  branches: Branch[];
+  shown: boolean;
+  still: boolean;
 }) {
+  const reduce = useReducedMotion();
+  const live = branches.filter((b) => b.show);
+  if (live.length === 0) return null;
+  // Each box on the right takes an equal share of the height, so its middle
+  // sits at (i + 0.5) / n of the way down. The lines end there.
+  const mid = (i: number) => ((i + 0.5) / live.length) * 100;
+
   return (
-    <div className="flex items-center gap-2.5">
-      <Swatch color={color} />
-      <dt className="text-ink-soft">{label}</dt>
-      <dd className="font-semibold text-ink tabular-nums">
-        ₹
-        <Odometer
-          still={still}
-          value={shown ? rupees(paise) : MASK}
-          label={shown ? `₹${rupees(paise)}` : "hidden"}
-        />
-      </dd>
-      <dd className="text-ink-soft">from {who}</dd>
+    <div className="mt-10 grid max-w-[680px] grid-cols-[auto_minmax(56px,1fr)_minmax(0,auto)] items-center">
+      <div className="rounded-xl border border-line px-4 py-3 sm:px-5 sm:py-4">
+        <p className="font-heading text-[28px] leading-none font-semibold tracking-[-0.03em] text-ink tabular-nums sm:text-[34px]">
+          <Odometer value={String(pets)} label={String(pets)} delay={0.15} />
+        </p>
+        <p className="mt-1.5 text-[13px] text-ink-soft">
+          {pets === 1 ? "pet paid for" : "pets paid for"}
+        </p>
+      </div>
+
+      {/* The lines are laid over this cell, which takes the height of the boxes
+          on the right, so each line ends exactly at the middle of its box. */}
+      <div className="relative self-stretch">
+        <svg
+          viewBox="0 0 100 100"
+          preserveAspectRatio="none"
+          className="absolute inset-0 h-full w-full overflow-visible"
+          fill="none"
+          aria-hidden
+        >
+          {live.map((b, i) => (
+            <path
+              key={b.key}
+              // Leaves the pets box flat, bends, and arrives flat at its box.
+              d={`M0 50 C 45 50, 50 ${mid(i)}, 100 ${mid(i)}`}
+              stroke={b.color}
+              strokeOpacity={b.loose ? 0.8 : 0.9}
+              strokeWidth={1.75}
+              strokeDasharray={b.loose ? "5 5" : undefined}
+              strokeLinecap="round"
+              vectorEffect="non-scaling-stroke"
+            />
+          ))}
+        </svg>
+      </div>
+
+      <ul className="grid auto-rows-fr">
+        {live.map((b, i) => (
+          <motion.li
+            key={b.key}
+            className="py-1.5"
+            initial={reduce ? false : { opacity: 0, x: -8 }}
+            animate={{ opacity: 1, x: 0 }}
+            transition={{
+              delay: 0.75 + i * 0.15,
+              duration: 0.45,
+              ease: [0.16, 1, 0.3, 1],
+            }}
+          >
+            <div
+              className={cn(
+                "flex h-full items-center gap-3 rounded-xl border px-3.5 py-2.5 sm:px-4",
+                b.loose ? "border-dashed border-line" : "border-line",
+              )}
+            >
+              <span
+                className="h-7 w-1 shrink-0 rounded-full"
+                style={{ backgroundColor: b.color }}
+              />
+              <div className="min-w-0">
+                <p className="truncate text-[13px] text-ink-soft">{b.label}</p>
+                {shown && (
+                  <p className="mt-0.5 font-semibold text-ink tabular-nums">
+                    ₹
+                    <Odometer
+                      moving
+                      still={still}
+                      value={rupees(b.paise)}
+                      label={`₹${rupees(b.paise)}`}
+                    />
+                  </p>
+                )}
+              </div>
+            </div>
+          </motion.li>
+        ))}
+      </ul>
     </div>
   );
 }
@@ -441,16 +724,26 @@ const COMING = "#f2c230";
 const STAYING = "#e6e6ea";
 const GOING = "#6b6b73";
 
-type Row = { stay: Stay; status: "coming" | "going" | "staying" | "gone" };
+type Row = {
+  stay: Stay;
+  status: "coming" | "going" | "staying" | "gone" | "late";
+};
 
 function Today({ date, spaced }: { date: string; spaced: boolean }) {
   const board = useQuery(api.today.board, { date });
 
   const rows: Row[] = board
     ? [
-        ...board.arriving.map((stay) => ({ stay, status: "coming" as const })),
+        ...board.arriving.map((stay) => ({
+          stay,
+          status: stay.checkIn < date ? ("late" as const) : ("coming" as const),
+        })),
+        // Stays that should have ended before today are not today's numbers.
         ...board.here
-          .filter((b) => b.checkOut <= date)
+          .filter((b) => b.checkOut < date)
+          .map((stay) => ({ stay, status: "late" as const })),
+        ...board.here
+          .filter((b) => b.checkOut === date)
           .map((stay) => ({ stay, status: "going" as const })),
         ...board.here
           .filter((b) => b.checkOut > date)
@@ -462,68 +755,385 @@ function Today({ date, spaced }: { date: string; spaced: boolean }) {
     rows
       .filter((r) => s.includes(r.status))
       .reduce((n, r) => n + r.stay.pets.length, 0);
+  // Pets of one kind in the stays with these statuses.
+  const kind = (species: "dog" | "cat", ...s: Row["status"][]) =>
+    rows
+      .filter((r) => s.includes(r.status))
+      .reduce(
+        (n, r) => n + r.stay.pets.filter((p) => p.species === species).length,
+        0,
+      );
+  // The pets behind a box, for when it's opened.
+  const who = (...s: Row["status"][]): PetLine[] =>
+    rows
+      .filter((r) => s.includes(r.status))
+      .flatMap((r) =>
+        r.stay.pets.map((p) => ({
+          key: `${r.stay._id}-${p._id}`,
+          stayId: r.stay._id,
+          petId: p._id,
+          name: p.name,
+          species: p.species,
+          owner: r.stay.customer.name,
+          when:
+            r.status === "coming"
+              ? "arriving"
+              : r.status === "staying"
+                ? `till ${dayLabel(r.stay.checkOut)}`
+                : r.status === "gone"
+                  ? "went home"
+                  : "going home",
+        })),
+      );
   const coming = count("coming");
   const staying = count("staying");
   const going = count("going", "gone");
   const total = coming + staying + going;
+  const today: Row["status"][] = ["coming", "staying", "going", "gone"];
+  const stages: StageProps[] = [
+    {
+      label: "Pets today",
+      pets: who(...today),
+      count: total,
+      dogs: kind("dog", ...today),
+      cats: kind("cat", ...today),
+    },
+    {
+      label: "Coming",
+      pets: who("coming"),
+      count: coming,
+      dogs: kind("dog", "coming"),
+      cats: kind("cat", "coming"),
+      color: COMING,
+    },
+    {
+      label: "Staying",
+      pets: who("staying"),
+      count: staying,
+      dogs: kind("dog", "staying"),
+      cats: kind("cat", "staying"),
+      color: STAYING,
+    },
+    {
+      label: "Going home",
+      pets: who("going", "gone"),
+      count: going,
+      dogs: kind("dog", "going", "gone"),
+      cats: kind("cat", "going", "gone"),
+      color: GOING,
+    },
+  ];
 
   return (
     <section
       aria-labelledby="today"
-      className={cn(spaced ? "mt-16 border-t border-line pt-12" : "mt-14")}
+      className={cn(
+        spaced
+          ? "mt-16 border-t border-line pt-12 lg:mt-14 lg:flex lg:flex-col lg:border-t-0 lg:pt-0"
+          : "mt-14",
+      )}
     >
       <h2 id="today" className="text-[14px] font-medium text-ink-soft">
         Today
       </h2>
 
       {board === undefined ? (
-        <div className="mt-5 grid gap-6">
-          <Shimmer className="h-[84px] rounded-xl" />
-          <Shimmer className="h-2 rounded-full" />
-        </div>
+        <Shimmer className="mt-5 h-[392px] max-w-[360px] rounded-xl" />
       ) : (
         <>
-          <dl className="mt-5 grid grid-cols-2 gap-y-8 sm:grid-cols-4">
-            <Stat label="Pets today" value={total} />
-            <Stat label="Coming" value={coming} color={COMING} />
-            <Stat label="Staying" value={staying} color={STAYING} />
-            <Stat label="Going home" value={going} color={GOING} />
-          </dl>
+          <ol className="mt-5 grid max-w-[360px]">
+            {stages.map((st, i) => (
+              <li key={st.label}>
+                {i > 0 && (
+                  <ArrowDown
+                    aria-hidden
+                    className="mx-auto my-2 size-5 text-ink-soft"
+                    strokeWidth={1.75}
+                  />
+                )}
+                <Stage {...st} />
+              </li>
+            ))}
+          </ol>
 
-          <div className="mt-8">
-            <SplitBar
-              parts={[
-                { label: "Coming", value: coming, color: COMING },
-                { label: "Staying", value: staying, color: STAYING },
-                { label: "Going", value: going, color: GOING },
-              ]}
-            />
-          </div>
+          <div className="lg:flex-1" />
+          <ParentMix date={date} />
         </>
       )}
     </section>
   );
 }
 
-function Stat({
-  label,
-  value,
-  color,
-}: {
+type PetLine = {
+  key: string;
+  stayId: string;
+  petId: string;
+  name: string;
+  species: string;
+  owner: string;
+  when: string;
+};
+
+const dayLabel = (d: string) =>
+  `${Number(d.slice(8))} ${MONTHS[Number(d.slice(5, 7)) - 1]}`;
+
+type StageProps = {
   label: string;
-  value: number;
+  pets: PetLine[];
+  count: number;
+  dogs: number;
+  cats: number;
   color?: string;
-}) {
+};
+
+/** One step of the day: the pet count on the left, dogs and cats stacked on the right. */
+function Stage({ label, count, dogs, cats, color, pets }: StageProps) {
+  // Tap the box to see which pets these are.
+  const [open, setOpen] = useState(false);
   return (
-    // Label comes first for screen readers; the number sits on top visually.
-    <div className="flex flex-col-reverse justify-end gap-2.5 border-line sm:border-l sm:pl-6 sm:first:border-l-0 sm:first:pl-0">
-      <dt className="flex items-center gap-2 text-[14px] text-ink-soft">
-        {color && <Swatch color={color} />}
-        {label}
-      </dt>
-      <dd className="font-heading text-[44px] leading-none font-semibold tracking-[-0.04em] text-ink tabular-nums sm:text-[52px]">
-        {value}
-      </dd>
+    <div className="overflow-hidden rounded-xl border border-line">
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        disabled={pets.length === 0}
+        aria-expanded={open}
+        className="grid w-full grid-cols-[minmax(0,1fr)_116px] text-left enabled:cursor-pointer enabled:hover:bg-surface-2/40"
+      >
+        <div className="px-4 py-3.5">
+          <p className="font-heading text-[36px] leading-none font-semibold tracking-[-0.04em] text-ink tabular-nums">
+            {count}
+          </p>
+          <p className="mt-2 flex items-center gap-2 text-[14px] text-ink-soft">
+            {color && <Swatch color={color} />}
+            {label}
+          </p>
+        </div>
+        <div className="grid grid-rows-2 divide-y divide-line border-l border-line text-[14px]">
+          <div className="flex items-center gap-1.5 px-3">
+            <Dog
+              aria-hidden
+              className="size-4 shrink-0 text-ink-soft"
+              strokeWidth={1.75}
+            />
+            <span className="font-semibold text-ink tabular-nums">{dogs}</span>
+            <span className="text-ink-soft">{dogs === 1 ? "dog" : "dogs"}</span>
+          </div>
+          <div className="flex items-center gap-1.5 px-3">
+            <Cat
+              aria-hidden
+              className="size-4 shrink-0 text-ink-soft"
+              strokeWidth={1.75}
+            />
+            <span className="font-semibold text-ink tabular-nums">{cats}</span>
+            <span className="text-ink-soft">{cats === 1 ? "cat" : "cats"}</span>
+          </div>
+        </div>
+      </button>
+      {open && (
+        <ul className="divide-y divide-line border-t border-line">
+          {pets.map((p) => {
+            const Icon = p.species === "cat" ? Cat : Dog;
+            return (
+              <li key={p.key}>
+                <Link
+                  href={`/bookings/${p.stayId}`}
+                  className="flex items-center gap-3 px-4 py-2.5 hover:bg-surface-2/40"
+                >
+                  <Icon
+                    aria-hidden
+                    className="size-4 shrink-0 text-ink-soft"
+                    strokeWidth={1.75}
+                  />
+                  <span className="min-w-0 flex-1 truncate text-[14px]">
+                    <PetLink petId={p.petId} className="font-semibold text-ink">
+                      {p.name}
+                    </PetLink>
+                    <span className="ml-2 text-ink-soft">{p.owner}</span>
+                  </span>
+                  <span className="shrink-0 text-[12.5px] text-ink-soft">
+                    {p.when}
+                  </span>
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+
+const MONTHS = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec",
+];
+const dayMs = 86_400_000;
+const isoOf = (t: number) => new Date(t).toISOString().slice(0, 10);
+
+/**
+ * Money in over the picked range: one point a day, or a month for long
+ * ranges. The shape always shows; amounts only when they're revealed.
+ */
+function RevenueGraph({
+  from,
+  to,
+  byDay,
+  shown,
+}: {
+  from?: string;
+  to: string;
+  byDay: { date: string; paise: number }[];
+  shown: boolean;
+}) {
+  const start = from ?? byDay[0]?.date;
+  if (!start) return null;
+  const t0 = Date.parse(`${start}T00:00:00Z`);
+  const t1 = Date.parse(`${to}T00:00:00Z`);
+  const days = Math.round((t1 - t0) / dayMs) + 1;
+  if (days < 2) return null;
+
+  // Daily up to two months; past that, one point a month.
+  const monthly = days > 62;
+  const key = (d: string) => (monthly ? d.slice(0, 7) : d);
+  const sums = new Map<string, number>();
+  for (const d of byDay)
+    sums.set(key(d.date), (sums.get(key(d.date)) ?? 0) + d.paise);
+  const keys: string[] = [];
+  for (let t = t0; t <= t1; t += dayMs) {
+    const k = key(isoOf(t));
+    if (keys[keys.length - 1] !== k) keys.push(k);
+  }
+  const pts = keys.map((k) => ({ k, paise: Math.max(0, sums.get(k) ?? 0) }));
+  if (pts.length < 2) return null;
+
+  const top = Math.max(1, ...pts.map((p) => p.paise));
+  const total = pts.reduce((n, p) => n + p.paise, 0);
+  const best = pts.reduce((a, b) => (b.paise > a.paise ? b : a));
+  const label = (k: string) =>
+    monthly
+      ? `${MONTHS[Number(k.slice(5, 7)) - 1]} ${k.slice(2, 4)}`
+      : `${Number(k.slice(8))} ${MONTHS[Number(k.slice(5, 7)) - 1]}`;
+
+  const W = 600;
+  const H = 140;
+  const x = (i: number) => (i / (pts.length - 1)) * W;
+  const y = (p: number) => H - (p / top) * (H - 8);
+  // A soft curve through the points that never overshoots below zero.
+  const xy = pts.map((p, i) => [x(i), y(p.paise)] as const);
+  const line = xy
+    .map(([px, py], i) => {
+      if (i === 0) return `M${px.toFixed(1)} ${py.toFixed(1)}`;
+      const [qx, qy] = xy[i - 1];
+      const mx = ((qx + px) / 2).toFixed(1);
+      return `C${mx} ${qy.toFixed(1)}, ${mx} ${py.toFixed(1)}, ${px.toFixed(1)} ${py.toFixed(1)}`;
+    })
+    .join(" ");
+  const every = Math.ceil(pts.length / 6);
+
+  return (
+    <div className="mt-12 max-w-[680px]">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
+        <h3 className="text-[14px] font-medium text-ink-soft">Revenue trend</h3>
+        <p className="text-[13px] text-ink-soft">
+          {shown ? (
+            <>
+              Best {monthly ? "month" : "day"}{" "}
+              <span className="font-semibold text-ink">{label(best.k)}</span>, ₹
+              {rupees(best.paise)}
+              <span className="mx-2 text-line">|</span>
+              Avg ₹{rupees(Math.round(total / pts.length))} a{" "}
+              {monthly ? "month" : "day"}
+            </>
+          ) : (
+            <>
+              Best {monthly ? "month" : "day"}{" "}
+              <span className="font-semibold text-ink">{label(best.k)}</span>
+            </>
+          )}
+        </p>
+      </div>
+
+      <svg
+        viewBox={`0 0 ${W} ${H}`}
+        preserveAspectRatio="none"
+        className="mt-4 h-[140px] w-full overflow-visible"
+        aria-hidden
+      >
+        <defs>
+          <linearGradient id="revenue-fill" x1="0" x2="0" y1="0" y2="1">
+            <stop offset="0%" stopColor="#f2c230" stopOpacity="0.28" />
+            <stop offset="100%" stopColor="#f2c230" stopOpacity="0" />
+          </linearGradient>
+        </defs>
+        {[0.5, 1].map((g) => (
+          <line
+            key={g}
+            x1="0"
+            x2={W}
+            y1={H - g * (H - 8)}
+            y2={H - g * (H - 8)}
+            className="stroke-line"
+            strokeDasharray="3 4"
+            vectorEffect="non-scaling-stroke"
+          />
+        ))}
+        <line
+          x1="0"
+          x2={W}
+          y1={H}
+          y2={H}
+          className="stroke-line"
+          vectorEffect="non-scaling-stroke"
+        />
+        <path d={`${line} L${W} ${H} L0 ${H} Z`} fill="url(#revenue-fill)" />
+        <path
+          d={line}
+          fill="none"
+          stroke="#f2c230"
+          strokeWidth="2"
+          strokeLinejoin="round"
+          strokeLinecap="round"
+          vectorEffect="non-scaling-stroke"
+        />
+      </svg>
+
+      <div className="relative mt-2 h-4 text-[11.5px] text-ink-soft tabular-nums">
+        {pts.map((p, i) =>
+          (i % every === 0 && pts.length - 1 - i >= every * 0.75) ||
+          i === pts.length - 1 ? (
+            <span
+              key={p.k}
+              className={cn(
+                "absolute whitespace-nowrap",
+                i === 0
+                  ? "left-0"
+                  : i === pts.length - 1
+                    ? "right-0"
+                    : "-translate-x-1/2",
+              )}
+              style={
+                i === 0 || i === pts.length - 1
+                  ? undefined
+                  : { left: `${(i / (pts.length - 1)) * 100}%` }
+              }
+            >
+              {label(p.k)}
+            </span>
+          ) : null,
+        )}
+      </div>
     </div>
   );
 }

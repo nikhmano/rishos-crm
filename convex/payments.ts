@@ -6,7 +6,10 @@ import { requireAdmin } from "./lib/auth";
 import { isIsoDate, todayIst } from "./lib/dates";
 import { formatInr } from "./lib/money";
 import { OFFERS, PRICE_LIST, priceLines, type Line } from "./lib/prices";
+import { offerLine } from "./lib/offers";
 import { billLineValidator, paymentMethodValidator } from "./schema";
+import { creditOf } from "./refunds";
+import { invoicePaid } from "./invoices";
 
 export const MAX_PAISE = 10_00_000 * 100; // ₹10 lakh in one go is surely a typo
 
@@ -23,6 +26,8 @@ export const billArgs = v.object({
   offer: v.optional(
     v.union(...OFFERS.map((o) => v.literal(o.id))),
   ),
+  // One of the offers set up in Offers, on top of any grooming offer.
+  offerId: v.optional(v.id("offers")),
   stayPaise: v.optional(v.number()), // part or all of what's left on the stay
   customPaise: v.optional(v.number()), // anything not on the list
 });
@@ -103,6 +108,25 @@ export async function resolveBill(
   } catch (err) {
     throw new ConvexError(err instanceof Error ? err.message : "Bad bill.");
   }
+  if (bill.offerId) {
+    const offer = await ctx.db.get("offers", bill.offerId);
+    if (!offer) throw new ConvexError("That offer is gone.");
+    const customer = link.customerId
+      ? await ctx.db.get("customers", link.customerId)
+      : null;
+    try {
+      const line = offerLine(offer, result.lines, {
+        today: todayIst(),
+        tags: customer?.tags,
+      });
+      result = {
+        lines: [...result.lines, line],
+        totalPaise: result.totalPaise + line.amountPaise,
+      };
+    } catch (err) {
+      throw new ConvexError(err instanceof Error ? err.message : "Bad offer.");
+    }
+  }
   if (result.totalPaise <= 0)
     throw new ConvexError("Pick something to pay for.");
   if (result.totalPaise > MAX_PAISE)
@@ -134,6 +158,7 @@ function makeLookup(ctx: QueryCtx) {
     const known = pets.filter((p) => p !== null);
     return {
       bookingId: b._id,
+      customerId: b.customerId,
       owner: customer?.name ?? "Unknown owner",
       phone: customer?.phone ?? "",
       email: customer?.email ?? null,
@@ -208,10 +233,31 @@ export const received = query({
         const e = p.enquiryId
           ? await ctx.db.get("enquiries", p.enquiryId)
           : null;
+        const inv =
+          !b && p.invoiceId ? await ctx.db.get("invoices", p.invoiceId) : null;
+        // Not for a stay or an enquiry: an invoice, a pack, or anything else
+        // sold to a saved customer.
+        const buyerId = !b && !e ? (inv?.customerId ?? p.customerId) : undefined;
+        const buyer = buyerId ? await ctx.db.get("customers", buyerId) : null;
+        const invPets = inv
+          ? await Promise.all(inv.petIds.map((id) => ctx.db.get("pets", id)))
+          : [];
         return {
           ...p,
           booking: b ? await lookup(b) : null,
           enquiry: e ? enquiryInfo(e) : null,
+          invoice: inv ? { invoiceId: inv._id, number: inv.number } : null,
+          other:
+            !b && !e && (buyerId || p.items?.length)
+              ? {
+                  owner: buyer?.name ?? "Removed",
+                  phone: buyer?.phone ?? "",
+                  pets: invPets.filter((x) => x !== null).map((x) => x.name),
+                  what: (p.items ?? [])
+                    .filter((l) => l.amountPaise > 0)
+                    .map((l) => l.name),
+                }
+              : null,
         };
       }),
     );
@@ -236,18 +282,63 @@ export const balances = query({
       rows
         .filter((b) => b.status !== "cancelled")
         .map(async (b) => {
-          const paidPaise = await paidFor(ctx, b._id);
-          const info = await lookup(b);
+          const [paidPaise, info, bills] = await Promise.all([
+            paidFor(ctx, b._id),
+            lookup(b),
+            ctx.db
+              .query("invoices")
+              .withIndex("by_booking", (q) => q.eq("bookingId", b._id))
+              .take(20),
+          ]);
+          // Money is owed on a bill that's been issued. With no bill yet, a
+          // stay is owed once the pet has arrived; a draft alone isn't owed.
+          const issued = bills.filter((i) => i.status === "issued");
+          const billPaise =
+            bills.length > 0
+              ? issued.reduce((s, i) => s + i.totalPaise, 0)
+              : info.totalPaise;
+          const owed =
+            bills.length > 0 ? issued.length > 0 : b.status !== "booked";
           return {
             ...info,
+            totalPaise: billPaise,
             paidPaise,
             duePaise:
-              info.totalPaise === null
+              billPaise === null
                 ? null
-                : Math.max(0, info.totalPaise - paidPaise),
+                : owed
+                  ? Math.max(0, billPaise - paidPaise)
+                  : 0,
           };
         }),
     );
+  },
+});
+
+/** Issued invoices that aren't for a stay and still have money left on them. */
+export const openInvoices = query({
+  args: {},
+  handler: async (ctx) => {
+    await requireAdmin(ctx);
+    const rows = await ctx.db.query("invoices").order("desc").take(1000);
+    const out = [];
+    for (const inv of rows) {
+      if (inv.bookingId || inv.status !== "issued") continue;
+      const paidPaise = await invoicePaid(ctx, inv);
+      if (paidPaise >= inv.totalPaise) continue;
+      const customer = await ctx.db.get("customers", inv.customerId);
+      out.push({
+        invoiceId: inv._id,
+        number: inv.number,
+        issuedOn: inv.issuedOn ?? null,
+        owner: customer?.name ?? "Unknown owner",
+        phone: customer?.phone ?? "",
+        totalPaise: inv.totalPaise,
+        paidPaise,
+        duePaise: inv.totalPaise - paidPaise,
+      });
+    }
+    return out;
   },
 });
 
@@ -255,6 +346,8 @@ const paymentArgs = {
   // One of the two: the stay it's for, or the enquiry giving an advance.
   bookingId: v.optional(v.id("bookings")),
   enquiryId: v.optional(v.id("enquiries")),
+  // Or a stand-alone invoice, paid with a plain amount.
+  invoiceId: v.optional(v.id("invoices")),
   // Either a bill from the price list, which sets the amount, or a plain
   // amount (kept for Undo, which puts a payment back as it was).
   bill: v.optional(billArgs),
@@ -273,11 +366,32 @@ export const record = mutation({
     let link: {
       bookingId?: Id<"bookings">;
       enquiryId?: Id<"enquiries">;
+      invoiceId?: Id<"invoices">;
       customerId?: Id<"customers">;
     };
     let amountPaise: number;
     let items: Line[] | undefined = args.items;
-    if (args.bill) {
+    if (args.invoiceId) {
+      if (args.bookingId || args.enquiryId || args.bill)
+        throw new ConvexError("Pay the invoice on its own.");
+      const inv = await ctx.db.get("invoices", args.invoiceId);
+      if (!inv) throw new ConvexError("That invoice is gone.");
+      if (inv.status === "void") throw new ConvexError("That invoice was voided.");
+      // A booking's invoice is paid through the booking, like any stay.
+      link = inv.bookingId
+        ? { bookingId: inv.bookingId, customerId: inv.customerId }
+        : { invoiceId: inv._id, customerId: inv.customerId };
+      amountPaise = args.amountPaise ?? 0;
+      if (!Number.isInteger(amountPaise) || amountPaise <= 0)
+        throw new ConvexError("Enter an amount above zero.");
+      const left = Math.max(0, inv.totalPaise - (await invoicePaid(ctx, inv)));
+      if (amountPaise > left)
+        throw new ConvexError(
+          left === 0
+            ? "This invoice is already paid."
+            : `Only ${formatInr(left)} is left on this invoice.`,
+        );
+    } else if (args.bill) {
       const r = await resolveBill(ctx, args, args.bill);
       link = r.link;
       amountPaise = r.totalPaise;
@@ -306,6 +420,17 @@ export const record = mutation({
       throw new ConvexError("Pick the day it was paid.");
     if (args.paidOn > todayIst())
       throw new ConvexError("The payment day can't be in the future.");
+    if (args.method === "credit") {
+      if (!link.customerId)
+        throw new ConvexError("Only a saved customer can pay from credit.");
+      const credit = await creditOf(ctx, link.customerId);
+      if (amountPaise > credit)
+        throw new ConvexError(
+          credit === 0
+            ? "This customer has no credit."
+            : `They only have ${formatInr(credit)} in credit.`,
+        );
+    }
     const note = args.note?.trim();
     if (note && note.length > 300)
       throw new ConvexError("Keep the note short.");

@@ -10,13 +10,15 @@
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
   --font-heading: var(--font-display);
-  /* Signed-in app: dark only. pitch black, near-black cards, its own accents. */
-  --color-app: #000000;
-  --color-surface: #0e0e10;
-  --color-surface-2: #1a1a1d;
-  --color-ink: #f2f2f4;
-  --color-ink-soft: #9a9aa3;
-  --color-line: #222225;
+  --font-hand: var(--font-caveat);
+  /* Signed-in app: dark only. pitch black, near-black cards, its own accents.
+     Read through variables so a public page can switch to paper (see .paper). */
+  --color-app: var(--app);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-ink: var(--ink);
+  --color-ink-soft: var(--ink-soft);
+  --color-line: var(--line);
   --color-pillar: #4a6fe3;
   --color-pillar-ink: #a3b7ff;
   --color-sunflower: #f2c230;
@@ -61,6 +63,12 @@
 }
 
 :root {
+  --app: #000000;
+  --surface: #0e0e10;
+  --surface-2: #1a1a1d;
+  --ink: #f2f2f4;
+  --ink-soft: #9a9aa3;
+  --line: #222225;
   --background: oklch(1 0 0);
   --foreground: oklch(0.145 0 0);
   --card: oklch(1 0 0);
@@ -244,5 +252,114 @@
 @media (prefers-reduced-motion: reduce) {
   [data-open], [data-closed] {
     animation-duration: 1ms !important;
+  }
+}
+
+/* Light paper look for public pages pet parents see (the enquiry form). */
+.paper {
+  --app: #fafaf7;
+  --surface: #ffffff;
+  --surface-2: #f1f0ea;
+  --ink: #14213d;
+  --ink-soft: #5b6478;
+  --line: #e3e1d8;
+  color-scheme: light;
+}
+
+/* Space the app's own bars take up: the sidebar from tablets up, the top and tab bars on phones. */
+:root {
+  --top-bar: 0px;
+  --side-bar: 232px;
+  --bottom-bar: 0px;
+}
+@media (max-width: 767px) {
+  :root {
+    --top-bar: calc(4rem + env(safe-area-inset-top));
+    --bottom-bar: calc(3.75rem + env(safe-area-inset-bottom));
+  }
+}
+
+/* On phones a table reads as a list: each row stacks its cells, the first
+   one (who or when) on top, the rest wrapping under it. No sideways scroll. */
+@media (max-width: 767px) {
+  table.stack-table {
+    display: block;
+    min-width: 0 !important;
+    table-layout: auto;
+  }
+  .stack-table thead,
+  .stack-table colgroup {
+    display: none;
+  }
+  .stack-table tbody {
+    display: block;
+  }
+  .stack-table tr {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    column-gap: 0.875rem;
+    row-gap: 0.375rem;
+    padding: 0.875rem 1rem;
+  }
+  .stack-table td {
+    display: block;
+    width: auto !important;
+    min-width: 0;
+    max-width: 100%;
+    height: auto !important;
+    padding: 0 !important;
+    font-size: 13.5px;
+  }
+  .stack-table td:first-child,
+  .stack-table td[colspan] {
+    flex-basis: 100%;
+  }
+  .stack-table td:first-child {
+    font-size: 15px;
+  }
+  .stack-table td[colspan] {
+    padding: 0.5rem 0 !important;
+  }
+  .stack-table td:empty {
+    display: none;
+  }
+}
+
+/* Buttons that only show on hover would never show on a phone: keep them visible. */
+@media (hover: none) {
+  [class*="group-hover:opacity-100"] {
+    opacity: 1;
+  }
+}
+
+/* The page stops dead at its top and bottom: no bounce, no pull past the end. */
+html,
+body {
+  overscroll-behavior: none;
+  /* No double-tap or pinch zoom; taps and scrolling still work. */
+  touch-action: pan-x pan-y;
+}
+
+/* Phones scroll up and down only: nothing may push the page sideways. */
+@media (max-width: 767px) {
+  html,
+  body {
+    overflow-x: clip;
+  }
+}
+
+/* The CRM isn't worked from the keyboard, so nothing outside a text field
+   shows a keyboard focus mark. */
+:focus-visible:not(input, textarea, [contenteditable="true"]) {
+  outline: none !important;
+  box-shadow: none !important;
+}
+
+/* Downloading Home as a PDF keeps the dark look. */
+@media print {
+  html {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
   }
 }

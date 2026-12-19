@@ -81,3 +81,11 @@ export function findStaff(id: string): StaffMember | undefined {
 export function staffLabel(s: StaffMember): string {
   return s.role ? `${s.name} (${s.role})` : s.name;
 }
+
+/**
+ * Employees: everyone who works shifts. The owners and the developer (the
+ * admins) don't clock in or take leave, so they're left out of those screens.
+ */
+export const employees: readonly StaffMember[] = staff.filter(
+  (s) => s.access !== "admin",
+);

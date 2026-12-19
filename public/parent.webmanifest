@@ -1,0 +1,17 @@
+{
+  "id": "/pet",
+  "name": "Risho's Paw Lounge",
+  "short_name": "Paw Lounge",
+  "description": "Your pet's day at Risho's Paw Lounge: meals, walks, photos and videos.",
+  "start_url": "/pet",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#fafaf7",
+  "theme_color": "#fafaf7",
+  "icons": [
+    { "src": "/app-icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/app-icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/app-icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

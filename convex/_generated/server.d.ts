@@ -39,6 +39,9 @@ type Env = {
   readonly RESEND_TEST_MODE: string | undefined;
   readonly SITE_URL: string | undefined;
   readonly STAFF_JWKS: string | undefined;
+  readonly VAPID_PRIVATE_KEY: string | undefined;
+  readonly VAPID_PUBLIC_KEY: string | undefined;
+  readonly VAPID_SUBJECT: string | undefined;
 };
 
 /**

@@ -1,7 +1,9 @@
 "use client";
 
+import { usePhone } from "@/lib/use-phone";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery } from "convex/react";
+import { useParams, useRouter } from "next/navigation";
 import type { FunctionReturnType } from "convex/server";
 import { ChevronLeft, ChevronRight, Phone, Plus } from "lucide-react";
 import { toast } from "sonner";
@@ -31,12 +33,16 @@ import { cn } from "@/lib/utils";
 import { Shimmer, StatusPill, formatPhone } from "../kit";
 import { outline, primary, quiet, unroll } from "../enquiries/shared";
 import { NewBooking, type NewBookingPrefill } from "./new-booking";
+import { Manage } from "./manage";
+import { RoomRack } from "./rack";
 import { BookingsTable } from "./table";
+import { useSendForm } from "../../sheet/use-send-form";
+import { PetLink } from "@/components/app/pet-link";
 
 type Board = FunctionReturnType<typeof api.rooms.board>;
 type Room = Board["rooms"][number];
 type Stay = Board["stays"][number];
-type View = "week" | "month";
+type View = "day" | "week" | "month";
 
 const LABEL_W = 168; // the kennel names on the left
 const MONTH_COL = 46; // px per day in month view
@@ -93,23 +99,73 @@ const inOn = (s: Stay, d: string) =>
     : s.checkIn <= d && d <= s.checkOut;
 
 const MODES = [
-  { value: "board", label: "Kennels" },
+  { value: "manage", label: "Manage" },
+  { value: "board", label: "Kennel" },
   { value: "table", label: "Table" },
 ] as const;
 type Mode = (typeof MODES)[number]["value"];
 
 export function Bookings() {
-  const [mode, setMode] = useState<Mode>("board");
-  const [view, setView] = useState<View>("week");
-  const [anchor, setAnchor] = useState(today);
+  // The tab, view and date live in the address as plain paths, so a refresh
+  // lands here again: /bookings, /bookings/kennel/day, /bookings/table.
+  const seg = (useParams<{ view?: string[] }>().view ?? []).map(
+    decodeURIComponent,
+  );
+  const isDate = (d?: string) => !!d && /^\d{4}-\d{2}-\d{2}$/.test(d);
+  const isView = (v?: string): v is View =>
+    v === "day" || v === "week" || v === "month";
+  // Anything else after /bookings/ is a booking id, from links elsewhere.
+  const [wanted, setWanted] = useState<string | null>(() =>
+    seg[0] && !["kennel", "table"].includes(seg[0]) ? seg[0] : null,
+  );
+  const [mode, setMode] = useState<Mode>(() =>
+    seg[0] === "kennel"
+      ? "board"
+      : seg[0] === "table" || wanted
+        ? "table"
+        : "manage",
+  );
+  const [view, setView] = useState<View>(() =>
+    isView(seg[1]) ? seg[1] : "day",
+  );
+  const [anchor, setAnchor] = useState(() =>
+    isDate(seg[2]) ? seg[2] : isDate(seg[1]) ? seg[1] : today(),
+  );
+  useEffect(() => {
+    if (wanted) return; // keep the id until that stay is open
+    let path = "/bookings";
+    if (mode === "table") path += "/table";
+    if (mode === "board") {
+      path += "/kennel";
+      const dated = anchor !== today();
+      if (view !== "day" || dated) path += `/${view}`;
+      if (dated) path += `/${anchor}`;
+    }
+    if (window.location.pathname !== path)
+      window.history.replaceState(null, "", path);
+  }, [mode, view, anchor, wanted]);
   const [openKey, setOpenKey] = useState<string | null>(null);
   const [panelOpen, setPanelOpen] = useState(false);
-  // The panel shows either a stay or the New booking form.
+  // The panel shows either a stay or the Add booking form.
   const [creating, setCreating] = useState<NewBookingPrefill | null>(null);
   const [opened, setOpened] = useState(0);
 
-  const from = view === "week" ? monday(anchor) : monthStart(anchor);
-  const to = view === "week" ? addDays(from, 6) : monthEnd(anchor);
+  // A phone shows three days from the one picked, so nothing scrolls sideways.
+  const phone = usePhone();
+  const from =
+    view === "day" || phone
+      ? anchor
+      : view === "week"
+        ? monday(anchor)
+        : monthStart(anchor);
+  const to =
+    view === "day"
+      ? anchor
+      : phone
+        ? addDays(from, 2)
+        : view === "week"
+          ? addDays(from, 6)
+          : monthEnd(anchor);
   const days = useMemo(
     () =>
       Array.from({ length: diffDays(from, to) + 1 }, (_, i) =>
@@ -130,6 +186,8 @@ export function Bookings() {
 
   const step = (dir: 1 | -1) =>
     setAnchor((a) => {
+      if (view === "day") return addDays(a, dir);
+      if (phone) return addDays(a, 3 * dir);
       if (view === "week") return addDays(a, 7 * dir);
       const d = toDate(monthStart(a));
       d.setUTCMonth(d.getUTCMonth() + dir);
@@ -146,6 +204,16 @@ export function Bookings() {
     setOpened((n) => n + 1);
     setPanelOpen(true);
   };
+  // Came from a link to one booking: open it once the list is in.
+  if (wanted && list) {
+    const hit = list.stays.find((st) => st.bookingId === wanted);
+    setWanted(null);
+    if (hit) {
+      setCreating(null);
+      setOpenKey(hit.key);
+      setPanelOpen(true);
+    }
+  }
   // Looked up fresh each render, so the panel follows any change.
   const openStay =
     (mode === "table"
@@ -156,9 +224,9 @@ export function Bookings() {
   return (
     <main className="animate-in fade-in mx-auto w-full max-w-[1120px] px-5 pt-10 pb-20 duration-500 sm:px-8 lg:pt-14">
       <div className="flex flex-wrap items-end justify-between gap-4">
-        <div className="flex items-center gap-6">
+        <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
           <h1 className="font-heading text-[28px] leading-tight font-semibold tracking-[-0.025em] text-ink sm:text-[34px]">
-            Bookings
+            Lounge
           </h1>
           <div
             role="radiogroup"
@@ -184,16 +252,18 @@ export function Bookings() {
             ))}
           </div>
         </div>
-        <div className="flex items-center gap-6">
+        <div className="flex flex-wrap items-center gap-x-6 gap-y-4">
           <TodayLine stays={todays?.stays} onOpen={open} />
           <button type="button" onClick={() => openNew()} className={primary}>
             <Plus className="size-4" strokeWidth={2.4} />
-            New booking
+            Add booking
           </button>
         </div>
       </div>
 
-      {mode === "table" ? (
+      {mode === "manage" ? (
+        <Manage data={todays} date={t} onOpen={open} />
+      ) : mode === "table" ? (
         <BookingsTable data={list} onOpen={open} />
       ) : (
         <section aria-label="Kennel board" className="mt-10">
@@ -225,9 +295,16 @@ export function Bookings() {
                 <ChevronRight className="size-[18px]" />
               </button>
               <h2 className="ml-1 text-[18px] font-semibold tracking-[-0.01em] text-ink">
-                {view === "week" && from.slice(0, 7) !== to.slice(0, 7)
-                  ? `${fmt(from, { month: "short" })} – ${fmt(to, { month: "short", year: "numeric" })}`
-                  : fmt(from, { month: "long", year: "numeric" })}
+                {view === "day"
+                  ? fmt(from, {
+                      weekday: "short",
+                      day: "numeric",
+                      month: "long",
+                    })
+                  : (phone || view === "week") &&
+                      from.slice(0, 7) !== to.slice(0, 7)
+                    ? `${fmt(from, { month: "short" })} – ${fmt(to, { month: "short", year: "numeric" })}`
+                    : fmt(from, { month: "long", year: "numeric" })}
               </h2>
             </div>
             <div className="flex items-center gap-5">
@@ -237,7 +314,10 @@ export function Bookings() {
                 aria-label="View"
                 className="flex rounded-xl border border-line p-1"
               >
-                {(["week", "month"] as const).map((v) => (
+                {(phone
+                  ? (["day", "week"] as const)
+                  : (["day", "week", "month"] as const)
+                ).map((v) => (
                   <button
                     key={v}
                     type="button"
@@ -258,7 +338,9 @@ export function Bookings() {
             </div>
           </div>
 
-          {data === undefined ? (
+          {view === "day" ? (
+            <RoomRack data={data} date={from} onOpen={open} onNew={openNew} />
+          ) : data === undefined ? (
             <div className="mt-5 grid gap-2 rounded-2xl border border-line p-4">
               {Array.from({ length: 8 }, (_, i) => (
                 <Shimmer key={i} className="h-9 rounded-lg" />
@@ -266,8 +348,9 @@ export function Bookings() {
             </div>
           ) : (
             <Grid
-              key={view}
-              view={view}
+              key={phone ? "phone" : view}
+              view={phone ? "week" : view}
+              labelW={phone ? 104 : LABEL_W}
               days={days}
               rooms={data.rooms}
               stays={data.stays}
@@ -276,7 +359,9 @@ export function Bookings() {
             />
           )}
           <p className="mt-3 text-[13px] text-ink-soft">
-            Click an empty kennel to book it. Drag a pet to move it.
+            {phone
+              ? "Tap an empty kennel to book it."
+              : "Click an empty kennel to book it. Drag a pet to move it."}
           </p>
         </section>
       )}
@@ -414,7 +499,7 @@ function TodayCount({
                 >
                   <span className="min-w-0">
                     <span className="block truncate text-[14px] font-semibold text-ink">
-                      {s.petName}
+                      <PetLink petId={s.petId}>{s.petName}</PetLink>
                       <span className="font-normal text-ink-soft">
                         {" "}
                         {s.breed ||
@@ -458,6 +543,7 @@ function Legend() {
 
 function Grid({
   view,
+  labelW,
   days,
   rooms,
   stays,
@@ -465,6 +551,7 @@ function Grid({
   onEmpty,
 }: {
   view: View;
+  labelW: number;
   days: string[];
   rooms: Room[];
   stays: Stay[];
@@ -497,11 +584,16 @@ function Grid({
   }
 
   // The board takes the room left in the window; only the board scrolls.
+  // On a phone the page itself scrolls, so the board keeps its full height.
   const box = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const el = box.current;
     if (!el) return;
     const fit = () => {
+      if (window.matchMedia("(max-width: 767px)").matches) {
+        el.style.height = "";
+        return;
+      }
       const top = el.getBoundingClientRect().top + window.scrollY;
       const below =
         document.documentElement.scrollHeight -
@@ -596,7 +688,7 @@ function Grid({
             "sticky left-0 z-10 flex shrink-0 items-center border-r border-line bg-app px-4 text-[13px]",
             tone ?? "text-ink-soft",
           )}
-          style={{ width: LABEL_W }}
+          style={{ width: labelW }}
         >
           {label}
         </div>
@@ -643,14 +735,14 @@ function Grid({
   return (
     <div
       ref={box}
-      className="mt-5 overflow-auto rounded-2xl border border-line [scrollbar-gutter:stable]"
+      className="mt-5 rounded-2xl border border-line md:overflow-auto md:[scrollbar-gutter:stable]"
     >
-      <div className={cn(view === "week" && "min-w-[860px]")}>
+      <div className={cn(view === "week" && "md:min-w-[860px]")}>
         {/* Day headings, pinned while the kennels scroll under them. */}
-        <div className="sticky top-0 z-20 flex border-b border-line bg-app">
+        <div className="sticky top-(--top-bar) z-10 flex border-b border-line bg-app md:top-0 md:z-20">
           <div
             className="sticky left-0 z-30 shrink-0 border-r border-line bg-app"
-            style={{ width: LABEL_W }}
+            style={{ width: labelW }}
           />
           <div
             className={cn("flex shrink-0", !dayW && "flex-1")}
@@ -719,9 +811,9 @@ function Grid({
               >
                 <div
                   className="sticky left-0 z-10 flex shrink-0 items-center gap-2 border-r border-line bg-surface px-4"
-                  style={{ width: LABEL_W }}
+                  style={{ width: labelW }}
                 >
-                  <span className="text-[12px] font-semibold tracking-[0.04em] text-ink uppercase">
+                  <span className="truncate text-[12px] font-semibold tracking-[0.04em] text-ink uppercase">
                     {g.name}
                   </span>
                 </div>
@@ -881,8 +973,10 @@ function StayPanel({
     try {
       await fn();
       if (done) toast(done);
+      return true;
     } catch (err) {
       toast.error(errorText(err));
+      return false;
     }
   };
 
@@ -906,7 +1000,7 @@ function StayPanel({
         <div className="flex items-start justify-between gap-3 pr-8">
           <div className="min-w-0">
             <SheetTitle className="font-heading text-[24px] leading-tight font-semibold tracking-[-0.02em] text-ink">
-              {s.petName}
+              <PetLink petId={s.petId}>{s.petName}</PetLink>
             </SheetTitle>
             <SheetDescription className="mt-1 text-[14px] text-ink-soft">
               {[species, s.breed].filter(Boolean).join(", ")}
@@ -921,6 +1015,15 @@ function StayPanel({
           <p className="text-[12.5px] text-ink-soft">Stay</p>
           <p className="mt-1 text-[15px] text-ink">
             {s.service}, {stayLabel(s.checkIn, s.checkOut, s.unit)}
+          </p>
+          <p className="text-[13.5px] text-ink-soft">
+            Booked{" "}
+            {new Intl.DateTimeFormat("en-IN", {
+              day: "numeric",
+              month: "short",
+              year: "numeric",
+              timeZone: "Asia/Kolkata",
+            }).format(s.bookedAt)}
           </p>
         </div>
 
@@ -965,7 +1068,10 @@ function StayPanel({
                 () =>
                   assign({ bookingId: s.bookingId, petId: s.petId, roomId }),
                 roomId ? `${s.petName} is in ${name}` : undefined,
-              );
+              ).then((ok) => {
+                // Kennel picked: the panel's job is done, so it closes.
+                if (ok && roomId) onDone();
+              });
             }}
             disabled={s.status === "checked_out"}
           >
@@ -988,6 +1094,11 @@ function StayPanel({
           </Select>
         </div>
       </div>
+      <AdmissionRow
+        bookingId={s.bookingId}
+        petId={s.petId}
+        petName={s.petName}
+      />
 
       <div className="mt-auto grid gap-2 border-t border-line px-6 py-5">
         {s.status === "booked" && (
@@ -1044,6 +1155,74 @@ function StayPanel({
           <p className="text-center text-[13.5px] text-ink-soft">
             This booking was cancelled.
           </p>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** The pet's admission sheet for this stay: open it, or send it to the pet parent. */
+function AdmissionRow({
+  bookingId,
+  petId,
+  petName,
+}: {
+  bookingId: Id<"bookings">;
+  petId: Id<"pets">;
+  petName: string;
+}) {
+  const info = useQuery(api.sheets.forPet, { bookingId, petId });
+  const open = useMutation(api.sheets.open);
+  const sendForm = useSendForm();
+  const router = useRouter();
+  const sheet = info?.sheet;
+
+  const status = !info
+    ? "\u00a0"
+    : sheet?.signedAt
+      ? `Signed by ${sheet.signedByName}`
+      : sheet?.parentSentAt
+        ? "Pet parent has filled it in"
+        : sheet
+          ? `Started, record ${sheet.recordNo}`
+          : info.paid
+            ? "Not started"
+            : "Opens for the pet parent once a payment is in";
+
+  return (
+    <div className="border-t border-line px-6 py-5">
+      <p className="text-[12.5px] text-ink-soft">Admission sheet</p>
+      <p
+        className={cn(
+          "mt-1 text-[14.5px]",
+          sheet?.signedAt ? "text-lawn" : "text-ink",
+        )}
+      >
+        {status}
+      </p>
+      <div className="mt-3 flex flex-wrap gap-2">
+        <button
+          type="button"
+          className={outline}
+          onClick={async () => {
+            try {
+              const id = sheet?.id ?? (await open({ bookingId, petId }));
+              router.push(`/sheets/${id}`);
+            } catch (err) {
+              toast.error(errorText(err));
+            }
+          }}
+        >
+          Open {petName}&rsquo;s sheet
+        </button>
+        {info?.paid && !sheet?.signedAt && (
+          <button
+            type="button"
+            className={outline}
+            onClick={() => void sendForm(bookingId)}
+          >
+            Send to pet parent
+          </button>
         )}
       </div>
     </div>

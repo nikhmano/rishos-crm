@@ -8,6 +8,7 @@ import { formatInr } from "@/lib/inr";
 import { cn } from "@/lib/utils";
 import { formatPhone } from "../kit";
 import { primary, quiet } from "../enquiries/shared";
+import { useSendForm } from "../../sheet/use-send-form";
 
 /**
  * Waits for a Razorpay QR code or payment link to be paid. Razorpay is asked
@@ -28,6 +29,7 @@ export function PayRequest({
 }) {
   const r = useQuery(api.razorpay.get, { id });
   const cancel = useMutation(api.razorpay.cancel);
+  const sendForm = useSendForm();
 
   if (r === undefined || r === null) {
     return <Centre>{r === null ? "That request is gone." : null}</Centre>;
@@ -38,9 +40,21 @@ export function PayRequest({
     return (
       <Shell
         footer={
-          <button type="button" onClick={onDone} className={cn(primary, "min-w-32")}>
-            Done
-          </button>
+          <>
+            {r.bookingId && (
+              <button
+                type="button"
+                onClick={() => r.bookingId && void sendForm(r.bookingId)}
+                className={quiet}
+              >
+                <MessageCircle className="size-4" />
+                Send admission form
+              </button>
+            )}
+            <button type="button" onClick={onDone} className={cn(primary, "min-w-32")}>
+              Done
+            </button>
+          </>
         }
       >
         <div className="flex flex-col items-center pt-10 text-center">

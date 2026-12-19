@@ -31,6 +31,14 @@ import { dayMonth, diffDays, relativeDay, shortDay, today } from "@/lib/day";
 import { cn } from "@/lib/utils";
 import { Choice, Label, field } from "../kit";
 
+/** "today", "yesterday" or "on Sat, 12 Dec". */
+function askedWhen(ms: number) {
+  const rel = relativeDay(dayOf(ms));
+  return ["Today", "Tomorrow", "Yesterday"].includes(rel)
+    ? rel.toLowerCase()
+    : `on ${rel}`;
+}
+
 /* ------------------------------------------------------------------ */
 /* Shared words and helpers                                            */
 /* ------------------------------------------------------------------ */
@@ -57,18 +65,26 @@ export const STAGE_COLOR: Record<Stage, string> = {
   lost: "#6b6b73",
 };
 
+// Where leads hear about us. The picker offers these six.
 export const SOURCES: { value: Source; label: string }[] = [
+  { value: "google_search", label: "Google Search" },
+  { value: "meta_ads", label: "Meta Ads" },
+  { value: "instagram_bio", label: "Instagram Bio" },
+  { value: "google_business", label: "Google My Business" },
+  { value: "walk_in", label: "Walk In" },
+  { value: "referral", label: "Referral" },
+];
+// Older choices: still shown on leads saved with them, never offered.
+const OLD_SOURCES: { value: Source; label: string }[] = [
   { value: "call", label: "Call" },
-  { value: "walk_in", label: "Walk-in" },
   { value: "whatsapp", label: "WhatsApp" },
   { value: "instagram", label: "Instagram" },
   { value: "google", label: "Google" },
-  { value: "referral", label: "Referral" },
   { value: "website", label: "Form" },
   { value: "other", label: "Other" },
 ];
 export const sourceLabel = (s: Source) =>
-  SOURCES.find((x) => x.value === s)?.label ?? s;
+  [...SOURCES, ...OLD_SOURCES].find((x) => x.value === s)?.label ?? s;
 
 const LOST_REASONS = [
   "Price",
@@ -79,9 +95,9 @@ const LOST_REASONS = [
 ];
 
 export const primary =
-  "inline-flex h-10 cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-sunflower px-4 text-[14px] font-semibold text-black transition-colors hover:bg-[#f5cd4f] active:translate-y-px disabled:cursor-default disabled:opacity-40";
+  "inline-flex h-10 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-xl whitespace-nowrap bg-sunflower px-4 text-[14px] font-semibold text-black transition-colors hover:bg-[#f5cd4f] active:translate-y-px disabled:cursor-default disabled:opacity-40";
 export const quiet =
-  "inline-flex h-10 cursor-pointer items-center justify-center gap-1.5 rounded-xl px-4 text-[14px] font-medium text-ink-soft transition-colors hover:bg-surface-2 hover:text-ink";
+  "inline-flex h-10 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-xl whitespace-nowrap px-4 text-[14px] font-medium text-ink-soft transition-colors hover:bg-surface-2 hover:text-ink";
 export const outline =
   "inline-flex h-9 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-line px-3 text-[13.5px] font-medium text-ink transition-colors hover:bg-surface-2 disabled:cursor-default disabled:opacity-40";
 export const unroll =
@@ -359,7 +375,8 @@ function LeadForm({
     to: e?.to,
     visitDate: e?.visitDate ?? prefill?.visitDate,
     visitTime: e?.visitTime ?? prefill?.visitTime,
-    source: e?.source,
+    // A lead typed in here is someone who walked in, unless changed.
+    source: e?.source ?? ("walk_in" as Source),
     note: e?.note ?? "",
   }));
   const [saving, setSaving] = useState(false);
@@ -418,7 +435,7 @@ function LeadForm({
         </SheetTitle>
         <SheetDescription className="mt-1 text-[13.5px] text-ink-soft">
           {e
-            ? `Asked ${relativeDay(dayOf(e._creationTime)).toLowerCase()}, via ${sourceLabel(e.source)}`
+            ? `Asked ${askedWhen(e.askedAt ?? e._creationTime)}, via ${sourceLabel(e.source)}`
             : "Someone asked about a stay. Save who, which pet and when."}
         </SheetDescription>
       </div>
@@ -528,10 +545,11 @@ function LeadForm({
             <Choice
               label="Source"
               value={f.source}
-              // "Form" is only ever set by the public form itself.
-              options={SOURCES.filter(
-                (x) => x.value !== "website" || f.source === "website",
-              )}
+              // The six, plus the lead's own older source so it isn't lost.
+              options={[
+                ...SOURCES,
+                ...OLD_SOURCES.filter((x) => x.value === f.source),
+              ]}
               onChange={(v) => set("source", v)}
             />
           </Group>

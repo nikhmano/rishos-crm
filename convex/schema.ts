@@ -1,5 +1,6 @@
 import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
+import { EXAM_KEYS } from "./lib/exam";
 
 export const speciesValidator = v.union(
   v.literal("dog"),
@@ -30,6 +31,12 @@ export const enquiryStageValidator = v.union(
 );
 
 export const enquirySourceValidator = v.union(
+  // What the team picks from now on.
+  v.literal("google_search"),
+  v.literal("meta_ads"),
+  v.literal("instagram_bio"),
+  v.literal("google_business"),
+  // Older choices, kept so leads saved with them still load.
   v.literal("call"),
   v.literal("walk_in"),
   v.literal("whatsapp"),
@@ -57,9 +64,88 @@ export const paymentMethodValidator = v.union(
   v.literal("cash"),
   v.literal("card"),
   v.literal("bank"),
+  // Paid out of the customer's credit (from a credit note). No money moves.
+  v.literal("credit"),
+);
+
+// How a refund goes back. Credit means it stays with us as the customer's credit.
+export const refundMethodValidator = v.union(
+  v.literal("upi"),
+  v.literal("cash"),
+  v.literal("card"),
+  v.literal("bank"),
+);
+
+export const offerKindValidator = v.union(
+  v.literal("percent"), // e.g. 10% off
+  v.literal("flat"), // e.g. ₹200 off
+  v.literal("buy_get"), // buy 2, get 1 free, on one price-list item
+);
+
+export const leaveKindValidator = v.union(
+  v.literal("casual"),
+  v.literal("sick"),
+  v.literal("other"),
 );
 
 export const slotValidator = v.union(v.literal("am"), v.literal("pm"));
+
+const mark = v.optional(
+  v.union(v.literal("N"), v.literal("A"), v.literal("NE")),
+);
+
+/**
+ * What can be written on an admission / clinical examination sheet. Every
+ * field is optional, so a save only carries what changed. Kept in step with
+ * the paper sheet the lounge used before.
+ */
+export const sheetFieldsValidator = {
+  kind: v.optional(v.union(v.literal("admission"), v.literal("exam"))),
+  time: v.optional(v.string()), // HH:MM
+  age: v.optional(v.string()),
+  sex: v.optional(v.union(v.literal("male"), v.literal("female"))),
+  neutered: v.optional(v.boolean()),
+  colour: v.optional(v.string()),
+  address: v.optional(v.string()),
+  // History and intake: the pet parent fills these.
+  reason: v.optional(v.string()),
+  diet: v.optional(v.string()),
+  concerns: v.optional(v.string()),
+  products: v.optional(
+    v.array(v.object({ date: v.string(), product: v.string() })),
+  ),
+  instructions: v.optional(v.string()),
+  // Clinical examination and vitals: the team fills these.
+  exam: v.optional(
+    v.object(
+      Object.fromEntries(EXAM_KEYS.map((k) => [k, mark])) as Record<
+        (typeof EXAM_KEYS)[number],
+        typeof mark
+      >,
+    ),
+  ),
+  temperature: v.optional(v.string()),
+  tempUnit: v.optional(v.union(v.literal("C"), v.literal("F"))),
+  heartRate: v.optional(v.string()),
+  respiration: v.optional(v.string()),
+  crt: v.optional(v.string()),
+  mmColour: v.optional(v.string()),
+  bcs: v.optional(v.string()),
+  overallStatus: v.optional(v.string()),
+  action: v.optional(v.string()),
+};
+
+/** One photo or video on an update. */
+export const mediaValidator = v.object({
+  storageId: v.id("_storage"),
+  kind: v.union(v.literal("photo"), v.literal("video")),
+  width: v.number(),
+  height: v.number(),
+  bytes: v.number(),
+  durationS: v.optional(v.number()),
+  // A still frame shown before a video plays.
+  posterId: v.optional(v.id("_storage")),
+});
 
 export default defineSchema({
   // Pet parents. Saved by the team for now; customer logins come later.
@@ -70,6 +156,10 @@ export default defineSchema({
     email: v.optional(v.string()),
     address: v.optional(v.string()),
     notes: v.optional(v.string()),
+    // Labels like "regular" or "staff family". Offers can be tied to one.
+    tags: v.optional(v.array(v.string())),
+    // When they first became a customer, if before they were typed in here.
+    addedAt: v.optional(v.number()),
     createdBy: v.string(), // staff id
   })
     .index("by_phone", ["phone"])
@@ -91,6 +181,10 @@ export default defineSchema({
     // Medicines to give during a stay. Filling this adds a meds task to Today.
     medication: v.optional(v.string()),
     medicalNotes: v.optional(v.string()),
+    allergies: v.optional(v.string()),
+    // Last deworming and tick and flea treatment, YYYY-MM-DD.
+    dewormedOn: v.optional(v.string()),
+    tickTreatedOn: v.optional(v.string()),
     behaviourNotes: v.optional(v.string()),
     vetName: v.optional(v.string()),
     vetPhone: v.optional(v.string()),
@@ -156,12 +250,16 @@ export default defineSchema({
     items: v.optional(v.array(billLineValidator)),
     // Razorpay payment id when it came in through a QR code or link.
     razorpayPaymentId: v.optional(v.string()),
+    // Set when this money was taken against a stand-alone invoice.
+    invoiceId: v.optional(v.id("invoices")),
     createdBy: v.string(),
     createdByName: v.string(),
   })
     .index("by_paidOn", ["paidOn"])
     .index("by_booking", ["bookingId"])
-    .index("by_enquiry", ["enquiryId"]),
+    .index("by_enquiry", ["enquiryId"])
+    .index("by_invoice", ["invoiceId"])
+    .index("by_customer", ["customerId"]),
 
   // A Razorpay QR code or payment link we're waiting on. Turns into a row in
   // payments once Razorpay says the money arrived.
@@ -202,6 +300,36 @@ export default defineSchema({
   }).index("by_active", ["active", "sortOrder"]),
 
   // Everything the team does for a pet during a stay.
+  // Ticks on the daily schedule (Lounge > Manage): one row per pet, task, day.
+  // What a pet parent writes back to the team from their app. The team's side
+  // of the chat is petUpdates, so photos and notes already sent show there too.
+  chatMessages: defineTable({
+    customerId: v.id("customers"),
+    // The stay they were on when they wrote, if any.
+    bookingId: v.optional(v.id("bookings")),
+    text: v.string(),
+    // When someone on the team opened the chat after it came in.
+    readAt: v.optional(v.number()),
+  }).index("by_customer", ["customerId"]),
+
+  // One row per slot per day once the deadline check has run, so the owners
+  // hear about a missed slot once.
+  checkAlerts: defineTable({ date: v.string(), task: v.string() }).index(
+    "by_date_task",
+    ["date", "task"],
+  ),
+
+  dailyChecks: defineTable({
+    bookingId: v.id("bookings"),
+    petId: v.id("pets"),
+    date: v.string(), // YYYY-MM-DD, IST
+    task: v.string(), // a key from convex/lib/schedule.ts
+    staffId: v.string(),
+    staffName: v.string(),
+  })
+    .index("by_date", ["date"])
+    .index("by_pet_date", ["petId", "date", "task"]),
+
   careLogs: defineTable({
     bookingId: v.id("bookings"),
     petId: v.id("pets"),
@@ -232,17 +360,171 @@ export default defineSchema({
     visitStatus: v.optional(
       v.union(v.literal("pending"), v.literal("confirmed")),
     ),
+    // When the team offered them a different visit time and is waiting on
+    // their reply. Cleared once the visit is ticked or crossed.
+    visitMovedAt: v.optional(v.number()),
     source: enquirySourceValidator,
     note: v.optional(v.string()),
     stage: enquiryStageValidator,
     lostReason: v.optional(v.string()),
     stageAt: v.number(), // when it last moved stage
+    // When they first asked, if it was before the lead was typed in here.
+    askedAt: v.optional(v.number()),
     createdBy: v.string(),
   })
     .index("by_stage", ["stage"])
     .index("by_visitDate", ["visitDate"])
     .index("by_visitStatus", ["visitStatus", "visitDate"])
     .index("by_phone", ["phone"]),
+
+  // Shots a pet has had, and when the next one is due. Feeds Reminders.
+  vaccinations: defineTable({
+    petId: v.id("pets"),
+    vaccine: v.string(), // "DHPPi", "Rabies", "Kennel Cough", "Tricat"...
+    givenOn: v.optional(v.string()), // YYYY-MM-DD
+    dueOn: v.optional(v.string()), // YYYY-MM-DD, next shot
+    note: v.optional(v.string()),
+    createdBy: v.string(),
+  })
+    .index("by_pet", ["petId"])
+    .index("by_dueOn", ["dueOn"]),
+
+  // A vaccination booked with the vet, for a pet on file or for a lead who
+  // isn't a customer yet. Marking a pet's one given saves the shot on its record.
+  vaccineVisits: defineTable({
+    petId: v.optional(v.id("pets")),
+    enquiryId: v.optional(v.id("enquiries")),
+    vaccine: v.string(),
+    date: v.string(), // YYYY-MM-DD
+    time: v.string(), // HH:MM, 24-hour, IST
+    status: v.union(
+      v.literal("booked"),
+      v.literal("given"),
+      v.literal("cancelled"),
+    ),
+    note: v.optional(v.string()),
+    shotId: v.optional(v.id("vaccinations")), // the record made when given
+    createdBy: v.string(),
+  }).index("by_date", ["date", "time"]),
+
+  // A reminder someone dealt with. Reminders themselves are worked out from
+  // vaccines, birthdays and money owed; this only remembers which are done.
+  // key: "vax:<vaccinationId>:<dueOn>", "bday:<petId>:<year>", "due:<bookingId>",
+  // "lead:<enquiryId>"
+  reminderDone: defineTable({
+    key: v.string(),
+    doneBy: v.string(),
+    doneByName: v.string(),
+  }).index("by_key", ["key"]),
+
+  // The day's to-do board: pet care jobs and facility jobs.
+  tasks: defineTable({
+    date: v.string(), // YYYY-MM-DD
+    title: v.string(),
+    kind: v.union(v.literal("pet"), v.literal("facility")),
+    petId: v.optional(v.id("pets")),
+    bookingId: v.optional(v.id("bookings")),
+    time: v.optional(v.string()), // HH:MM, 24-hour
+    assignee: v.optional(v.string()), // staff id; unset means anyone
+    status: v.union(v.literal("todo"), v.literal("doing"), v.literal("done")),
+    note: v.optional(v.string()),
+    doneBy: v.optional(v.string()),
+    doneByName: v.optional(v.string()),
+    createdBy: v.string(),
+  }).index("by_date", ["date"]),
+
+  // Messages sent to pet parents during a stay (walk, meal, playtime...).
+  petUpdates: defineTable({
+    bookingId: v.id("bookings"),
+    petIds: v.array(v.id("pets")),
+    date: v.string(), // YYYY-MM-DD, IST
+    tags: v.array(v.string()),
+    message: v.string(),
+    // Photos and videos, already shrunk on the phone before upload.
+    media: v.optional(v.array(mediaValidator)),
+    sentBy: v.string(),
+    sentByName: v.string(),
+  })
+    .index("by_date", ["date"])
+    .index("by_booking", ["bookingId"]),
+
+  // A pet parent's private link into the parent app. Only a hash of the
+  // secret is kept; the secret itself only ever lives in the parent's link.
+  parentLinks: defineTable({
+    customerId: v.id("customers"),
+    tokenHash: v.string(),
+    createdBy: v.string(),
+    revoked: v.boolean(),
+    lastSeenAt: v.optional(v.number()),
+  })
+    .index("by_hash", ["tokenHash"])
+    .index("by_customer", ["customerId"]),
+
+  // Vaccine reminders already pushed, so the daily check never repeats one.
+  // "week": due within 7 days, "today": due today, "overdue": past due
+  // (sent again at most once a week).
+  vaccineNudges: defineTable({
+    vaccinationId: v.id("vaccinations"),
+    kind: v.union(v.literal("week"), v.literal("today"), v.literal("overdue")),
+    sentOn: v.string(), // YYYY-MM-DD, IST
+  }).index("by_vaccination", ["vaccinationId", "kind"]),
+
+  // Web push subscriptions. A parent's phone or a team member's phone.
+  // A message the desk sent to parents' phones. Admins only.
+  broadcasts: defineTable({
+    title: v.string(),
+    body: v.string(),
+    audience: v.union(v.literal("all"), v.literal("staying"), v.literal("one")),
+    customerId: v.optional(v.id("customers")),
+    parents: v.number(), // parents it was meant for
+    phones: v.optional(v.number()), // phones it reached, once sent
+    sentBy: v.string(),
+    sentByName: v.string(),
+  }),
+
+  pushSubs: defineTable({
+    customerId: v.optional(v.id("customers")),
+    staffId: v.optional(v.string()),
+    endpoint: v.string(),
+    p256dh: v.string(),
+    auth: v.string(),
+  })
+    .index("by_endpoint", ["endpoint"])
+    .index("by_customer", ["customerId"])
+    .index("by_staff", ["staffId"]),
+
+  // Money going out. Admins only.
+  expenses: defineTable({
+    date: v.string(), // YYYY-MM-DD
+    title: v.string(),
+    category: v.union(
+      v.literal("food"),
+      v.literal("supplies"),
+      v.literal("salary"),
+      v.literal("rent"),
+      v.literal("utilities"),
+      v.literal("vet"),
+      v.literal("repairs"),
+      v.literal("marketing"),
+      v.literal("other"),
+    ),
+    amountPaise: v.number(),
+    method: refundMethodValidator, // money that actually left: never "credit"
+    note: v.optional(v.string()),
+    createdBy: v.string(),
+    createdByName: v.string(),
+  }).index("by_date", ["date"]),
+
+  // Staff clocking in and out. One row per person per day.
+  attendance: defineTable({
+    staffId: v.string(),
+    staffName: v.string(),
+    date: v.string(), // YYYY-MM-DD, IST
+    clockIn: v.number(), // ms
+    clockOut: v.optional(v.number()),
+  })
+    .index("by_date", ["date"])
+    .index("by_staff_date", ["staffId", "date"]),
 
   settings: defineTable({
     businessName: v.string(),
@@ -253,4 +535,165 @@ export default defineSchema({
     checkInTime: v.string(), // "11:00"
     checkOutTime: v.string(), // "10:00"
   }),
+
+  // The admission / clinical examination sheet, one per pet per stay. The
+  // pet parent fills the intake part through a private link once something
+  // is paid; the team fills the rest. Both see each other's changes live.
+  // Numbered invoices. For a booking (its payments count towards it) or on
+  // their own (payments with invoiceId count). Paid / part paid / unpaid is
+  // worked out from the payments, never stored.
+  invoices: defineTable({
+    number: v.number(), // 1, 2, 3... shown as #0001
+    customerId: v.id("customers"),
+    bookingId: v.optional(v.id("bookings")),
+    petIds: v.array(v.id("pets")),
+    lines: v.array(billLineValidator),
+    totalPaise: v.number(),
+    status: v.union(v.literal("draft"), v.literal("issued"), v.literal("void")),
+    issuedOn: v.optional(v.string()), // YYYY-MM-DD
+    note: v.optional(v.string()),
+    createdBy: v.string(),
+    createdByName: v.string(),
+  })
+    .index("by_number", ["number"])
+    .index("by_customer", ["customerId"])
+    .index("by_booking", ["bookingId"]),
+
+  // Money going back. A refund pays it out; a credit note keeps it as the
+  // customer's credit, spent later as a payment with method "credit".
+  refunds: defineTable({
+    kind: v.union(v.literal("refund"), v.literal("credit")),
+    number: v.number(), // per kind: refund #1, credit note #1
+    customerId: v.id("customers"),
+    bookingId: v.optional(v.id("bookings")),
+    invoiceId: v.optional(v.id("invoices")),
+    paymentId: v.optional(v.id("payments")),
+    amountPaise: v.number(),
+    method: v.optional(refundMethodValidator), // refunds only
+    reason: v.string(),
+    date: v.string(), // YYYY-MM-DD
+    createdBy: v.string(),
+    createdByName: v.string(),
+  })
+    .index("by_date", ["date"])
+    .index("by_customer", ["customerId"])
+    .index("by_kind_number", ["kind", "number"]),
+
+  // Prepaid packs on sale, e.g. "10 Day Pack": daycare, 10 days, 45 days to use.
+  packs: defineTable({
+    name: v.string(),
+    species: v.optional(v.union(v.literal("dog"), v.literal("cat"))), // unset: any
+    service: v.string(), // what a session is, e.g. "Daycare"
+    sessions: v.number(),
+    pricePaise: v.number(),
+    validDays: v.number(),
+    active: v.boolean(),
+  }),
+
+  // A pack sold to one pet. Sessions are counted down in packUses.
+  packSales: defineTable({
+    packId: v.id("packs"),
+    name: v.string(), // copied at sale, so later edits don't change it
+    service: v.string(),
+    customerId: v.id("customers"),
+    petId: v.id("pets"),
+    sessions: v.number(),
+    pricePaise: v.number(),
+    startsOn: v.string(), // YYYY-MM-DD
+    expiresOn: v.string(), // YYYY-MM-DD, last day it can be used
+    paymentId: v.optional(v.id("payments")),
+    cancelled: v.optional(v.boolean()),
+    createdBy: v.string(),
+    createdByName: v.string(),
+  })
+    .index("by_customer", ["customerId"])
+    .index("by_pet", ["petId"])
+    .index("by_expiresOn", ["expiresOn"]),
+
+  packUses: defineTable({
+    saleId: v.id("packSales"),
+    date: v.string(), // YYYY-MM-DD
+    bookingId: v.optional(v.id("bookings")),
+    by: v.string(),
+    byName: v.string(),
+  }).index("by_sale", ["saleId", "date"]),
+
+  // Discounts the desk can give on a bill. See convex/lib/offers.ts for the maths.
+  offers: defineTable({
+    name: v.string(),
+    kind: offerKindValidator,
+    percent: v.optional(v.number()), // percent: 1 to 100
+    flatPaise: v.optional(v.number()), // flat
+    itemId: v.optional(v.string()), // buy_get (required), percent/flat: only this price-list item
+    buy: v.optional(v.number()), // buy_get: buy this many...
+    get: v.optional(v.number()), // ...get this many free
+    tag: v.optional(v.string()), // only for customers with this tag
+    validFrom: v.optional(v.string()), // YYYY-MM-DD
+    validTo: v.optional(v.string()),
+    active: v.boolean(),
+    createdBy: v.string(),
+  }),
+
+  // Monthly pay per person. Kept apart from shifts so only admins ever read it.
+  salaries: defineTable({
+    staffId: v.string(),
+    monthlyPaise: v.number(),
+  }).index("by_staff", ["staffId"]),
+
+  // One row per person per month once an admin marks the salary paid.
+  salaryPayments: defineTable({
+    staffId: v.string(),
+    month: v.string(), // YYYY-MM
+    amountPaise: v.number(),
+    paidBy: v.string(),
+    paidByName: v.string(),
+  }).index("by_month", ["month"])
+    .index("by_staff_month", ["staffId", "month"]),
+
+  // Each person's usual hours and week off. One row per staff id.
+  shifts: defineTable({
+    staffId: v.string(),
+    start: v.string(), // HH:MM
+    end: v.string(), // HH:MM
+    weekOff: v.array(v.number()), // 0 = Sunday ... 6 = Saturday
+  }).index("by_staff", ["staffId"]),
+
+  leaves: defineTable({
+    staffId: v.string(),
+    staffName: v.string(),
+    from: v.string(), // YYYY-MM-DD
+    to: v.string(), // YYYY-MM-DD, same as from for one day
+    days: v.number(),
+    kind: leaveKindValidator,
+    reason: v.optional(v.string()),
+    status: v.union(
+      v.literal("pending"),
+      v.literal("approved"),
+      v.literal("declined"),
+    ),
+    decidedBy: v.optional(v.string()),
+    decidedByName: v.optional(v.string()),
+    decidedAt: v.optional(v.number()),
+  })
+    .index("by_status", ["status", "from"])
+    .index("by_staff", ["staffId", "from"])
+    .index("by_from", ["from"]),
+
+  sheets: defineTable({
+    bookingId: v.id("bookings"),
+    petId: v.id("pets"),
+    recordNo: v.number(),
+    token: v.string(), // the pet parent's private link
+    ...sheetFieldsValidator,
+    parentSentAt: v.optional(v.number()), // when the pet parent tapped Send
+    signedBy: v.optional(v.string()),
+    signedByName: v.optional(v.string()),
+    signedAt: v.optional(v.number()),
+    // Who changed it last, so the other side sees "Neha is filling this in".
+    editedBy: v.optional(v.string()), // "parent" or a staff name
+    editedAt: v.optional(v.number()),
+  })
+    .index("by_booking", ["bookingId"])
+    .index("by_token", ["token"])
+    .index("by_recordNo", ["recordNo"]),
 });

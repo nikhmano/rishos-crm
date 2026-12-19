@@ -1,6 +1,8 @@
 import { ConvexError, v } from "convex/values";
-import { mutation } from "./_generated/server";
+import { mutation, query } from "./_generated/server";
+import type { Doc } from "./_generated/dataModel";
 import { requireStaff } from "./lib/auth";
+import { withoutMoney } from "./lib/money";
 import { requireName, tidy } from "./lib/clean";
 import { isIsoDate } from "./lib/dates";
 import { speciesValidator } from "./schema";
@@ -18,15 +20,32 @@ const petFields = {
   feeding: v.optional(v.string()),
   medication: v.optional(v.string()),
   medicalNotes: v.optional(v.string()),
+  allergies: v.optional(v.string()),
+  dewormedOn: v.optional(v.string()),
+  tickTreatedOn: v.optional(v.string()),
   behaviourNotes: v.optional(v.string()),
   vetName: v.optional(v.string()),
   vetPhone: v.optional(v.string()),
 };
 
-function prepare<T extends { name: string; birthDate?: string; weightKg?: number }>(args: T): T {
+function prepare<
+  T extends {
+    name: string;
+    birthDate?: string;
+    weightKg?: number;
+    dewormedOn?: string;
+    tickTreatedOn?: string;
+  },
+>(args: T): T {
   const fields = tidy(args);
   if (fields.birthDate && !isIsoDate(fields.birthDate)) {
     throw new ConvexError("Birthday isn't a real date.");
+  }
+  if (fields.dewormedOn && !isIsoDate(fields.dewormedOn)) {
+    throw new ConvexError("Deworming date isn't a real date.");
+  }
+  if (fields.tickTreatedOn && !isIsoDate(fields.tickTreatedOn)) {
+    throw new ConvexError("Tick treatment date isn't a real date.");
   }
   if (fields.weightKg !== undefined && (fields.weightKg <= 0 || fields.weightKg > 150)) {
     throw new ConvexError("Weight should be between 0 and 150 kg.");
@@ -69,5 +88,62 @@ export const archive = mutation({
       throw new ConvexError(`${pet.name} has an open booking. Finish or cancel it first.`);
     }
     await ctx.db.patch("pets", petId, { archived: true });
+  },
+});
+
+/** Everything the Customers profile shows for one pet: owner, other pets, shots and stays. */
+export const profile = query({
+  args: { petId: v.id("pets") },
+  handler: async (ctx, { petId }) => {
+    const me = await requireStaff(ctx);
+    const pet = await ctx.db.get("pets", petId);
+    if (!pet) return null;
+    const owner = await ctx.db.get("customers", pet.customerId);
+    if (!owner) return null;
+    const family = await ctx.db
+      .query("pets")
+      .withIndex("by_customer", (q) => q.eq("customerId", pet.customerId).eq("archived", false))
+      .take(30);
+    const vaccinations = await ctx.db
+      .query("vaccinations")
+      .withIndex("by_pet", (q) => q.eq("petId", petId))
+      .take(100);
+    const bookings = await ctx.db
+      .query("bookings")
+      .withIndex("by_customer", (q) => q.eq("customerId", pet.customerId))
+      .order("desc")
+      .take(200);
+    const services = new Map<string, Doc<"services"> | null>();
+    const stays = [];
+    for (const b of bookings) {
+      if (!b.petIds.includes(petId)) continue;
+      if (!services.has(b.serviceId)) {
+        services.set(b.serviceId, await ctx.db.get("services", b.serviceId));
+      }
+      const service = services.get(b.serviceId);
+      stays.push(
+        withoutMoney(me, {
+          _id: b._id,
+          checkIn: b.checkIn,
+          checkOut: b.checkOut,
+          status: b.status,
+          service: service?.name ?? "Stay",
+          unit: service?.unit ?? ("night" as const),
+          pets: b.petIds.length,
+          totalPaise: b.totalPaise,
+        }),
+      );
+    }
+    stays.sort((a, b) => b.checkIn.localeCompare(a.checkIn));
+    vaccinations.sort((a, b) => (b.givenOn ?? b.dueOn ?? "").localeCompare(a.givenOn ?? a.dueOn ?? ""));
+    return {
+      pet,
+      owner,
+      others: family
+        .filter((p) => p._id !== petId)
+        .map((p) => ({ _id: p._id, name: p.name, species: p.species })),
+      vaccinations,
+      stays,
+    };
   },
 });

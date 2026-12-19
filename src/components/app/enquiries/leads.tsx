@@ -83,7 +83,7 @@ export function Leads() {
         if (!av || !bv) return av ? -1 : bv ? 1 : 0;
         return av.localeCompare(bv) * dir;
       }
-      return (a._creationTime - b._creationTime) * dir;
+      return ((a.askedAt ?? a._creationTime) - (b.askedAt ?? b._creationTime)) * dir;
     });
 
   const count = (f: Filter) =>
@@ -141,7 +141,7 @@ export function Leads() {
 
       {/* Table */}
       <div className="mt-4 overflow-x-auto rounded-2xl border border-line">
-        <table className="w-full min-w-[1040px] table-fixed border-collapse text-left">
+        <table className="stack-table w-full min-w-[1040px] table-fixed border-collapse text-left">
           <thead>
             <tr className="border-b border-line">
               {COLUMNS.map((c) => (
@@ -287,7 +287,7 @@ function Row({ e, onOpen }: { e: Lead; onOpen: () => void }) {
       <td className={cn(cell, "text-ink-soft")}>{sourceLabel(e.source)}</td>
       <td className="h-12 px-4" onClick={(ev) => ev.stopPropagation()}>
         <DropdownMenu>
-          <DropdownMenuTrigger className="cursor-pointer rounded-md outline-none focus-visible:ring-2 focus-visible:ring-sunflower/60">
+          <DropdownMenuTrigger className="cursor-pointer rounded-md outline-none">
             <StageChip stage={e.stage} />
           </DropdownMenuTrigger>
           <DropdownMenuContent
@@ -311,7 +311,7 @@ function Row({ e, onOpen }: { e: Lead; onOpen: () => void }) {
         </DropdownMenu>
       </td>
       <td className={cn(cell, "text-ink-soft")}>
-        {relativeDay(dayOf(e._creationTime))}
+        {relativeDay(dayOf(e.askedAt ?? e._creationTime))}
       </td>
     </tr>
   );

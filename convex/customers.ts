@@ -5,6 +5,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { requireStaff } from "./lib/auth";
 import { normalizePhone, requireName, requirePhone, tidy } from "./lib/clean";
 import { withoutMoney } from "./lib/money";
+import { cleanTags } from "./lib/tags";
 
 async function petsOf(ctx: QueryCtx, customerId: Id<"customers">) {
   return await ctx.db
@@ -161,5 +162,102 @@ export const update = mutation({
       throw new ConvexError(`That number is already saved for ${clash.name}.`);
     }
     await ctx.db.patch("customers", customerId, fields);
+  },
+});
+
+/** Put labels like "regular" on an owner. Offers can be tied to a tag. */
+export const setTags = mutation({
+  args: { customerId: v.id("customers"), tags: v.array(v.string()) },
+  handler: async (ctx, { customerId, tags }) => {
+    await requireStaff(ctx);
+    const customer = await ctx.db.get("customers", customerId);
+    if (!customer) throw new ConvexError("Owner not found.");
+    await ctx.db.patch("customers", customerId, { tags: cleanTags(tags) });
+  },
+});
+
+/** Every tag already on an owner, most used first, for suggestions. */
+export const allTags = query({
+  args: {},
+  handler: async (ctx) => {
+    await requireStaff(ctx);
+    const count = new Map<string, number>();
+    for (const c of await ctx.db.query("customers").take(4000)) {
+      for (const t of c.tags ?? []) count.set(t, (count.get(t) ?? 0) + 1);
+    }
+    return [...count.entries()]
+      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+      .map(([t]) => t);
+  },
+});
+
+/**
+ * Every pet with its owner, one row each, for the Customers table. Stays and
+ * shots come along so the table can show the last visit and what's due.
+ */
+export const pets = query({
+  args: {},
+  handler: async (ctx) => {
+    await requireStaff(ctx);
+    const pets = (await ctx.db.query("pets").order("desc").take(1000)).filter(
+      (p) => !p.archived,
+    );
+    const owners = new Map<string, Doc<"customers"> | null>();
+    for (const p of pets) {
+      if (!owners.has(p.customerId)) {
+        owners.set(p.customerId, await ctx.db.get("customers", p.customerId));
+      }
+    }
+
+    const stays = new Map<string, { count: number; last?: string; next?: string }>();
+    const bookings = await ctx.db
+      .query("bookings")
+      .withIndex("by_checkIn")
+      .order("desc")
+      .take(2000);
+    for (const b of bookings) {
+      if (b.status === "cancelled") continue;
+      for (const id of b.petIds) {
+        const s = stays.get(id) ?? { count: 0 };
+        s.count += 1;
+        if (b.status === "booked") {
+          if (!s.next || b.checkIn < s.next) s.next = b.checkIn;
+        } else if (!s.last || b.checkIn > s.last) {
+          s.last = b.checkIn;
+        }
+        stays.set(id, s);
+      }
+    }
+
+    const shots = new Map<string, { vaccine: string; dueOn?: string }[]>();
+    const vaccinations = await ctx.db.query("vaccinations").take(4000);
+    for (const v of vaccinations) {
+      const list = shots.get(v.petId) ?? [];
+      list.push({ vaccine: v.vaccine, dueOn: v.dueOn });
+      shots.set(v.petId, list);
+    }
+
+    const rows = [];
+    for (const p of pets) {
+      const owner = owners.get(p.customerId);
+      if (!owner) continue;
+      const s = stays.get(p._id);
+      rows.push({
+        _id: p._id,
+        name: p.name,
+        species: p.species,
+        breed: p.breed,
+        addedAt: owner.addedAt ?? p._creationTime,
+        customerId: owner._id,
+        owner: owner.name,
+        phone: owner.phone,
+        tags: owner.tags ?? [],
+        stays: s?.count ?? 0,
+        lastStay: s?.last,
+        nextStay: s?.next,
+        vaccines: shots.get(p._id) ?? [],
+      });
+    }
+    return rows;
   },
 });

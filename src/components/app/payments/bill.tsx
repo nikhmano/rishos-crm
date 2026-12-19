@@ -1,6 +1,15 @@
 "use client";
 
+import { useQuery } from "convex/react";
 import { Check, Minus, Plus, Search } from "lucide-react";
+import { api } from "@/convex/_generated/api";
+import type { Id } from "@/convex/_generated/dataModel";
+import {
+  offerBlocked,
+  offerLine,
+  offerSummary,
+  type OfferRule,
+} from "@/convex/lib/offers";
 import {
   OFFERS,
   PRICE_LIST,
@@ -11,6 +20,7 @@ import {
   type PriceItem,
   type Size,
 } from "@/convex/lib/prices";
+import { today } from "@/lib/day";
 import { formatInr, parseRupees } from "@/lib/inr";
 import { cn } from "@/lib/utils";
 import { Choice, field } from "../kit";
@@ -19,6 +29,8 @@ export type Bill = {
   qty: Record<string, number>; // item id -> how many; absent means not picked
   size?: Size;
   offer?: OfferId;
+  /** A saved offer from Offers, with the owner's tags when it was picked. */
+  saved?: { rule: OfferRule; tags: string[] };
   stay: boolean;
   stayAmount: string; // rupees, as typed
   other: string; // rupees, as typed
@@ -38,11 +50,24 @@ export function billFor(b: Bill, hasStay: boolean) {
     items: Object.entries(b.qty).map(([id, qty]) => ({ id, qty })),
     size: b.size,
     offer: b.offer,
+    offerId: b.saved?.rule._id as Id<"offers"> | undefined,
     stayPaise: hasStay && b.stay ? (parseRupees(b.stayAmount) ?? 0) : undefined,
     customPaise: parseRupees(b.other) || undefined,
   };
   try {
     const { lines, totalPaise } = priceLines(args);
+    if (b.saved) {
+      const line = offerLine(b.saved.rule, lines, {
+        today: today(),
+        tags: b.saved.tags,
+      });
+      return {
+        args,
+        lines: [...lines, line],
+        totalPaise: totalPaise + line.amountPaise,
+        problem: null as string | null,
+      };
+    }
     return { args, lines, totalPaise, problem: null as string | null };
   } catch (err) {
     return {
@@ -72,6 +97,7 @@ export function BillPicker({
   duePaise,
   search,
   onSearch,
+  bookingId,
 }: {
   bill: Bill;
   onChange: (b: Bill) => void;
@@ -79,6 +105,8 @@ export function BillPicker({
   duePaise: number | null; // null: not a booking, or no price on the stay
   search: string;
   onSearch: (q: string) => void;
+  /** The booking being paid for, so offers tied to the owner's tags show up. */
+  bookingId?: Id<"bookings">;
 }) {
   const t = search.trim().toLowerCase();
   const fits = (i: PriceItem) =>
@@ -322,6 +350,13 @@ export function BillPicker({
         </div>
       )}
 
+      <SavedOffers
+        bill={bill}
+        onChange={onChange}
+        bookingId={bookingId}
+        hasStay={duePaise !== null && duePaise > 0}
+      />
+
       <div>
         <p className="mb-2.5 text-[13px] font-semibold text-ink">
           Anything else{" "}
@@ -343,6 +378,106 @@ export function BillPicker({
             autoComplete="off"
           />
         </div>
+      </div>
+    </div>
+  );
+}
+
+const ITEM_NAME = new Map(
+  PRICE_LIST.flatMap((g) => g.items.map((i) => [i.id, i.name])),
+);
+
+/** Offers set up in Offers. One per bill, on top of any grooming offer. */
+function SavedOffers({
+  bill,
+  onChange,
+  bookingId,
+  hasStay,
+}: {
+  bill: Bill;
+  onChange: (b: Bill) => void;
+  bookingId?: Id<"bookings">;
+  hasStay: boolean;
+}) {
+  const offers = useQuery(api.offers.active);
+  const tags = useQuery(
+    api.offers.tagsForBooking,
+    bookingId ? { bookingId } : "skip",
+  );
+  if (!offers || offers.length === 0) return null;
+
+  const at = { today: today(), tags: tags ?? [] };
+  // What the bill comes to before this offer; empty if it doesn't add up yet.
+  const lines = billFor({ ...bill, saved: undefined }, hasStay).lines;
+  const chosen = bill.saved?.rule._id;
+
+  return (
+    <div>
+      <p className="mb-2.5 text-[13px] font-semibold text-ink">
+        Offers <span className="font-normal text-ink-soft">One per bill</span>
+      </p>
+      <div role="radiogroup" aria-label="Offers" className="grid gap-1.5">
+        {offers.map((o) => {
+          const on = chosen === o._id;
+          let off: number | null = null;
+          let why = offerBlocked(o, at);
+          if (!why) {
+            try {
+              off = -offerLine(o, lines, at).amountPaise;
+            } catch (err) {
+              why = err instanceof Error ? err.message : "Doesn't fit this bill.";
+            }
+          }
+          const usable = why === null;
+          const about = [
+            offerSummary(o),
+            o.itemId && ITEM_NAME.get(o.itemId),
+            o.tag && `for "${o.tag}"`,
+          ]
+            .filter(Boolean)
+            .join(", ");
+          return (
+            <button
+              key={o._id}
+              type="button"
+              role="radio"
+              aria-checked={on}
+              aria-disabled={!usable && !on}
+              disabled={!usable && !on}
+              onClick={() =>
+                onChange({
+                  ...bill,
+                  saved: on ? undefined : { rule: o, tags: tags ?? [] },
+                })
+              }
+              className={cn(
+                "flex cursor-pointer items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5 text-left transition-colors disabled:cursor-default",
+                on
+                  ? "border-sunflower/60 bg-sunflower/8"
+                  : usable
+                    ? "border-line hover:bg-surface-2"
+                    : "border-line opacity-55",
+              )}
+            >
+              <span className="min-w-0">
+                <span className="block truncate text-[14px] text-ink">
+                  {o.name}
+                </span>
+                <span className="block text-[12px] text-ink-soft">
+                  {why ?? about}
+                </span>
+              </span>
+              <span
+                className={cn(
+                  "shrink-0 text-[13.5px] font-medium tabular-nums",
+                  on ? "text-sunflower" : "text-ink-soft",
+                )}
+              >
+                {off !== null ? `−${formatInr(off)}` : offerSummary(o)}
+              </span>
+            </button>
+          );
+        })}
       </div>
     </div>
   );

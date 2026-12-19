@@ -21,6 +21,11 @@ const app = defineApp({
     EMAIL_FROM: v.optional(v.string()),
     // "false" sends real emails. Anything else keeps Resend in test mode.
     RESEND_TEST_MODE: v.optional(v.string()),
+    // Web push (VAPID) keys for notifications on parents' and staff phones.
+    VAPID_PUBLIC_KEY: v.optional(v.string()),
+    VAPID_PRIVATE_KEY: v.optional(v.string()),
+    // "mailto:..." the push services can reach us on.
+    VAPID_SUBJECT: v.optional(v.string()),
   },
 });
 

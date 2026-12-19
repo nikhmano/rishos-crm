@@ -3,6 +3,8 @@ import Image from "next/image";
 import { Brand } from "@/components/brand";
 import { GlassCard } from "@/components/glass-card";
 import { StaffSignIn } from "@/components/staff-sign-in";
+import { NoKeyboard } from "@/components/no-keyboard";
+import { Still } from "@/components/still";
 import { photos } from "@/lib/photos";
 
 /**
@@ -42,9 +44,12 @@ export default function SignInLayout({ children }: { children: ReactNode }) {
           image="/photos/location/location-01-glass.jpg"
           imageWidth={hero.width}
           imageHeight={hero.height}
-          className="animate-in fade-in slide-in-from-bottom-3 w-full rounded-[28px] border border-white/25 p-7 shadow-[0_1px_0_rgb(255_255_255/0.22)_inset,0_30px_80px_-20px_rgb(6_14_32/0.6)] duration-700 motion-reduce:animate-none sm:p-10 lg:max-w-[620px]"
+          className="w-full rounded-[28px] border border-white/25 p-7 shadow-[0_1px_0_rgb(255_255_255/0.22)_inset,0_30px_80px_-20px_rgb(6_14_32/0.6)] sm:p-10 lg:max-w-[620px]"
         >
-          <StaffSignIn />
+          <NoKeyboard />
+          <Still>
+            <StaffSignIn />
+          </Still>
         </GlassCard>
       </div>
       {children}

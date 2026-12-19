@@ -37,3 +37,26 @@ export function convexTokenFor(member: StaffMember, nowS: number): string {
   }).toString("base64url");
   return `${head}.${body}.${signature}`;
 }
+
+/**
+ * A one-hour token for a pet parent. Same key and issuer as staff, but
+ * access "parent", so Convex's staff checks always turn it away. The subject
+ * is the parent's link secret: Convex hashes it and looks the link up on
+ * every call, so turning a link off takes effect at once.
+ */
+export function parentConvexToken(linkSecret: string, nowS: number): string {
+  const head = b64({ alg: "ES256", typ: "JWT", kid: KEY_ID });
+  const body = b64({
+    iss: ISSUER,
+    aud: AUDIENCE,
+    sub: linkSecret,
+    access: "parent",
+    iat: nowS,
+    exp: nowS + LIFETIME_S,
+  });
+  const signature = sign("sha256", Buffer.from(`${head}.${body}`), {
+    key: privateKey(),
+    dsaEncoding: "ieee-p1363",
+  }).toString("base64url");
+  return `${head}.${body}.${signature}`;
+}
