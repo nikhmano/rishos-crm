@@ -11,6 +11,7 @@ import { formatInr } from "@/lib/inr";
 import { cn } from "@/lib/utils";
 import { Shimmer } from "./kit";
 import { Odometer } from "./odometer";
+import { Scribble } from "./scribble";
 import {
   MonthNav,
   categoryLabel,
@@ -26,7 +27,7 @@ type Report = FunctionReturnType<typeof api.reports.month>;
 const CHANNELS = [
   { key: "upi", label: "UPI", color: "#f2c230" },
   { key: "cash", label: "Cash", color: "#e6e6ea" },
-  { key: "links", label: "Payment links", color: "#3395ff" },
+  { key: "links", label: "Payment links", color: "#8a8a92" },
 ] as const;
 
 const pct = (part: number, whole: number) =>
@@ -72,15 +73,20 @@ export function MonthReport({
   return (
     <section
       aria-labelledby="month-report"
-      className="mt-16 border-t border-line pt-12"
+      className="mt-28 border-t border-line pt-16"
     >
       <div className="flex flex-wrap items-center justify-between gap-4">
         <h2
           id="month-report"
-          className="font-heading text-[22px] font-semibold tracking-[-0.02em] text-ink"
+          className="font-heading text-[44px] leading-none font-semibold tracking-[-0.035em] text-ink"
         >
           Monthly report
         </h2>
+        <Scribble className="text-[26px] max-sm:hidden" tilt={-4}>
+          {month === monthStart(date)
+            ? `${monthName(month, false)}, so far`
+            : `how ${monthName(month, false)} went`}
+        </Scribble>
         {/* One eye for every amount on Home: same switch as the one up top. */}
         <button
           type="button"
@@ -151,20 +157,28 @@ function Body({
   const spends = r.byCategory;
   const spentTotal = r.byCategory.reduce((n, c) => n + c.amountPaise, 0);
   const topSpend = spends[0]?.amountPaise ?? 0;
+  const topMethod = methods.toSorted((a, b) => b.value - a.value)[0];
+  const leftNote = !shown
+    ? undefined
+    : left > 0
+      ? "nice, we kept some :)"
+      : left < 0
+        ? "spent more than came in"
+        : undefined;
 
   return (
-    <div className="mt-8 grid gap-6">
+    <div className="mt-12 grid gap-16">
       {/* In, out, left. */}
-      <div className="grid overflow-hidden rounded-xl border border-line sm:grid-cols-3 sm:divide-x sm:divide-line max-sm:divide-y max-sm:divide-line">
+      <div className="grid gap-y-10 sm:grid-cols-3 sm:gap-x-12">
         <Figure
           label="Money in"
           value={money(r.inPaise)}
           sub={shown ? moneyVs(r.inPaise, r.prev.inPaise, prev) : undefined}
         />
         {/* Money out, split in two: what went back to parents, and what we spent. */}
-        <div className="px-5 py-5">
+        <div>
           <p className="text-[14px] text-ink-soft">Money out</p>
-          <div className="mt-2 grid grid-cols-2 gap-5">
+          <div className="mt-3 grid grid-cols-2 gap-6">
             <OutPart
               label="Refunds"
               value={shown ? spin(r.refundPaise) : eye}
@@ -196,11 +210,19 @@ function Body({
                   : undefined
           }
           sub={shown ? moneyVs(left, prevLeft, prev) : undefined}
+          note={leftNote}
         />
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-2">
-        <Card title="Money in by method">
+      <div className="grid gap-x-16 gap-y-16 lg:grid-cols-2">
+        <Card
+          title="Money in by method"
+          note={
+            inTotal > 0 && topMethod
+              ? `mostly ${topMethod.label}, ${pct(topMethod.value, inTotal)}%`
+              : undefined
+          }
+        >
           {inTotal === 0 ? (
             <Quiet>No payments this month.</Quiet>
           ) : (
@@ -252,6 +274,11 @@ function Body({
           count={spends.length}
           href="/expenses"
           right={shown && spentTotal > 0 ? spin(spentTotal) : undefined}
+          note={
+            spends[0]
+              ? `${categoryLabel(spends[0].category)} took the most`
+              : undefined
+          }
         >
           {spends.length === 0 ? (
             <Quiet>Nothing spent this month.</Quiet>
@@ -283,10 +310,7 @@ function Body({
                           : `${pct(c.amountPaise, spentTotal)}%`}
                       </span>
                     </div>
-                    <Bar
-                      width={c.amountPaise / topSpend}
-                      tone="bg-terracotta"
-                    />
+                    <Bar width={c.amountPaise / topSpend} tone="bg-sunflower" />
                   </div>
                 </li>
               ))}
@@ -297,6 +321,9 @@ function Body({
         <Card
           title="Bookings"
           right={countVs(r.bookings, r.prev.bookings, prev, "bookings")}
+          note={
+            r.byService[0] ? `${r.byService[0].name} leads the pack` : undefined
+          }
         >
           {r.bookings === 0 ? (
             <Quiet>No bookings this month.</Quiet>
@@ -315,7 +342,15 @@ function Body({
           )}
         </Card>
 
-        <Card title="Busiest nights" tag={<AiTag />}>
+        <Card
+          title="Busiest nights"
+          tag={<AiTag />}
+          note={
+            r.busiest[0]
+              ? `${shortDay(r.busiest[0].date)} was packed!`
+              : undefined
+          }
+        >
           {r.busiest.length === 0 ? (
             <Quiet>No pets stayed this month.</Quiet>
           ) : (
@@ -376,8 +411,21 @@ function Occupancy({ r }: { r: Report }) {
       o: r.occupancy.cats,
     },
   ] as const;
+  const dogRate =
+    r.nightsInRange > 0
+      ? r.occupancy.dogs.used / (KENNELS * r.nightsInRange)
+      : 0;
+  const dogPeak = Math.min(r.occupancy.dogs.peak.count, KENNELS);
+  const occNote =
+    dogPeak === 0
+      ? undefined
+      : dogPeak >= KENNELS
+        ? "full house at the peak!"
+        : dogRate >= 0.75
+          ? "almost full most nights"
+          : `room for ${KENNELS - dogPeak} more dogs, even at the peak`;
   return (
-    <Card title="Occupancy">
+    <Card title="Occupancy" note={occNote}>
       <div className="grid gap-8 sm:grid-cols-2 sm:gap-12">
         {spaces.map(({ key, label, icon: Icon, size, o }) => {
           const rate =
@@ -456,7 +504,7 @@ function Trend({ r }: { r: Report }) {
           <span className="h-0.5 w-4 rounded-full bg-sunflower" /> Dog kennels
         </span>
         <span className="flex items-center gap-1.5">
-          <span className="h-0.5 w-4 rounded-full bg-[#ff5fa2]" /> Cat rooms
+          <span className="h-0.5 w-4 rounded-full bg-[#e6e6ea]" /> Cat rooms
         </span>
       </div>
       <div className="mt-4 grid grid-cols-[2.5rem_minmax(0,1fr)]">
@@ -500,7 +548,7 @@ function Trend({ r }: { r: Report }) {
             <path
               d={cats}
               fill="none"
-              stroke="#ff5fa2"
+              stroke="#e6e6ea"
               strokeWidth="2"
               vectorEffect="non-scaling-stroke"
               strokeLinejoin="round"
@@ -527,11 +575,11 @@ function Trend({ r }: { r: Report }) {
 
 const LEAD_SOURCES = [
   { key: "google_search", label: "Google Search", color: "#f2c230" },
-  { key: "meta_ads", label: "Meta Ads", color: "#5b8cff" },
-  { key: "instagram_bio", label: "Instagram Bio", color: "#ff5fa2" },
-  { key: "google_business", label: "Google My Business", color: "#4fae4a" },
+  { key: "meta_ads", label: "Meta Ads", color: "#fff0b3" },
+  { key: "instagram_bio", label: "Instagram Bio", color: "#b38b12" },
+  { key: "google_business", label: "Google My Business", color: "#8a8a92" },
   { key: "walk_in", label: "Walk In", color: "#e6e6ea" },
-  { key: "referral", label: "Referral", color: "#ff8a4c" },
+  { key: "referral", label: "Referral", color: "#4a4a52" },
 ] as const;
 
 /** How many leads came in this month, and where they heard about us. */
@@ -571,6 +619,7 @@ function Leads({ r, prev }: { r: Report; prev: string }) {
       title="Leads"
       href="/enquiries/leads"
       right={countVs(r.leads, r.prevLeads, prev, "leads")}
+      note={best ? `most came from ${best}` : undefined}
     >
       {r.leads === 0 ? (
         <Quiet>No leads this month.</Quiet>
@@ -616,12 +665,7 @@ function Leads({ r, prev }: { r: Report; prev: string }) {
           </div>
 
           <div>
-            {best && (
-              <p className="-rotate-1 font-hand text-[22px] leading-tight text-sunflower">
-                Most came from {best}
-              </p>
-            )}
-            <ul className="mt-4 grid gap-x-8 gap-y-3 sm:grid-cols-2">
+            <ul className="grid gap-x-8 gap-y-3 sm:grid-cols-2">
               {rows.map((s) => (
                 <li
                   key={s.key}
@@ -658,25 +702,35 @@ function Figure({
   value,
   sub,
   tone,
+  note,
 }: {
   label: string;
   value: ReactNode;
   sub?: string;
   tone?: string;
+  /** Handwritten, in yellow, beside the label. */
+  note?: string;
 }) {
   return (
-    <div className="px-5 py-5">
+    <div>
+      {note && (
+        <Scribble tone="sun" className="mb-2 text-[24px]" tilt={-3}>
+          {note}
+        </Scribble>
+      )}
       <p className="text-[14px] text-ink-soft">{label}</p>
       {/* Same value row as the Money out halves, so all four line up. */}
       <p
         className={cn(
-          "mt-2 flex h-9 items-center font-heading text-[30px] leading-none font-semibold tracking-[-0.02em] whitespace-nowrap tabular-nums",
+          "mt-3 flex h-12 items-center font-heading text-[44px] leading-none font-semibold tracking-[-0.04em] whitespace-nowrap tabular-nums",
           tone ?? "text-ink",
         )}
       >
         {value}
       </p>
-      <p className="mt-2 text-[13px] text-ink-soft">{sub ?? ""}</p>
+      <div className="mt-3 h-6">
+        {sub && <Scribble className="text-[21px]">{sub}</Scribble>}
+      </div>
     </div>
   );
 }
@@ -692,13 +746,13 @@ function OutPart({
 }) {
   return (
     <div className="min-w-0">
-      <p className="flex h-9 items-center font-heading text-[30px] leading-none font-semibold tracking-[-0.02em] whitespace-nowrap tabular-nums text-ink">
+      <p className="flex h-12 items-center font-heading text-[30px] leading-none font-semibold tracking-[-0.03em] whitespace-nowrap tabular-nums text-ink">
         {value}
       </p>
-      <p className="mt-2 text-[13px] text-ink-soft">
-        <span>{label}</span>
-        {sub && <span className="block">{sub}</span>}
-      </p>
+      <p className="mt-2 text-[13px] text-ink-soft">{label}</p>
+      <div className="mt-1 h-6">
+        {sub && <Scribble className="text-[19px]">{sub}</Scribble>}
+      </div>
     </div>
   );
 }
@@ -709,8 +763,11 @@ function Card({
   tag,
   right,
   href,
+  note,
   children,
 }: {
+  /** Handwritten aside, sitting on the box's top line. */
+  note?: string;
   title: string;
   /** Yellow badge after the title, like Visits approval. */
   count?: number;
@@ -722,9 +779,16 @@ function Card({
   children: ReactNode;
 }) {
   return (
-    <section className="rounded-xl border border-line">
-      <div className="flex min-h-12 items-center justify-between gap-3 border-b border-line px-5">
-        <h3 className="text-[14px] font-medium text-ink-soft">
+    <section className="relative min-w-0 rounded-[22px] border border-line px-6 pt-7 pb-8 sm:px-8">
+      {note && (
+        <div className="absolute -top-[15px] right-6 bg-app px-2.5 sm:right-8">
+          <Scribble tone="sun" className="text-[23px]" tilt={-2}>
+            {note}
+          </Scribble>
+        </div>
+      )}
+      <div className="flex min-h-9 items-center justify-between gap-3">
+        <h3 className="flex items-center text-[17px] text-ink-soft">
           {title}
           {tag}
           {count !== undefined && count > 0 && (
@@ -749,7 +813,7 @@ function Card({
           )}
         </div>
       </div>
-      <div className="px-5 py-5">{children}</div>
+      <div className="pt-7">{children}</div>
     </section>
   );
 }
@@ -758,7 +822,7 @@ function Big({ children, tone }: { children: ReactNode; tone?: string }) {
   return (
     <span
       className={cn(
-        "font-heading text-[28px] leading-none font-semibold tabular-nums",
+        "font-heading text-[52px] leading-none font-semibold tracking-[-0.04em] tabular-nums",
         tone ?? "text-ink",
       )}
     >
@@ -769,7 +833,7 @@ function Big({ children, tone }: { children: ReactNode; tone?: string }) {
 
 function Bar({ width, tone }: { width: number; tone: string }) {
   return (
-    <div className="mt-2 h-1.5 rounded-full bg-surface-2">
+    <div className="mt-2.5 h-1.5">
       <div
         className={cn("h-full rounded-full", tone)}
         style={{ width: `${Math.max(width * 100, 2)}%` }}
@@ -797,7 +861,7 @@ function ServiceTree({
   const mid = (i: number) => ((i + 0.5) / services.length) * 100;
   return (
     <div className="mt-5 grid grid-cols-[auto_minmax(40px,1fr)_minmax(0,1.4fr)] items-center">
-      <div className="rounded-xl border border-line px-4 py-3">
+      <div className="pr-2">
         <p className="font-heading text-[26px] leading-none font-semibold tracking-[-0.03em] text-ink tabular-nums">
           {total}
         </p>
@@ -831,7 +895,7 @@ function ServiceTree({
       <ul className="grid auto-rows-fr">
         {services.map((sv, i) => (
           <li key={sv.name} className="py-1">
-            <div className="flex h-full items-center gap-3 rounded-xl border border-line px-3.5 py-2">
+            <div className="flex h-full items-center gap-3 px-3.5 py-2">
               <span
                 className="h-7 w-1 shrink-0 rounded-full"
                 style={{
@@ -859,7 +923,7 @@ function ServiceTree({
 
 function AiTag() {
   return (
-    <span className="ml-2 inline-flex h-5 items-center gap-1 rounded-md bg-gradient-to-r from-[#f2c230] via-[#ff8a4c] to-[#ff5fa2] px-1.5 align-middle text-[11.5px] leading-none font-semibold text-black">
+    <span className="ml-2 inline-flex h-5 items-center gap-1 rounded-md bg-sunflower px-1.5 align-middle text-[11.5px] leading-none font-semibold text-black">
       <Sparkles className="size-3" strokeWidth={2.25} />
       AI Analytics
     </span>

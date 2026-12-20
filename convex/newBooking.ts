@@ -1,5 +1,6 @@
 import { ConvexError, v } from "convex/values";
 import { mutation } from "./_generated/server";
+import { internal } from "./_generated/api";
 import { nextPetNum } from "./lib/petId";
 import type { Id } from "./_generated/dataModel";
 import { requireStaff } from "./lib/auth";
@@ -64,6 +65,10 @@ export const save = mutation({
     ),
     notes: v.optional(v.string()),
     unitPricePaise: v.optional(v.number()),
+    // Money off the whole booking, agreed by an admin. Goes on the first stay.
+    discountPaise: v.optional(v.number()),
+    // Nothing paid now: the whole bill is taken when they pick the pet up.
+    payAtPickup: v.optional(v.boolean()),
   },
   handler: async (ctx, args) => {
     const me = await requireStaff(ctx);
@@ -100,6 +105,8 @@ export const save = mutation({
       });
     }
 
+    const madeOwner = "customerId" in args.owner ? undefined : customerId;
+    const madePets: Id<"pets">[] = [];
     const petIds: Id<"pets">[] = [];
     const sizes: Partial<Record<Id<"pets">, BoardSize>> = {};
     for (const p of args.pets) {
@@ -111,18 +118,18 @@ export const save = mutation({
       if (!p.species)
         throw new ConvexError("Say if each new pet is a dog or a cat.");
       const fields = tidy({ breed: p.breed });
-      petIds.push(
-        await ctx.db.insert("pets", {
-          customerId,
-          name: requireName(p.name ?? "", "Each pet"),
-          species: p.species,
-          breed: fields.breed,
-          vaccinated: p.vaccinated ?? false,
-          boardSize: p.species === "dog" ? p.size : undefined,
-          archived: false,
-          num: await nextPetNum(ctx),
-        }),
-      );
+      const newId = await ctx.db.insert("pets", {
+        customerId,
+        name: requireName(p.name ?? "", "Each pet"),
+        species: p.species,
+        breed: fields.breed,
+        vaccinated: p.vaccinated ?? false,
+        boardSize: p.species === "dog" ? p.size : undefined,
+        archived: false,
+        num: await nextPetNum(ctx),
+      });
+      petIds.push(newId);
+      madePets.push(newId);
     }
 
     if (args.stays.length === 0 || args.stays.length > 2) {
@@ -148,6 +155,7 @@ export const save = mutation({
 
     // One booking per stay. The second checks the first for overlaps.
     let bookingId: Id<"bookings"> | undefined;
+    const made: Id<"bookings">[] = [];
     for (const [i, s] of args.stays.entries()) {
       const id = await insertBooking(ctx, me, {
         customerId,
@@ -157,6 +165,7 @@ export const save = mutation({
         checkOut: s.checkOut,
         notes: args.notes,
         unitPricePaise: i === 0 ? args.unitPricePaise : undefined,
+        discountPaise: i === 0 ? args.discountPaise : undefined,
         sizes,
         extras:
           i === 0
@@ -170,8 +179,26 @@ export const save = mutation({
         boardingNights,
       });
       bookingId ??= id;
+      made.push(id);
     }
     if (!bookingId) throw new ConvexError("Pick what they're coming for.");
+
+    // Off the Lounge until it's paid. The first stay carries the payment.
+    // Pay at pickup goes straight on, owing the whole bill, and isn't swept.
+    if (!args.payAtPickup) {
+      for (const id of made)
+        await ctx.db.patch("bookings", id, {
+          unpaid: true,
+          ...(id === bookingId
+            ? { madeWith: { customerId: madeOwner, petIds: madePets } }
+            : { payWith: bookingId }),
+        });
+      await ctx.scheduler.runAfter(
+        2 * 3_600_000 + 10 * 60_000,
+        internal.removals.sweepUnpaid,
+        { bookingId },
+      );
+    }
 
     // Remember a saved dog's size for next time.
     for (const [id, size] of Object.entries(sizes)) {

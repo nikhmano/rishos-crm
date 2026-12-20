@@ -8,7 +8,11 @@ import { api } from "@/convex/_generated/api";
 import { offerSummary } from "@/convex/lib/offers";
 import { PRICE_LIST } from "@/convex/lib/prices";
 import { Calendar } from "@/components/ui/calendar";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
 import { SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { errorText } from "@/lib/convex-error";
 import { shortDay } from "@/lib/day";
@@ -51,27 +55,30 @@ export function OfferPanel({
     validFrom: d.validFrom || undefined,
     validTo: d.validTo || undefined,
   };
-  const problem =
-    !args.name
-      ? "Give the offer a name."
-      : d.kind === "percent" &&
-          !(Number.isInteger(args.percent) && args.percent! >= 1 && args.percent! <= 100)
-        ? "Pick a percent from 1 to 100."
-        : d.kind === "flat" && !((args.flatPaise ?? 0) > 0)
-          ? "Enter an amount above zero."
-          : d.kind === "buy_get" && !args.itemId
-            ? "Pick the item for buy and get."
-            : d.kind === "buy_get" &&
-                !(
-                  Number.isInteger(args.buy) &&
-                  args.buy! >= 1 &&
-                  Number.isInteger(args.get) &&
-                  args.get! >= 1
-                )
-              ? "Buy and get both need to be at least 1."
-              : args.validFrom && args.validTo && args.validTo < args.validFrom
-                ? "The offer can't end before it starts."
-                : null;
+  const problem = !args.name
+    ? "Give the offer a name."
+    : d.kind === "percent" &&
+        !(
+          Number.isInteger(args.percent) &&
+          args.percent! >= 1 &&
+          args.percent! <= 100
+        )
+      ? "Pick a percent from 1 to 100."
+      : d.kind === "flat" && !((args.flatPaise ?? 0) > 0)
+        ? "Enter an amount above zero."
+        : d.kind === "buy_get" && !args.itemId
+          ? "Pick the item for buy and get."
+          : d.kind === "buy_get" &&
+              !(
+                Number.isInteger(args.buy) &&
+                args.buy! >= 1 &&
+                Number.isInteger(args.get) &&
+                args.get! >= 1
+              )
+            ? "Buy and get both need to be at least 1."
+            : args.validFrom && args.validTo && args.validTo < args.validFrom
+              ? "The offer can't end before it starts."
+              : null;
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -130,7 +137,12 @@ export function OfferPanel({
 
           <div>
             <p className="mb-2.5 text-[13px] font-semibold text-ink">Kind</p>
-            <Choice label="Kind" value={d.kind} options={KINDS} onChange={(kind) => set({ kind })} />
+            <Choice
+              label="Kind"
+              value={d.kind}
+              options={KINDS}
+              onChange={(kind) => set({ kind })}
+            />
           </div>
 
           {d.kind === "percent" && (
@@ -142,7 +154,11 @@ export function OfferPanel({
                   inputMode="numeric"
                   className={cn(field, "pr-9 tabular-nums")}
                   value={d.percent}
-                  onChange={(e) => set({ percent: e.target.value.replace(/\D/g, "").slice(0, 3) })}
+                  onChange={(e) =>
+                    set({
+                      percent: e.target.value.replace(/\D/g, "").slice(0, 3),
+                    })
+                  }
                   autoComplete="off"
                 />
                 <span className="pointer-events-none absolute top-1/2 right-3.5 -translate-y-1/2 text-[15px] text-ink-soft">
@@ -165,7 +181,9 @@ export function OfferPanel({
                   className={cn(field, "pl-8 tabular-nums")}
                   placeholder="200"
                   value={d.flat}
-                  onChange={(e) => set({ flat: e.target.value.replace(/[^\d.]/g, "") })}
+                  onChange={(e) =>
+                    set({ flat: e.target.value.replace(/[^\d.]/g, "") })
+                  }
                   autoComplete="off"
                 />
               </div>
@@ -181,7 +199,9 @@ export function OfferPanel({
                   inputMode="numeric"
                   className={cn(field, "tabular-nums")}
                   value={d.buy}
-                  onChange={(e) => set({ buy: e.target.value.replace(/\D/g, "").slice(0, 2) })}
+                  onChange={(e) =>
+                    set({ buy: e.target.value.replace(/\D/g, "").slice(0, 2) })
+                  }
                   autoComplete="off"
                 />
               </div>
@@ -192,7 +212,9 @@ export function OfferPanel({
                   inputMode="numeric"
                   className={cn(field, "tabular-nums")}
                   value={d.get}
-                  onChange={(e) => set({ get: e.target.value.replace(/\D/g, "").slice(0, 2) })}
+                  onChange={(e) =>
+                    set({ get: e.target.value.replace(/\D/g, "").slice(0, 2) })
+                  }
                   autoComplete="off"
                 />
               </div>
@@ -293,7 +315,11 @@ export function OfferPanel({
         <button type="button" onClick={onDone} className={quiet}>
           Cancel
         </button>
-        <button type="submit" disabled={!!problem || saving} className={cn(primary, "min-w-24")}>
+        <button
+          type="submit"
+          disabled={!!problem || saving}
+          className={cn(primary, "min-w-24")}
+        >
           {saving ? "Saving" : "Save"}
         </button>
       </div>

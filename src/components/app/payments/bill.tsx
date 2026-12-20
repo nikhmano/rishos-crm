@@ -28,6 +28,12 @@ import { Choice, field } from "../kit";
 export type Bill = {
   qty: Record<string, number>; // item id -> how many; absent means not picked
   size?: Size;
+  /** The dogs on the booking, when there are two or more: each gets its own
+   *  size, and a groom is priced per dog. */
+  dogs?: string[];
+  sizes?: Record<string, Size>; // dog name -> size, only once tapped
+  /** Sized item id -> the dogs getting it. Absent means all of them. */
+  forDogs?: Record<string, string[]>;
   offer?: OfferId;
   /** A saved offer from Offers, with the owner's tags when it was picked. */
   saved?: { rule: OfferRule; tags: string[] };
@@ -36,9 +42,16 @@ export type Bill = {
   other: string; // rupees, as typed
 };
 
-export const emptyBill = (stayRupees?: number, size?: Size): Bill => ({
+export const emptyBill = (
+  stayRupees?: number,
+  size?: Size,
+  dogs?: string[],
+): Bill => ({
   qty: {},
   size,
+  dogs: dogs && dogs.length > 1 ? dogs : undefined,
+  sizes: {},
+  forDogs: {},
   stay: stayRupees !== undefined && stayRupees > 0,
   stayAmount: stayRupees ? String(stayRupees) : "",
   other: "",
@@ -47,7 +60,18 @@ export const emptyBill = (stayRupees?: number, size?: Size): Bill => ({
 /** The bill as the server wants it, and its total, or why it can't be paid. */
 export function billFor(b: Bill, hasStay: boolean) {
   const args = {
-    items: Object.entries(b.qty).map(([id, qty]) => ({ id, qty })),
+    items: Object.entries(b.qty).flatMap(([id, qty]) => {
+      const item = PRICE_LIST.flatMap((g) => g.items).find((i) => i.id === id);
+      // Two or more dogs: a groom is one line per dog, at that dog's size.
+      if (b.dogs && item && isSized(item))
+        return (b.forDogs?.[id] ?? b.dogs).map((pet) => ({
+          id,
+          qty,
+          pet,
+          size: b.sizes?.[pet],
+        }));
+      return [{ id, qty }];
+    }),
     size: b.size,
     offer: b.offer,
     offerId: b.saved?.rule._id as Id<"offers"> | undefined,
@@ -111,19 +135,22 @@ export function BillPicker({
   const t = search.trim().toLowerCase();
   const fits = (i: PriceItem) =>
     !i.species || species.size === 0 || species.has(i.species);
+  const picked = new Set(Object.keys(bill.qty));
+  // Nothing listed until they type: then the matches show. What's already
+  // ticked always stays in view.
   const groups = PRICE_LIST.map((g) => ({
     ...g,
     items: g.items.filter(
       (i) =>
         fits(i) &&
-        (!t ||
-          i.name.toLowerCase().includes(t) ||
-          g.name.toLowerCase().includes(t) ||
-          (i.note ?? "").toLowerCase().includes(t)),
+        (picked.has(i.id) ||
+          (t !== "" &&
+            (i.name.toLowerCase().includes(t) ||
+              g.name.toLowerCase().includes(t) ||
+              (i.note ?? "").toLowerCase().includes(t)))),
     ),
   })).filter((g) => g.items.length > 0);
 
-  const picked = new Set(Object.keys(bill.qty));
   const needsSize = PRICE_LIST.some((g) =>
     g.items.some((i) => isSized(i) && fits(i)),
   );
@@ -185,7 +212,10 @@ export function BillPicker({
                 </span>
                 <input
                   aria-label="Stay amount"
-                  className={cn(field, "h-9 pl-7 text-right text-[14px] tabular-nums")}
+                  className={cn(
+                    field,
+                    "h-9 pl-7 text-right text-[14px] tabular-nums",
+                  )}
                   inputMode="decimal"
                   value={bill.stayAmount}
                   onChange={(e) =>
@@ -202,7 +232,31 @@ export function BillPicker({
         </div>
       )}
 
-      {needsSize && (
+      {needsSize && bill.dogs && (
+        <div className="grid gap-3">
+          <p className="text-[13px] font-semibold text-ink">
+            Dog size{" "}
+            <span className="font-normal text-ink-soft">
+              for grooming prices
+            </span>
+          </p>
+          {bill.dogs.map((d) => (
+            <div key={d} className="flex flex-wrap items-center gap-3">
+              <span className="w-28 truncate text-[14px] text-ink">{d}</span>
+              <Choice
+                label={`${d}'s size`}
+                value={bill.sizes?.[d]}
+                options={SIZES}
+                onChange={(size) =>
+                  onChange({ ...bill, sizes: { ...bill.sizes, [d]: size } })
+                }
+              />
+            </div>
+          ))}
+        </div>
+      )}
+
+      {needsSize && !bill.dogs && (
         <div>
           <p className="mb-2.5 text-[13px] font-semibold text-ink">
             Dog size{" "}
@@ -222,9 +276,7 @@ export function BillPicker({
       )}
 
       <div>
-        <p className="mb-2.5 text-[13px] font-semibold text-ink">
-          What for
-        </p>
+        <p className="mb-2.5 text-[13px] font-semibold text-ink">What for</p>
         <label className="relative mb-2 block">
           <span className="sr-only">Find a service</span>
           <Search className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-ink-soft" />
@@ -237,9 +289,11 @@ export function BillPicker({
           />
         </label>
         {groups.length === 0 ? (
-          <p className="px-1 py-2 text-[13.5px] text-ink-soft">
-            Nothing on the menu matches that.
-          </p>
+          t !== "" && (
+            <p className="px-1 py-2 text-[13.5px] text-ink-soft">
+              Nothing on the menu matches that.
+            </p>
+          )
         ) : (
           <div className="grid gap-4">
             {groups.map((g) => (
@@ -259,7 +313,11 @@ export function BillPicker({
                           on ? "bg-sunflower/6" : "hover:bg-surface-2",
                         )}
                       >
-                        <Tick on={on} label={i.name} onClick={() => toggle(i)} />
+                        <Tick
+                          on={on}
+                          label={i.name}
+                          onClick={() => toggle(i)}
+                        />
                         <button
                           type="button"
                           onClick={() => toggle(i)}
@@ -274,6 +332,43 @@ export function BillPicker({
                             </span>
                           )}
                         </button>
+                        {/* Which dogs get it, when there's more than one. */}
+                        {on && bill.dogs && isSized(i) && (
+                          <span className="flex shrink-0 gap-1">
+                            {bill.dogs.map((d) => {
+                              const list = bill.forDogs?.[i.id] ?? bill.dogs!;
+                              const has = list.includes(d);
+                              return (
+                                <button
+                                  key={d}
+                                  type="button"
+                                  aria-pressed={has}
+                                  onClick={() => {
+                                    const nextList = has
+                                      ? list.filter((x) => x !== d)
+                                      : [...list, d];
+                                    if (nextList.length === 0) return;
+                                    onChange({
+                                      ...bill,
+                                      forDogs: {
+                                        ...bill.forDogs,
+                                        [i.id]: nextList,
+                                      },
+                                    });
+                                  }}
+                                  className={cn(
+                                    "h-7 cursor-pointer rounded-lg border px-2 text-[12px] font-medium transition-colors",
+                                    has
+                                      ? "border-sunflower/70 bg-sunflower/12 text-sunflower"
+                                      : "border-line text-ink-soft hover:bg-surface-2",
+                                  )}
+                                >
+                                  {d}
+                                </button>
+                              );
+                            })}
+                          </span>
+                        )}
                         {on && (
                           <Stepper
                             name={i.name}
@@ -307,8 +402,7 @@ export function BillPicker({
       {groomingPicked && (
         <div>
           <p className="mb-2.5 text-[13px] font-semibold text-ink">
-            Offer{" "}
-            <span className="font-normal text-ink-soft">on grooming</span>
+            Offer <span className="font-normal text-ink-soft">on grooming</span>
           </p>
           <div role="radiogroup" aria-label="Offer" className="grid gap-1.5">
             {OFFERS.map((o) => {
@@ -373,7 +467,10 @@ export function BillPicker({
             placeholder="Not on the menu"
             value={bill.other}
             onChange={(e) =>
-              onChange({ ...bill, other: e.target.value.replace(/[^\d.]/g, "") })
+              onChange({
+                ...bill,
+                other: e.target.value.replace(/[^\d.]/g, ""),
+              })
             }
             autoComplete="off"
           />
@@ -425,7 +522,8 @@ function SavedOffers({
             try {
               off = -offerLine(o, lines, at).amountPaise;
             } catch (err) {
-              why = err instanceof Error ? err.message : "Doesn't fit this bill.";
+              why =
+                err instanceof Error ? err.message : "Doesn't fit this bill.";
             }
           }
           const usable = why === null;

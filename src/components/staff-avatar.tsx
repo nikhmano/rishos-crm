@@ -2,12 +2,12 @@ import Image from "next/image";
 import { cn } from "@/lib/utils";
 import type { StaffMember } from "@/lib/staff";
 
-// The place's own colours: the blue pillars, the sunflower murals, the roof tiles, the lawn.
+// Brand colours only: yellow and black.
 const TONES: Record<NonNullable<StaffMember["tone"]>, string> = {
-  blue: "bg-[#1F3F94] text-white",
-  sunflower: "bg-[#F2C230] text-[#14213F]",
-  terracotta: "bg-[#C4502E] text-white",
-  lawn: "bg-[#3E8E3A] text-white",
+  blue: "bg-[#1a1a1d] text-sunflower",
+  sunflower: "bg-[#F2C230] text-black",
+  terracotta: "bg-[#1a1a1d] text-sunflower",
+  lawn: "bg-[#F2C230] text-black",
 };
 
 /**
@@ -28,12 +28,21 @@ export function StaffAvatar({
       aria-hidden
       style={{ width: size, height: size }}
       className={cn(
-        "relative grid shrink-0 select-none place-items-center overflow-hidden rounded-full [-webkit-user-drag:none] bg-[#1F3F94]/10 font-semibold text-[#1F3F94] ring-1 ring-[#14213F]/10",
+        "relative grid shrink-0 select-none place-items-center overflow-hidden rounded-full [-webkit-user-drag:none] bg-sunflower/15 font-semibold text-sunflower ring-1 ring-white/10",
         className,
       )}
     >
       {member.photo && member.face ? (
         <FaceCrop src={member.photo} face={member.face} size={size} />
+      ) : member.photo ? (
+        // A photo added in the app: no face point, so it just fills the circle.
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src={member.photo}
+          alt=""
+          draggable={false}
+          className="absolute inset-0 size-full object-cover"
+        />
       ) : (
         <span
           style={{ fontSize: Math.round(size * 0.4) }}

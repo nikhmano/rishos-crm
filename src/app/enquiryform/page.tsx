@@ -5,8 +5,7 @@ import { EnquiryForm } from "@/components/enquiry-form";
 
 export const metadata: Metadata = {
   title: "Book a free visit · Risho's Paw Lounge",
-  description:
-    "Come and see where your pet will stay. Book a free visit.",
+  description: "Come and see where your pet will stay. Book a free visit.",
 };
 
 export default function EnquiryFormPage() {

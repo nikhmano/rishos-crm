@@ -124,7 +124,7 @@ export function BreedPicker({
         className={cn(
           field,
           "flex cursor-pointer items-center justify-between gap-2 text-left",
-          !value && "text-[#6b7590]",
+          !value && "text-[#6b6b73]",
         )}
       >
         <span className="flex min-w-0 items-center gap-2.5">
@@ -137,6 +137,14 @@ export function BreedPicker({
       </PopoverTrigger>
       <PopoverContent
         align="start"
+        // Opens right where it was clicked: the search box sits over the
+        // breed box and the list drops down from there. Never flips above.
+        sideOffset={({ anchor }) => -anchor.height}
+        collisionAvoidance={{
+          side: "none",
+          align: "none",
+          fallbackAxisSide: "none",
+        }}
         className={cn(
           "w-(--anchor-width) min-w-64 gap-0 border border-line bg-surface p-0",
           unroll,
@@ -166,14 +174,14 @@ export function BreedPicker({
             placeholder={`Search ${all.length} breeds`}
             aria-label="Search breeds"
             autoComplete="off"
-            className="h-11 w-full bg-transparent pr-3 pl-10 text-[15px] text-ink outline-none placeholder:text-[#6b7590]"
+            className="h-11 w-full bg-transparent pr-3 pl-10 text-[15px] text-ink outline-none placeholder:text-[#6b6b73]"
           />
         </div>
         <div
           ref={list}
           role="listbox"
           aria-label="Breeds"
-          className="max-h-72 overflow-y-auto p-1"
+          className="max-h-[max(9rem,min(18rem,calc(var(--available-height)-3.5rem)))] overflow-y-auto p-1"
         >
           {options.map((o, i) => {
             const isTyped = o.startsWith("__typed__");

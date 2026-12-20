@@ -5,7 +5,8 @@ import { ConvexProviderWithAuth, ConvexReactClient } from "convex/react";
 import { useRouter } from "next/navigation";
 
 const url = process.env.NEXT_PUBLIC_CONVEX_URL;
-if (!url) throw new Error("NEXT_PUBLIC_CONVEX_URL is missing. Run `npm run convex`.");
+if (!url)
+  throw new Error("NEXT_PUBLIC_CONVEX_URL is missing. Run `npm run convex`.");
 const convex = new ConvexReactClient(url);
 
 // Staff are already signed in (the server checked the PIN cookie before

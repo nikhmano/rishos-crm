@@ -7,22 +7,32 @@ export function today(now = new Date()): string {
 }
 
 export function addDays(iso: string, n: number): string {
-  return new Date(Date.parse(`${iso}T00:00:00Z`) + n * DAY_MS).toISOString().slice(0, 10);
+  return new Date(Date.parse(`${iso}T00:00:00Z`) + n * DAY_MS)
+    .toISOString()
+    .slice(0, 10);
 }
 
 export function diffDays(from: string, to: string): number {
-  return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / DAY_MS);
+  return Math.round(
+    (Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / DAY_MS,
+  );
 }
 
 const fmt = (iso: string, opts: Intl.DateTimeFormatOptions) =>
-  new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-IN", { ...opts, timeZone: "UTC" });
+  new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-IN", {
+    ...opts,
+    timeZone: "UTC",
+  });
 
 /** "Sat 19 Dec" */
-export const shortDay = (iso: string) => fmt(iso, { weekday: "short", day: "numeric", month: "short" });
+export const shortDay = (iso: string) =>
+  fmt(iso, { weekday: "short", day: "numeric", month: "short" });
 /** "Saturday, 19 December" */
-export const longDay = (iso: string) => fmt(iso, { weekday: "long", day: "numeric", month: "long" });
+export const longDay = (iso: string) =>
+  fmt(iso, { weekday: "long", day: "numeric", month: "long" });
 /** "19 Dec" */
-export const dayMonth = (iso: string) => fmt(iso, { day: "numeric", month: "short" });
+export const dayMonth = (iso: string) =>
+  fmt(iso, { day: "numeric", month: "short" });
 /** "Sat" */
 export const weekday = (iso: string) => fmt(iso, { weekday: "short" });
 
@@ -36,19 +46,46 @@ export function relativeDay(iso: string, base = today()): string {
 }
 
 /** "19 – 23 Dec · 4 nights" style summary. */
-export function stayLabel(checkIn: string, checkOut: string, unit: "night" | "day"): string {
-  const n = unit === "night" ? diffDays(checkIn, checkOut) : diffDays(checkIn, checkOut) + 1;
-  const what = unit === "night" ? (n === 1 ? "night" : "nights") : n === 1 ? "day" : "days";
-  const range = checkIn === checkOut ? dayMonth(checkIn) : `${dayMonth(checkIn)} to ${dayMonth(checkOut)}`;
+export function stayLabel(
+  checkIn: string,
+  checkOut: string,
+  unit: "night" | "day",
+): string {
+  const n =
+    unit === "night"
+      ? diffDays(checkIn, checkOut)
+      : diffDays(checkIn, checkOut) + 1;
+  const what =
+    unit === "night"
+      ? n === 1
+        ? "night"
+        : "nights"
+      : n === 1
+        ? "day"
+        : "days";
+  const range =
+    checkIn === checkOut
+      ? dayMonth(checkIn)
+      : `${dayMonth(checkIn)} to ${dayMonth(checkOut)}`;
   return `${range}, ${n} ${what}`;
 }
 
 export function clockTime(ms: number): string {
-  return new Date(ms).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", timeZone: ZONE });
+  return new Date(ms).toLocaleTimeString("en-IN", {
+    hour: "numeric",
+    minute: "2-digit",
+    timeZone: ZONE,
+  });
 }
 
 export function greeting(now = new Date()): string {
-  const h = Number(new Intl.DateTimeFormat("en-GB", { hour: "numeric", hour12: false, timeZone: ZONE }).format(now));
+  const h = Number(
+    new Intl.DateTimeFormat("en-GB", {
+      hour: "numeric",
+      hour12: false,
+      timeZone: ZONE,
+    }).format(now),
+  );
   if (h < 12) return "Good morning";
   if (h < 17) return "Good afternoon";
   return "Good evening";

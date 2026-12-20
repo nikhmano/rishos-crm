@@ -1,13 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import { useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
 import { useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import type { DateRange } from "react-day-picker";
-import { ArrowDown, Cat, Dog, Eye, EyeOff, FileDown } from "lucide-react";
+import { Cat, Dog, Eye, EyeOff, FileDown } from "lucide-react";
 import { outline } from "./enquiries/shared";
-import { motion, useReducedMotion } from "motion/react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { Moving } from "@/components/still";
 import { api } from "@/convex/_generated/api";
 import { Calendar } from "@/components/ui/calendar";
 import {
@@ -31,7 +33,10 @@ import { useMe } from "./me";
 import { MonthReport } from "./month-report";
 import { ParentMix } from "./parent-mix";
 import { VisitApprovals } from "./visit-approvals";
+import { Scribble } from "./scribble";
+import { RefreshButton } from "./refresh";
 import { PetLink } from "@/components/app/pet-link";
+import { QuickActions } from "@/components/app/quick-actions";
 import { PageHeader, PageTitle } from "@/components/app/page-header";
 
 type Board = FunctionReturnType<typeof api.today.board>;
@@ -67,10 +72,17 @@ const Swatch = ({ color }: { color: string }) => (
 export function Home() {
   const me = useMe();
   const date = today();
-  // Money starts hidden on every visit; whoever is looking chooses to reveal it.
-  const [shown, setShown] = useState(false);
-  // The wheels roll only for the eye button. Opening the screen, changing the
-  // period or a live update just shows the new figure in place.
+  // Money shows on every visit; the eye hides it when someone's looking over.
+  const [shown, setShown] = useState(true);
+  // The days picked under Money collected: Download PDF reports on those.
+  const router = useRouter();
+  const [pdfRange, setPdfRange] = useState<{
+    from: string;
+    to: string;
+    label: string;
+  } | null>(null);
+  // The wheels roll for the eye button and when the period changes. Opening
+  // the screen or a live update just shows the new figure in place.
   const [rolling, setRolling] = useState(false);
   const settle = useRef<ReturnType<typeof setTimeout>>(undefined);
   const toggleShown = () => {
@@ -84,20 +96,31 @@ export function Home() {
   return (
     <main className="mx-auto w-full max-w-[1120px] px-5 pt-4 pb-20 sm:px-8 lg:pt-8">
       <PageHeader className="flex items-center justify-between gap-4">
-        <PageTitle>
-          {greeting()}, {me.name}
-        </PageTitle>
+        <div data-soft className="min-w-0">
+          <PageTitle>
+            {greeting()}, {me.name}
+          </PageTitle>
+        </div>
         {me.access === "admin" && (
-          // Saves the page as a PDF through the browser's print sheet.
-          // Visits approval, the menus and buttons stay out of it.
-          <button
-            type="button"
-            onClick={() => window.print()}
-            className={cn(outline, "shrink-0 gap-2 print:hidden")}
-          >
-            <FileDown className="size-4" />
-            <span className="max-sm:hidden">Download PDF</span>
-          </button>
+          <div className="flex shrink-0 items-center gap-2 print:hidden">
+            <RefreshButton />
+            <QuickActions />
+            {/* Opens the full business report for the days picked below,
+                every screen in the sidebar, ready to save as a PDF. */}
+            <button
+              type="button"
+              data-soft
+              onClick={() => {
+                const r = pdfRange ?? { from: date, to: date, label: "" };
+                const q = new URLSearchParams(r).toString();
+                router.push(`/reports/full?${q}`);
+              }}
+              className={cn(outline, "shrink-0 gap-2")}
+            >
+              <FileDown className="size-4" />
+              <span className="max-sm:hidden">Download PDF</span>
+            </button>
+          </div>
         )}
       </PageHeader>
 
@@ -117,9 +140,10 @@ export function Home() {
                 shown={shown}
                 rolling={rolling}
                 toggleShown={toggleShown}
+                onRange={setPdfRange}
               />
               <div className="lg:flex-1" />
-              <VisitApprovals className="mt-10 max-w-[680px] sm:mt-14" />
+              <VisitApprovals className="mt-14 max-w-[680px] sm:mt-20" />
             </div>
             <Today date={date} spaced />
           </>
@@ -195,11 +219,13 @@ function Earnings({
   shown,
   rolling,
   toggleShown,
+  onRange,
 }: {
   date: string;
   shown: boolean;
   rolling: boolean;
   toggleShown: () => void;
+  onRange: (r: { from: string; to: string; label: string }) => void;
 }) {
   const [period, setPeriod] = useState<Period>("month");
   const [custom, setCustom] = useState<Range>({
@@ -226,12 +252,26 @@ function Earnings({
   };
   const shownRange = anchor && hover ? span(anchor, hover) : draft;
   const range = rangeFor(period, date, custom);
+  const periodLabel = PERIODS.find((p) => p.value === period)?.label ?? "";
+  useEffect(() => {
+    onRange({ from: range.from, to: range.to, label: periodLabel });
+  }, [onRange, range.from, range.to, periodLabel]);
   const fresh = useQuery(api.earnings.total, range);
   // While a new period loads, keep the last figures on screen instead of
   // flashing a placeholder, so nothing jumps when the filter changes.
   const [last, setLast] = useState(fresh);
   if (fresh !== undefined && fresh !== last) setLast(fresh);
   const earnings = fresh ?? last;
+
+  // Picking a new period spins the wheels to the new figures once they arrive,
+  // then they go back to showing live updates in place.
+  const [spinning, setSpinning] = useState(false);
+  useEffect(() => {
+    if (!spinning || fresh === undefined) return;
+    const t = setTimeout(() => setSpinning(false), 1800);
+    return () => clearTimeout(t);
+  }, [spinning, fresh]);
+  const roll = rolling || (spinning && fresh !== undefined);
 
   const openPicker = () => {
     setDraft({
@@ -248,6 +288,7 @@ function Earnings({
     if (!draft?.from) return;
     setCustom({ from: toIso(draft.from), to: toIso(draft.to ?? draft.from) });
     setPeriod("custom");
+    setSpinning(true);
     setPicking(false);
   };
   const rangeText =
@@ -332,6 +373,7 @@ function Earnings({
             value={period}
             onValueChange={(v) => {
               if (!v) return;
+              if (v !== period) setSpinning(true);
               setPeriod(v as Period);
             }}
           >
@@ -373,12 +415,12 @@ function Earnings({
                 </span>
                 <Odometer
                   moving
-                  still={!rolling}
+                  still={!roll}
                   value={rupees(earnings.totalPaise)}
                   label={`₹${rupees(earnings.totalPaise)}`}
                 />
                 <HandNote
-                  late={rolling}
+                  late={roll}
                   text={
                     earnings.refundsPaise > 0
                       ? `₹${rupees(earnings.receivedPaise)} received, ₹${rupees(earnings.refundsPaise)} refunded`
@@ -388,13 +430,16 @@ function Earnings({
               </p>
             ) : (
               // Same height as the figure, so nothing below moves when it's revealed.
-              <HiddenNote />
+              // Its letters rise in only after the eye hides the money.
+              <Moving>
+                <HiddenNote />
+              </Moving>
             )}
           </div>
 
           <PetTree
             shown={shown}
-            still={!rolling}
+            still={!roll}
             pets={earnings.pets}
             branches={[
               {
@@ -440,8 +485,10 @@ function Earnings({
  * `late` waits for the number's wheels to finish spinning.
  */
 function HandNote({ text, late }: { text: string; late: boolean }) {
-  const reduce = useReducedMotion();
-  const start = late ? 1.1 : 0.5;
+  // Shown as is: no writing in, no arrow drawing itself.
+  const reduce = true;
+  void late;
+  const start = 0;
   const write = Math.min(1.4, 0.35 + text.length * 0.03);
   const draw = (delay: number, duration: number) =>
     reduce
@@ -518,51 +565,100 @@ function HandNote({ text, late }: { text: string; late: boolean }) {
 const NOTE = "oops, money is hidden :)";
 
 /**
- * Shown in place of the total while money is hidden. The letters rise in one
- * after another, out of a blur, every time it appears. The face comes last
- * with a small tilt, like a wink.
+ * Shown in place of the total while money is hidden. Each letter rolls in on
+ * its own wheel, like the money odometer, settling left to right. The face
+ * lands last, in yellow, and gives a small wink.
  */
 function HiddenNote() {
   const reduce = useReducedMotion();
-  // The face ":)" moves as one piece.
+  // The face ":)" rolls as one piece.
   const chars = [...NOTE.slice(0, -2), NOTE.slice(-2)];
   return (
     // Same height as the figure, so nothing below moves when it's revealed.
     <span className="flex h-16 items-center font-heading text-[28px] font-semibold tracking-[-0.02em] whitespace-pre text-ink-soft sm:h-[84px] sm:text-[36px]">
       <span className="sr-only">{NOTE}</span>
       <span aria-hidden>
-        {chars.map((ch, i) => {
-          const face = i === chars.length - 1;
-          return (
-            <motion.span
+        {chars.map((ch, i) =>
+          ch === " " ? (
+            <span key={i}> </span>
+          ) : (
+            <LetterWheel
               key={i}
-              className={cn("inline-block", face && "text-sunflower")}
-              initial={
-                reduce
-                  ? false
-                  : { opacity: 0, y: "0.45em", filter: "blur(6px)" }
-              }
-              animate={{
-                opacity: 1,
-                y: 0,
-                filter: "blur(0px)",
-                rotate: face && !reduce ? [0, 0, -14, 6, 0] : 0,
-              }}
-              transition={{
-                delay: i * 0.028,
-                duration: 0.5,
-                ease: [0.16, 1, 0.3, 1],
-                rotate: face
-                  ? { delay: chars.length * 0.028 + 0.25, duration: 0.7 }
-                  : undefined,
-              }}
-            >
-              {ch}
-            </motion.span>
-          );
-        })}
+              ch={ch}
+              order={i}
+              face={i === chars.length - 1}
+              last={chars.length}
+              still={!!reduce}
+            />
+          ),
+        )}
       </span>
     </span>
+  );
+}
+
+const LETTERS = "abcdefghijklmnopqrstuvwxyz";
+
+/** One letter of the note on a spinning wheel that stops on it. */
+function LetterWheel({
+  ch,
+  order,
+  face,
+  last,
+  still,
+}: {
+  ch: string;
+  order: number;
+  face: boolean;
+  last: number;
+  still: boolean;
+}) {
+  // A few letters roll past before this one, picked the same way every time.
+  const spin = 5 + (order % 3);
+  const strip = [
+    ...Array.from({ length: spin }, (_, j) =>
+      face ? ":(" : LETTERS[(order * 7 + j * 11 + 3) % LETTERS.length],
+    ),
+    ch,
+  ];
+  const settle = 0.55 + order * 0.035;
+  const ease = [0.22, 0.9, 0.32, 1.06] as const;
+  return (
+    <motion.span
+      className={cn(
+        "relative inline-block overflow-hidden align-bottom leading-[1.15em]",
+        face && "text-sunflower",
+      )}
+      animate={face && !still ? { rotate: [0, 0, -14, 6, 0] } : { rotate: 0 }}
+      transition={{ delay: 0.55 + last * 0.035 + 0.15, duration: 0.7 }}
+    >
+      {/* The real letter holds the wheel's width; the strip rolls over it. */}
+      <span className="invisible">{ch}</span>
+      <motion.span
+        className="absolute inset-x-0 top-0 flex flex-col items-center"
+        initial={still ? false : { y: "0em", filter: "blur(0px)" }}
+        animate={{
+          y: `${-spin * 1.15}em`,
+          filter: still
+            ? "blur(0px)"
+            : ["blur(0px)", "blur(2.5px)", "blur(0px)"],
+        }}
+        transition={
+          still
+            ? { duration: 0 }
+            : {
+                y: { duration: settle, ease },
+                filter: { duration: settle, times: [0, 0.3, 0.85] },
+              }
+        }
+      >
+        {strip.map((g, j) => (
+          <span key={j} className="block h-[1.15em]">
+            {g}
+          </span>
+        ))}
+      </motion.span>
+    </motion.span>
   );
 }
 
@@ -625,12 +721,37 @@ function PetTree({
               // Leaves the pets box flat, bends, and arrives flat at its box.
               d={`M0 50 C 45 50, 50 ${mid(i)}, 100 ${mid(i)}`}
               stroke={b.color}
-              strokeOpacity={b.loose ? 0.8 : 0.9}
-              strokeWidth={1.75}
+              strokeOpacity={b.loose ? 0.7 : 0.45}
+              strokeWidth={1.5}
               strokeDasharray={b.loose ? "5 5" : undefined}
               strokeLinecap="round"
               vectorEffect="non-scaling-stroke"
             />
+          ))}
+          {/* Dots flowing out from the pets box along each line. SVG's own
+              animation, so the app's no-CSS-motion rule leaves it running. */}
+          {live.map((b, i) => (
+            <path
+              key={`${b.key}-flow`}
+              d={`M0 50 C 45 50, 50 ${mid(i)}, 100 ${mid(i)}`}
+              stroke={
+                b.loose ? "#a8a8b0" : b.color === DOG ? "#ffe48a" : "#ffffff"
+              }
+              strokeWidth={3.5}
+              strokeDasharray="0.1 26"
+              strokeLinecap="round"
+              vectorEffect="non-scaling-stroke"
+            >
+              {!reduce && (
+                <animate
+                  attributeName="stroke-dashoffset"
+                  from="0"
+                  to="-26.1"
+                  dur="1.4s"
+                  repeatCount="indefinite"
+                />
+              )}
+            </path>
           ))}
         </svg>
       </div>
@@ -660,7 +781,8 @@ function PetTree({
               />
               <div className="min-w-0">
                 <p className="truncate text-[13px] text-ink-soft">{b.label}</p>
-                {shown && (
+                {/* The amount's line is always there, so hiding it moves nothing. */}
+                {shown ? (
                   <p className="mt-0.5 font-semibold text-ink tabular-nums">
                     ₹
                     <Odometer
@@ -669,6 +791,10 @@ function PetTree({
                       value={rupees(b.paise)}
                       label={`₹${rupees(b.paise)}`}
                     />
+                  </p>
+                ) : (
+                  <p aria-hidden className="invisible mt-0.5 font-semibold">
+                    ₹0
                   </p>
                 )}
               </div>
@@ -805,20 +931,28 @@ function Today({ date, spaced }: { date: string; spaced: boolean }) {
         <Shimmer className="mt-5 h-[392px] max-w-[360px] rounded-xl" />
       ) : (
         <>
-          <ol className="mt-5 grid max-w-[360px]">
-            {stages.map((st, i) => (
-              <li key={st.label}>
-                {i > 0 && (
-                  <ArrowDown
+          {/* All of today's pets on top, splitting into where each one is. */}
+          <div className="mt-5 max-w-[360px]">
+            <Stage {...stages[0]} />
+            <ol className="pl-12">
+              {stages.slice(1).map((st, i, all) => (
+                <li key={st.label} className="relative pt-3">
+                  {/* The trunk runs on past every branch but the last. */}
+                  {i < all.length - 1 && (
+                    <span
+                      aria-hidden
+                      className="absolute top-0 -bottom-px left-[-1.5rem] border-l border-[#55555a]"
+                    />
+                  )}
+                  <span
                     aria-hidden
-                    className="mx-auto my-2 size-5 text-ink-soft"
-                    strokeWidth={1.75}
+                    className="absolute top-0 left-[-1.5rem] h-[59px] w-6 rounded-bl-xl border-b border-l border-[#55555a]"
                   />
-                )}
-                <Stage {...st} />
-              </li>
-            ))}
-          </ol>
+                  <Stage {...st} />
+                </li>
+              ))}
+            </ol>
+          </div>
 
           <div className="lg:flex-1" />
           <ParentMix date={date} />
@@ -854,6 +988,7 @@ type StageProps = {
 function Stage({ label, count, dogs, cats, color, pets }: StageProps) {
   // Tap the box to see which pets these are.
   const [open, setOpen] = useState(false);
+  const reduce = useReducedMotion();
   return (
     <div className="overflow-hidden rounded-xl border border-line">
       <button
@@ -893,36 +1028,71 @@ function Stage({ label, count, dogs, cats, color, pets }: StageProps) {
           </div>
         </div>
       </button>
-      {open && (
-        <ul className="divide-y divide-line border-t border-line">
-          {pets.map((p) => {
-            const Icon = p.species === "cat" ? Cat : Dog;
-            return (
-              <li key={p.key}>
-                <Link
-                  href={`/bookings/${p.stayId}`}
-                  className="flex items-center gap-3 px-4 py-2.5 hover:bg-surface-2/40"
-                >
-                  <Icon
-                    aria-hidden
-                    className="size-4 shrink-0 text-ink-soft"
-                    strokeWidth={1.75}
-                  />
-                  <span className="min-w-0 flex-1 truncate text-[14px]">
-                    <PetLink petId={p.petId} className="font-semibold text-ink">
-                      {p.name}
-                    </PetLink>
-                    <span className="ml-2 text-ink-soft">{p.owner}</span>
-                  </span>
-                  <span className="shrink-0 text-[12.5px] text-ink-soft">
-                    {p.when}
-                  </span>
-                </Link>
-              </li>
-            );
-          })}
-        </ul>
-      )}
+      {/* The list drops open from under the box: the box grows smoothly and
+          the pets slide in one after another. Closing folds it back up. */}
+      <Moving>
+        <AnimatePresence initial={false}>
+          {open && (
+            <motion.div
+              key="pets"
+              className="overflow-hidden"
+              initial={reduce ? false : { height: 0 }}
+              animate={{ height: "auto" }}
+              exit={{ height: 0 }}
+              transition={
+                reduce
+                  ? { duration: 0 }
+                  : { duration: 0.34, ease: [0.16, 1, 0.3, 1] }
+              }
+            >
+              <ul className="divide-y divide-line border-t border-line">
+                {pets.map((p, i) => {
+                  const Icon = p.species === "cat" ? Cat : Dog;
+                  return (
+                    <motion.li
+                      key={p.key}
+                      initial={reduce ? false : { opacity: 0, y: -6 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={
+                        reduce
+                          ? { duration: 0 }
+                          : {
+                              delay: 0.04 + Math.min(i, 10) * 0.03,
+                              duration: 0.28,
+                              ease: [0.16, 1, 0.3, 1],
+                            }
+                      }
+                    >
+                      <Link
+                        href={`/bookings/${p.stayId}`}
+                        className="flex items-center gap-3 px-4 py-2.5 hover:bg-surface-2/40"
+                      >
+                        <Icon
+                          aria-hidden
+                          className="size-4 shrink-0 text-ink-soft"
+                          strokeWidth={1.75}
+                        />
+                        <span className="min-w-0 flex-1 truncate text-[14px]">
+                          <PetLink
+                            petId={p.petId}
+                            className="font-semibold text-ink"
+                          >
+                            {p.name}
+                          </PetLink>
+                          <span className="ml-2 text-ink-soft">{p.owner}</span>
+                        </span>
+                        <span className="shrink-0 text-[12.5px] text-ink-soft">
+                          {p.when}
+                        </span>
+                      </Link>
+                    </motion.li>
+                  );
+                })}
+              </ul>
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </Moving>
     </div>
   );
 }
@@ -945,6 +1115,95 @@ const MONTHS = [
 ];
 const dayMs = 86_400_000;
 const isoOf = (t: number) => new Date(t).toISOString().slice(0, 10);
+
+/**
+ * Pointing at the trend shows that day's money: a thin line down through the
+ * graph, a dot on the curve, and the date and amount above it.
+ */
+const glide = { type: "spring", stiffness: 420, damping: 36 } as const;
+
+function GraphHover({
+  points,
+  shown,
+}: {
+  points: { label: string; paise: number; top: number }[];
+  shown: boolean;
+}) {
+  const [at, setAt] = useState<number | null>(null);
+  const n = points.length;
+  const pick = (e: React.PointerEvent<HTMLDivElement>) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    const f = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width));
+    setAt(Math.round(f * (n - 1)));
+  };
+  const p = at === null ? null : points[at];
+  const left = at === null ? 0 : (at / (n - 1)) * 100;
+  return (
+    <div
+      className="absolute inset-0 cursor-crosshair"
+      onPointerMove={pick}
+      onPointerDown={pick}
+      onPointerLeave={() => setAt(null)}
+    >
+      {/* Everything glides to the day under the pointer, and the amount
+          rolls to its new figure on the money wheels. */}
+      <Moving>
+        <AnimatePresence>
+          {p && (
+            <motion.div
+              key="hover"
+              className="pointer-events-none absolute inset-0"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.15 }}
+            >
+              <motion.span
+                aria-hidden
+                className="absolute top-0 bottom-0 border-l border-white/25"
+                initial={false}
+                animate={{ left: `${left}%` }}
+                transition={glide}
+              />
+              <motion.span
+                aria-hidden
+                className="absolute size-2.5 rounded-full border-2 border-app bg-sunflower"
+                style={{ x: "-50%", y: "-50%" }}
+                initial={false}
+                animate={{ left: `${left}%`, top: `${p.top * 100}%` }}
+                transition={glide}
+              />
+              <motion.span
+                className="absolute rounded-lg border border-line bg-surface px-2.5 py-1.5 text-[12.5px] whitespace-nowrap tabular-nums"
+                style={{ y: "-100%" }}
+                initial={false}
+                animate={{
+                  left: `${left}%`,
+                  top: `calc(${p.top * 100}% - 10px)`,
+                  x: left < 12 ? "0%" : left > 88 ? "-100%" : "-50%",
+                }}
+                transition={glide}
+              >
+                <span className="text-ink-soft">{p.label}</span>
+                {shown && (
+                  <span className="ml-2 font-semibold text-ink">
+                    ₹
+                    <Odometer
+                      moving
+                      quiet
+                      value={rupees(p.paise)}
+                      label={`₹${rupees(p.paise)}`}
+                    />
+                  </span>
+                )}
+              </motion.span>
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </Moving>
+    </div>
+  );
+}
 
 /**
  * Money in over the picked range: one point a day, or a month for long
@@ -1007,71 +1266,74 @@ function RevenueGraph({
   const every = Math.ceil(pts.length / 6);
 
   return (
-    <div className="mt-8 max-w-[680px] sm:mt-12">
-      <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
-        <h3 className="text-[14px] font-medium text-ink-soft">Revenue trend</h3>
-        <p className="text-[13px] text-ink-soft">
-          {shown ? (
-            <>
-              Best {monthly ? "month" : "day"}{" "}
-              <span className="font-semibold text-ink">{label(best.k)}</span>, ₹
-              {rupees(best.paise)}
-              <span className="mx-2 text-line">|</span>
-              Avg ₹{rupees(Math.round(total / pts.length))} a{" "}
-              {monthly ? "month" : "day"}
-            </>
-          ) : (
-            <>
-              Best {monthly ? "month" : "day"}{" "}
-              <span className="font-semibold text-ink">{label(best.k)}</span>
-            </>
-          )}
-        </p>
+    <div className="mt-12 max-w-[680px] sm:mt-20">
+      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-1">
+        <h3 className="text-[17px] text-ink-soft">Revenue trend</h3>
+        <Scribble tone="sun" className="text-[24px]" tilt={-3}>
+          best {monthly ? "month" : "day"} was {label(best.k)}
+          {shown && `, ₹${rupees(best.paise)}`}
+        </Scribble>
       </div>
+      {shown && (
+        <Scribble className="mt-1 text-[21px]" tilt={-1} delay={0.5}>
+          about ₹{rupees(Math.round(total / pts.length))} a{" "}
+          {monthly ? "month" : "day"} on average
+        </Scribble>
+      )}
 
-      <svg
-        viewBox={`0 0 ${W} ${H}`}
-        preserveAspectRatio="none"
-        className="mt-4 h-[140px] w-full overflow-visible"
-        aria-hidden
-      >
-        <defs>
-          <linearGradient id="revenue-fill" x1="0" x2="0" y1="0" y2="1">
-            <stop offset="0%" stopColor="#f2c230" stopOpacity="0.28" />
-            <stop offset="100%" stopColor="#f2c230" stopOpacity="0" />
-          </linearGradient>
-        </defs>
-        {[0.5, 1].map((g) => (
+      <div className="relative mt-6 h-[180px]">
+        <svg
+          viewBox={`0 0 ${W} ${H}`}
+          preserveAspectRatio="none"
+          className="absolute inset-0 h-full w-full overflow-visible"
+          aria-hidden
+        >
+          <defs>
+            <linearGradient id="revenue-fill" x1="0" x2="0" y1="0" y2="1">
+              <stop offset="0%" stopColor="#f2c230" stopOpacity="0.28" />
+              <stop offset="100%" stopColor="#f2c230" stopOpacity="0" />
+            </linearGradient>
+          </defs>
+          {[0.5, 1].map((g) => (
+            <line
+              key={g}
+              x1="0"
+              x2={W}
+              y1={H - g * (H - 8)}
+              y2={H - g * (H - 8)}
+              className="stroke-line"
+              strokeDasharray="3 4"
+              vectorEffect="non-scaling-stroke"
+            />
+          ))}
           <line
-            key={g}
             x1="0"
             x2={W}
-            y1={H - g * (H - 8)}
-            y2={H - g * (H - 8)}
+            y1={H}
+            y2={H}
             className="stroke-line"
-            strokeDasharray="3 4"
             vectorEffect="non-scaling-stroke"
           />
-        ))}
-        <line
-          x1="0"
-          x2={W}
-          y1={H}
-          y2={H}
-          className="stroke-line"
-          vectorEffect="non-scaling-stroke"
+          <path d={`${line} L${W} ${H} L0 ${H} Z`} fill="url(#revenue-fill)" />
+          <path
+            d={line}
+            fill="none"
+            stroke="#f2c230"
+            strokeWidth="2"
+            strokeLinejoin="round"
+            strokeLinecap="round"
+            vectorEffect="non-scaling-stroke"
+          />
+        </svg>
+        <GraphHover
+          points={pts.map((p) => ({
+            label: label(p.k),
+            paise: p.paise,
+            top: y(p.paise) / H,
+          }))}
+          shown={shown}
         />
-        <path d={`${line} L${W} ${H} L0 ${H} Z`} fill="url(#revenue-fill)" />
-        <path
-          d={line}
-          fill="none"
-          stroke="#f2c230"
-          strokeWidth="2"
-          strokeLinejoin="round"
-          strokeLinecap="round"
-          vectorEffect="non-scaling-stroke"
-        />
-      </svg>
+      </div>
 
       <div className="relative mt-2 h-4 text-[11.5px] text-ink-soft tabular-nums">
         {pts.map((p, i) =>

@@ -3,6 +3,7 @@ import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { io } from "next/cache";
 import { cookies } from "next/headers";
 import { findStaff, type StaffMember } from "@/lib/staff";
+import { addedMember } from "@/lib/members";
 
 const COOKIE = "rpb_session";
 const MAX_AGE_S = 60 * 60 * 12; // one shift
@@ -105,7 +106,7 @@ export async function currentStaff(): Promise<StaffMember | null> {
     };
     await io(); // tells Next the clock read below is per-request
     if (typeof exp !== "number" || exp < Date.now() / 1000) return null;
-    return findStaff(id) ?? null;
+    return findStaff(id) ?? (await addedMember(id));
   } catch {
     return null;
   }

@@ -10,6 +10,7 @@ import { offerLine } from "./lib/offers";
 import { billLineValidator, paymentMethodValidator } from "./schema";
 import { creditOf } from "./refunds";
 import { invoicePaid } from "./invoices";
+import { markPaid } from "./bookings";
 
 export const MAX_PAISE = 10_00_000 * 100; // ₹10 lakh in one go is surely a typo
 
@@ -21,7 +22,16 @@ const sizeValidator = v.union(
 
 /** What's being paid for, as picked on the price list. */
 export const billArgs = v.object({
-  items: v.array(v.object({ id: v.string(), qty: v.number() })),
+  items: v.array(
+    v.object({
+      id: v.string(),
+      qty: v.number(),
+      size: v.optional(
+        v.union(v.literal("small"), v.literal("medium"), v.literal("large")),
+      ),
+      pet: v.optional(v.string()),
+    }),
+  ),
   size: v.optional(sizeValidator),
   offer: v.optional(v.union(...OFFERS.map((o) => v.literal(o.id)))),
   // One of the offers set up in Offers, on top of any grooming offer.
@@ -267,8 +277,9 @@ export const received = query({
  * the booking picker when recording a payment.
  */
 export const balances = query({
-  args: {},
-  handler: async (ctx) => {
+  // A booking still waiting on its first payment shows only when asked for.
+  args: { include: v.optional(v.id("bookings")) },
+  handler: async (ctx, { include }) => {
     await requireStaff(ctx);
     const rows = await ctx.db
       .query("bookings")
@@ -278,7 +289,9 @@ export const balances = query({
     const lookup = makeLookup(ctx);
     return Promise.all(
       rows
-        .filter((b) => b.status !== "cancelled")
+        .filter(
+          (b) => b.status !== "cancelled" && (!b.unpaid || b._id === include),
+        )
         .map(async (b) => {
           const [paidPaise, info, bills] = await Promise.all([
             paidFor(ctx, b._id),
@@ -433,7 +446,7 @@ export const record = mutation({
     const note = args.note?.trim();
     if (note && note.length > 300)
       throw new ConvexError("Keep the note short.");
-    return ctx.db.insert("payments", {
+    const paymentId = await ctx.db.insert("payments", {
       ...link,
       amountPaise,
       items,
@@ -443,6 +456,8 @@ export const record = mutation({
       createdBy: me.id,
       createdByName: me.name,
     });
+    if (link.bookingId) await markPaid(ctx, link.bookingId);
+    return paymentId;
   },
 });
 

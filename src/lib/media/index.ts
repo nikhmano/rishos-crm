@@ -44,7 +44,10 @@ export function upload(
   url: string,
   blob: Blob,
   type: string,
-  { onProgress, signal }: { onProgress?: (p: number) => void; signal?: AbortSignal } = {},
+  {
+    onProgress,
+    signal,
+  }: { onProgress?: (p: number) => void; signal?: AbortSignal } = {},
 ): Promise<Id<"_storage">> {
   return new Promise((done, fail) => {
     const xhr = new XMLHttpRequest();
@@ -56,10 +59,12 @@ export function upload(
     };
     xhr.onload = () => {
       const id = (xhr.response as { storageId?: string } | null)?.storageId;
-      if (xhr.status >= 200 && xhr.status < 300 && id) done(id as Id<"_storage">);
+      if (xhr.status >= 200 && xhr.status < 300 && id)
+        done(id as Id<"_storage">);
       else fail(new Error("Upload failed. Check the signal and try again."));
     };
-    xhr.onerror = () => fail(new Error("Upload failed. Check the signal and try again."));
+    xhr.onerror = () =>
+      fail(new Error("Upload failed. Check the signal and try again."));
     xhr.onabort = () => fail(new DOMException("Stopped", "AbortError"));
     signal?.addEventListener("abort", () => xhr.abort(), { once: true });
     xhr.send(blob);
@@ -99,16 +104,30 @@ export async function prepare(
     signal?.throwIfAborted();
     onProgress?.(0.3);
     onStage?.("uploading", photo.blob.size);
-    const storageId = await upload(await urls[0], photo.blob, photo.blob.type || "image/jpeg", {
-      signal,
-      onProgress: (p) => onProgress?.(0.3 + p * 0.7),
-    });
+    const storageId = await upload(
+      await urls[0],
+      photo.blob,
+      photo.blob.type || "image/jpeg",
+      {
+        signal,
+        onProgress: (p) => onProgress?.(0.3 + p * 0.7),
+      },
+    );
     uploaded?.(storageId);
-    return { storageId, kind, width: photo.width, height: photo.height, bytes: photo.blob.size };
+    return {
+      storageId,
+      kind,
+      width: photo.width,
+      height: photo.height,
+      bytes: photo.blob.size,
+    };
   }
 
   // Shrinking a video is most of the work; uploading ~1 MB a minute is quick.
-  const video = await shrinkVideo(file, { signal, onProgress: (p) => onProgress?.(p * 0.75) });
+  const video = await shrinkVideo(file, {
+    signal,
+    onProgress: (p) => onProgress?.(p * 0.75),
+  });
   signal?.throwIfAborted();
   onStage?.("uploading", video.blob.size);
   const [storageId, posterId] = await Promise.all([
@@ -117,9 +136,12 @@ export async function prepare(
       onProgress: (p) => onProgress?.(0.75 + p * 0.25),
     }).then((id) => (uploaded?.(id), id)),
     video.poster && urls[1]
-      ? upload(await urls[1], video.poster.blob, video.poster.blob.type || "image/jpeg", { signal }).then(
-          (id) => (uploaded?.(id), id),
-        )
+      ? upload(
+          await urls[1],
+          video.poster.blob,
+          video.poster.blob.type || "image/jpeg",
+          { signal },
+        ).then((id) => (uploaded?.(id), id))
       : Promise.resolve(undefined),
   ]);
   return {

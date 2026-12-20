@@ -45,11 +45,12 @@ export const board = query({
     ]);
 
     const wentHome = gone.filter((b) => b.checkOut === date);
+    const coming = expected.filter((b) => !b.unpaid);
     return {
       date,
       checkInTime: settings.checkInTime,
       checkOutTime: settings.checkOutTime,
-      arriving: await Promise.all(expected.map(enrich)),
+      arriving: await Promise.all(coming.map(enrich)),
       here: await Promise.all(here.map(enrich)),
       wentHome: await Promise.all(wentHome.map(enrich)),
       logs,

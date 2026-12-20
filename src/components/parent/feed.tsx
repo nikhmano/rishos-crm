@@ -44,27 +44,47 @@ export function Feed({
           <Shimmer className="h-28" />
         </div>
       ) : shown.items.length === 0 ? (
-        <p className="py-2 text-[15px] leading-relaxed text-ink-soft">{empty}</p>
+        <p className="py-2 text-[15px] leading-relaxed text-ink-soft">
+          {empty}
+        </p>
       ) : (
         <ol className="grid gap-3">
           {shown.items.map((u) => (
-            <li key={u._id} className="rounded-[22px] border border-line bg-surface p-4">
+            <li
+              key={u._id}
+              className="rounded-[22px] border border-line bg-surface p-4"
+            >
               <div className="flex items-baseline justify-between gap-3 text-[13px] text-ink-soft">
                 <span className="min-w-0 truncate">
-                  {[u.from && `From ${u.from}`, showPets && u.pets.length > 0 && `for ${joinNames(u.pets)}`]
+                  {[
+                    u.from && `From ${u.from}`,
+                    showPets && u.pets.length > 0 && `for ${joinNames(u.pets)}`,
+                  ]
                     .filter(Boolean)
                     .join(" ")}
                 </span>
-                <time className="shrink-0 tabular-nums" dateTime={new Date(u.at).toISOString()}>
-                  {u.date === now ? clockTime(u.at) : `${relativeDay(u.date, now)}, ${clockTime(u.at)}`}
+                <time
+                  className="shrink-0 tabular-nums"
+                  dateTime={new Date(u.at).toISOString()}
+                >
+                  {u.date === now
+                    ? clockTime(u.at)
+                    : `${relativeDay(u.date, now)}, ${clockTime(u.at)}`}
                 </time>
               </div>
-              <p className="mt-2 text-[15.5px] leading-relaxed whitespace-pre-line text-ink">{u.message}</p>
-              {u.media.length > 0 && <MediaGrid media={u.media} onOpen={setOpen} />}
+              <p className="mt-2 text-[15.5px] leading-relaxed whitespace-pre-line text-ink">
+                {u.message}
+              </p>
+              {u.media.length > 0 && (
+                <MediaGrid media={u.media} onOpen={setOpen} />
+              )}
               {u.tags.length > 0 && (
                 <div className="mt-3 flex flex-wrap gap-1.5">
                   {u.tags.map((t) => (
-                    <span key={t} className="rounded-full bg-surface-2 px-2.5 py-1 text-[12px] font-medium text-ink-soft">
+                    <span
+                      key={t}
+                      className="rounded-full bg-surface-2 px-2.5 py-1 text-[12px] font-medium text-ink-soft"
+                    >
                       {t}
                     </span>
                   ))}
@@ -89,10 +109,18 @@ export function Feed({
   );
 }
 
-function MediaGrid({ media, onOpen }: { media: Media[]; onOpen: (m: Media) => void }) {
+function MediaGrid({
+  media,
+  onOpen,
+}: {
+  media: Media[];
+  onOpen: (m: Media) => void;
+}) {
   const one = media.length === 1;
   return (
-    <div className={cn("mt-3 grid gap-1.5", one ? "grid-cols-1" : "grid-cols-2")}>
+    <div
+      className={cn("mt-3 grid gap-1.5", one ? "grid-cols-1" : "grid-cols-2")}
+    >
       {media.map((m, i) =>
         m.kind === "video" ? (
           <video
@@ -102,8 +130,13 @@ function MediaGrid({ media, onOpen }: { media: Media[]; onOpen: (m: Media) => vo
             controls
             playsInline
             preload="metadata"
-            className={cn("w-full rounded-2xl bg-surface-2 object-cover", one ? "max-h-[70vh]" : "aspect-square")}
-            style={one ? { aspectRatio: `${m.width} / ${m.height}` } : undefined}
+            className={cn(
+              "w-full rounded-2xl bg-surface-2 object-cover",
+              one ? "max-h-[70vh]" : "aspect-square",
+            )}
+            style={
+              one ? { aspectRatio: `${m.width} / ${m.height}` } : undefined
+            }
           />
         ) : (
           <button
@@ -111,12 +144,25 @@ function MediaGrid({ media, onOpen }: { media: Media[]; onOpen: (m: Media) => vo
             type="button"
             onClick={() => onOpen(m)}
             aria-label="Open photo"
-            className={cn("block w-full cursor-zoom-in overflow-hidden rounded-2xl bg-surface-2", !one && "aspect-square")}
-            style={one ? { aspectRatio: `${m.width} / ${m.height}`, maxHeight: "70vh" } : undefined}
+            className={cn(
+              "block w-full cursor-zoom-in overflow-hidden rounded-2xl bg-surface-2",
+              !one && "aspect-square",
+            )}
+            style={
+              one
+                ? { aspectRatio: `${m.width} / ${m.height}`, maxHeight: "70vh" }
+                : undefined
+            }
           >
             {/* Already shrunk on the phone that took it; served straight from storage. */}
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={m.url} alt="" loading="lazy" decoding="async" className="size-full object-cover" />
+            <img
+              src={m.url}
+              alt=""
+              loading="lazy"
+              decoding="async"
+              className="size-full object-cover"
+            />
           </button>
         ),
       )}
@@ -125,7 +171,13 @@ function MediaGrid({ media, onOpen }: { media: Media[]; onOpen: (m: Media) => vo
 }
 
 /** A photo, full screen. Tap anywhere or the cross to close. */
-export function Viewer({ media, onClose }: { media: Media; onClose: () => void }) {
+export function Viewer({
+  media,
+  onClose,
+}: {
+  media: Media;
+  onClose: () => void;
+}) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     const body = document.body.style.overflow;

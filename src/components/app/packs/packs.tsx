@@ -158,7 +158,7 @@ export function Packs() {
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search pet, owner or phone"
-                className="h-9 w-full rounded-lg border border-line bg-surface pr-3 pl-9 text-[13.5px] text-ink outline-none placeholder:text-[#6b7590] focus:border-sunflower/70"
+                className="h-9 w-full rounded-lg border border-line bg-surface pr-3 pl-9 text-[13.5px] text-ink outline-none placeholder:text-[#6b6b73] focus:border-sunflower/70"
               />
             </label>
           </div>

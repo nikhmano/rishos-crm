@@ -25,6 +25,7 @@ export const mix = query({
       .collect();
     const parents = new Set<Id<"customers">>();
     for (const b of stays) {
+      if (b.unpaid) continue;
       const counts =
         b.status === "checked_in" ||
         b.status === "checked_out" ||

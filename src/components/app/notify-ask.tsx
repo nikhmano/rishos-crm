@@ -15,17 +15,32 @@ const SKIP_KEY = "notify-later";
  * hides it for this visit.
  */
 /** Saves this phone for push, so the team can be pinged later. Quietly skips if push isn't set up. */
-async function savePush(save: (a: { endpoint: string; p256dh: string; auth: string }) => Promise<unknown>) {
+async function savePush(
+  save: (a: {
+    endpoint: string;
+    p256dh: string;
+    auth: string;
+  }) => Promise<unknown>,
+) {
   const raw = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
   if (!raw || !("PushManager" in window)) return;
-  const b64 = (raw + "=".repeat((4 - (raw.length % 4)) % 4)).replace(/-/g, "+").replace(/_/g, "/");
+  const b64 = (raw + "=".repeat((4 - (raw.length % 4)) % 4))
+    .replace(/-/g, "+")
+    .replace(/_/g, "/");
   const key = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
   const reg = await navigator.serviceWorker.ready;
   const sub =
     (await reg.pushManager.getSubscription()) ??
-    (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key }));
+    (await reg.pushManager.subscribe({
+      userVisibleOnly: true,
+      applicationServerKey: key,
+    }));
   const j = sub.toJSON();
-  await save({ endpoint: sub.endpoint, p256dh: j.keys?.p256dh ?? "", auth: j.keys?.auth ?? "" });
+  await save({
+    endpoint: sub.endpoint,
+    p256dh: j.keys?.p256dh ?? "",
+    auth: j.keys?.auth ?? "",
+  });
 }
 
 export function NotifyAsk() {
@@ -74,9 +89,12 @@ export function NotifyAsk() {
           <Bell className="size-[18px]" />
         </span>
         <div className="min-w-0">
-          <p className="text-[15px] font-semibold text-ink">Turn on notifications</p>
+          <p className="text-[15px] font-semibold text-ink">
+            Turn on notifications
+          </p>
           <p className="mt-1 text-[13.5px] leading-relaxed text-ink-soft">
-            So you hear about new enquiries, payments and tasks without opening the app.
+            So you hear about new enquiries, payments and tasks without opening
+            the app.
           </p>
         </div>
       </div>

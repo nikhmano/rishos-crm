@@ -4,7 +4,8 @@ import { useCallback, useMemo, type ReactNode } from "react";
 import { ConvexProviderWithAuth, ConvexReactClient } from "convex/react";
 
 const url = process.env.NEXT_PUBLIC_CONVEX_URL;
-if (!url) throw new Error("NEXT_PUBLIC_CONVEX_URL is missing. Run `npm run convex`.");
+if (!url)
+  throw new Error("NEXT_PUBLIC_CONVEX_URL is missing. Run `npm run convex`.");
 // Its own connection: a pet parent's token, never a staff one.
 const convex = new ConvexReactClient(url);
 

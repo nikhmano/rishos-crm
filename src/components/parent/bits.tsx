@@ -8,7 +8,7 @@ import { diffDays } from "@/lib/day";
 
 const TONE = {
   dog: "bg-pillar/15 text-pillar-ink",
-  cat: "bg-terracotta/15 text-[#f0a184]",
+  cat: "bg-white/10 text-ink",
   other: "bg-lawn/15 text-[#8fd08b]",
 } as const;
 
@@ -26,7 +26,10 @@ export function PetFace({
     <span
       aria-hidden
       style={{ width: size, height: size, fontSize: size * 0.42 }}
-      className={cn("grid shrink-0 place-items-center rounded-full font-heading font-semibold", TONE[species])}
+      className={cn(
+        "grid shrink-0 place-items-center rounded-full font-heading font-semibold",
+        TONE[species],
+      )}
     >
       {name.trim().charAt(0).toUpperCase()}
     </span>
@@ -65,15 +68,25 @@ export function joinNames(list: string[]): string {
 }
 
 /** A plain heading over a part of the screen. */
-export function Heading({ children, aside }: { children: ReactNode; aside?: ReactNode }) {
+export function Heading({
+  children,
+  aside,
+}: {
+  children: ReactNode;
+  aside?: ReactNode;
+}) {
   return (
     <div className="mb-3 flex items-baseline justify-between gap-3">
-      <h2 className="font-heading text-[19px] font-semibold tracking-[-0.015em] text-ink">{children}</h2>
+      <h2 className="font-heading text-[19px] font-semibold tracking-[-0.015em] text-ink">
+        {children}
+      </h2>
       {aside}
     </div>
   );
 }
 
 export function Shimmer({ className }: { className?: string }) {
-  return <div className={cn("animate-pulse rounded-2xl bg-surface-2", className)} />;
+  return (
+    <div className={cn("animate-pulse rounded-2xl bg-surface-2", className)} />
+  );
 }

@@ -25,7 +25,12 @@ export function UseToday({
   if (s.status !== "active") return null;
   if (s.usedToday)
     return (
-      <span className={cn("inline-flex h-9 items-center gap-1.5 text-[13.5px] font-medium text-lawn", wide && "h-10")}>
+      <span
+        className={cn(
+          "inline-flex h-9 items-center gap-1.5 text-[13.5px] font-medium text-lawn",
+          wide && "h-10",
+        )}
+      >
         <Check className="size-4" />
         Used today
       </span>
@@ -35,12 +40,18 @@ export function UseToday({
     setBusy(true);
     try {
       const r = await count({ saleId: s._id });
-      toast(`${s.pet}: ${r.left === 0 ? "that was the last session" : `${r.left} left`}`, {
-        action: {
-          label: "Undo",
-          onClick: () => void undo({ saleId: s._id }).catch((err) => toast.error(errorText(err))),
+      toast(
+        `${s.pet}: ${r.left === 0 ? "that was the last session" : `${r.left} left`}`,
+        {
+          action: {
+            label: "Undo",
+            onClick: () =>
+              void undo({ saleId: s._id }).catch((err) =>
+                toast.error(errorText(err)),
+              ),
+          },
         },
-      });
+      );
     } catch (err) {
       toast.error(errorText(err));
     }
@@ -52,7 +63,11 @@ export function UseToday({
       type="button"
       disabled={busy}
       onClick={go}
-      className={wide ? primary : cn(outline, "hover:border-sunflower/60 hover:text-sunflower")}
+      className={
+        wide
+          ? primary
+          : cn(outline, "hover:border-sunflower/60 hover:text-sunflower")
+      }
     >
       Use today
     </button>

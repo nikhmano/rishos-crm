@@ -18,7 +18,8 @@ const TAU = Math.PI * 2;
 
 const easeOut = (t: number) => 1 - Math.pow(1 - t, 3);
 const easeIn = (t: number) => t * t * t;
-const easeInOut = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+const easeInOut = (t: number) =>
+  t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 const clamp01 = (t: number) => Math.min(1, Math.max(0, t));
 const mix = (a: number[], b: number[], t: number) =>
@@ -67,7 +68,10 @@ export class PinDots {
   /** Where each dot is drawn while held: lifted a little, rippling left to right. */
   private heldAt(i: number, t: number) {
     const d = this.dots[i];
-    return { x: d.x, y: d.y - this.lift - Math.sin(t * 9 - i * 0.9) * 2.5 * clamp01(t / 0.3) };
+    return {
+      x: d.x,
+      y: d.y - this.lift - Math.sin(t * 9 - i * 0.9) * 2.5 * clamp01(t / 0.3),
+    };
   }
 
   /** Takes over the real dots (screen positions and sizes) until fling() or ring(). */
@@ -110,9 +114,16 @@ export class PinDots {
           const p = clamp01((ms - i * STAGGER) / TRAVEL);
           if (p < 1) done = false;
           // A small dip first, like a sling being drawn, then up and away.
-          const dip = Math.sin(clamp01(p / 0.22) * Math.PI) * 6 * (p < 0.22 ? 1 : 0);
+          const dip =
+            Math.sin(clamp01(p / 0.22) * Math.PI) * 6 * (p < 0.22 ? 1 : 0);
           const y = from[i].y + dip - easeIn(p) * (from[i].y + 80);
-          this.dot(from[i].x, y, d.r * (1 - p * 0.3), "white", 1 - clamp01((p - 0.7) / 0.3));
+          this.dot(
+            from[i].x,
+            y,
+            d.r * (1 - p * 0.3),
+            "white",
+            1 - clamp01((p - 0.7) / 0.3),
+          );
         });
         if (done) {
           this.clear();
@@ -140,15 +151,15 @@ export class PinDots {
       const src = Math.min(from.length - 1, Math.floor(i / per));
       const order = Math.abs(i - (src + 0.5) * per);
       const angle = -Math.PI / 2 + (i / N) * TAU + Math.PI / from.length;
-      return { src, delay: order * 38, angle };
+      return { src, delay: order * 20, angle };
     });
 
-    const SPLIT = 520; // travel time for one copy
+    const SPLIT = 300; // travel time for one copy
     const GATHER = Math.max(...seeds.map((s) => s.delay)) + SPLIT;
-    const CLOSE = 260;
-    const TICK = 340;
-    const HOLD = 320;
-    const OUT = 360;
+    const CLOSE = 160;
+    const TICK = 220;
+    const HOLD = 120;
+    const OUT = 180;
 
     return new Promise((resolve) => {
       const frame = (now: number) => {

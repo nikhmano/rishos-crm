@@ -16,7 +16,13 @@ import { toDate, toIso, unroll } from "../enquiries/shared";
 /* Vaccines                                                            */
 /* ------------------------------------------------------------------ */
 
-export const DOG_VACCINES = ["DHPPi", "Rabies", "Kennel Cough", "Lepto", "Corona"];
+export const DOG_VACCINES = [
+  "DHPPi",
+  "Rabies",
+  "Kennel Cough",
+  "Lepto",
+  "Corona",
+];
 export const CAT_VACCINES = ["Tricat", "Rabies"];
 
 export function vaccinesFor(species: "dog" | "cat" | "other") {
@@ -28,7 +34,10 @@ export function vaccinesFor(species: "dog" | "cat" | "other") {
 export type ShotState = "valid" | "soon" | "overdue";
 
 /** Valid, due within 30 days, or past its due date. */
-export function shotState(dueOn: string | undefined, base = today()): ShotState {
+export function shotState(
+  dueOn: string | undefined,
+  base = today(),
+): ShotState {
   if (!dueOn) return "valid";
   const d = diffDays(base, dueOn);
   if (d < 0) return "overdue";
@@ -60,9 +69,13 @@ export function vaccineSummary(shots: Shot[], base = today()): Summary {
   const first = due[0];
   if (!first) return { text: "Up to date", tone: "valid" };
   const state = shotState(first.dueOn, base);
-  if (state === "overdue") return { text: `${first.vaccine} overdue`, tone: "overdue" };
+  if (state === "overdue")
+    return { text: `${first.vaccine} overdue`, tone: "overdue" };
   if (state === "soon")
-    return { text: `${first.vaccine} due ${dayMonth(first.dueOn!)}`, tone: "soon" };
+    return {
+      text: `${first.vaccine} due ${dayMonth(first.dueOn!)}`,
+      tone: "soon",
+    };
   return { text: "Up to date", tone: "valid" };
 }
 
@@ -202,7 +215,7 @@ export function DayField({
         className={cn(
           field,
           "flex cursor-pointer items-center text-left tabular-nums",
-          !value && "text-[#6b7590]",
+          !value && "text-[#6b6b73]",
         )}
       >
         {value ? dateText(value) : placeholder}

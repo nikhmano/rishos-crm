@@ -12,7 +12,16 @@ const MAX_PAISE = 10_00_000 * 100;
 
 /** Lines picked from the price list, as on a payment's bill, without a stay. */
 const invoiceBill = v.object({
-  items: v.array(v.object({ id: v.string(), qty: v.number() })),
+  items: v.array(
+    v.object({
+      id: v.string(),
+      qty: v.number(),
+      size: v.optional(
+        v.union(v.literal("small"), v.literal("medium"), v.literal("large")),
+      ),
+      pet: v.optional(v.string()),
+    }),
+  ),
   size: v.optional(
     v.union(v.literal("small"), v.literal("medium"), v.literal("large")),
   ),

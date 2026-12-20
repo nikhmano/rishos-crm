@@ -15,7 +15,9 @@ export const FILTERS: { value: Filter; label: string }[] = [
 ];
 
 /** "ends in 6 days", "ends today", "expired", "used up", "starts 21 Dec". */
-export function endsText(s: Pick<Sale, "status" | "daysLeft" | "startsOn" | "expiresOn">): string {
+export function endsText(
+  s: Pick<Sale, "status" | "daysLeft" | "startsOn" | "expiresOn">,
+): string {
   switch (s.status) {
     case "cancelled":
       return "cancelled";
@@ -35,25 +37,46 @@ export function endsText(s: Pick<Sale, "status" | "daysLeft" | "startsOn" | "exp
 }
 
 export function endsTone(s: Pick<Sale, "status" | "daysLeft">): string {
-  if (s.status === "active") return s.daysLeft <= 5 ? "text-terracotta" : "text-ink-soft";
-  if (s.status === "expired" || s.status === "cancelled") return "text-terracotta";
+  if (s.status === "active")
+    return s.daysLeft <= 5 ? "text-terracotta" : "text-ink-soft";
+  if (s.status === "expired" || s.status === "cancelled")
+    return "text-terracotta";
   if (s.status === "used_up") return "text-lawn";
   return "text-ink-soft";
 }
 
-export const speciesText = (s?: "dog" | "cat") => (s === "dog" ? "Dogs" : s === "cat" ? "Cats" : "Any pet");
+export const speciesText = (s?: "dog" | "cat") =>
+  s === "dog" ? "Dogs" : s === "cat" ? "Cats" : "Any pet";
 
 /** "Daycare, 10 sessions, 45 days" */
-export const packLine = (p: { service: string; sessions: number; validDays: number }) =>
+export const packLine = (p: {
+  service: string;
+  sessions: number;
+  validDays: number;
+}) =>
   `${p.service}, ${p.sessions} ${p.sessions === 1 ? "session" : "sessions"}, valid ${p.validDays} days`;
 
-export function Progress({ used, sessions, className }: { used: number; sessions: number; className?: string }) {
+export function Progress({
+  used,
+  sessions,
+  className,
+}: {
+  used: number;
+  sessions: number;
+  className?: string;
+}) {
   const pct = Math.min(100, Math.round((used / Math.max(sessions, 1)) * 100));
   return (
     <span className={cn("flex min-w-0 items-center gap-2.5", className)}>
-      <span aria-hidden className="h-1.5 w-16 shrink-0 overflow-hidden rounded-full bg-surface-2">
+      <span
+        aria-hidden
+        className="h-1.5 w-16 shrink-0 overflow-hidden rounded-full bg-surface-2"
+      >
         <span
-          className={cn("block h-full rounded-full", used >= sessions ? "bg-lawn" : "bg-sunflower")}
+          className={cn(
+            "block h-full rounded-full",
+            used >= sessions ? "bg-lawn" : "bg-sunflower",
+          )}
           style={{ width: `${pct}%` }}
         />
       </span>

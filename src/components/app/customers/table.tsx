@@ -1,8 +1,12 @@
 "use client";
 
 import { useState } from "react";
+import { useQuery } from "convex/react";
+import { motion } from "motion/react";
+import { Moving } from "@/components/still";
+import { historyFits, isSmart, understand } from "@/lib/smart-search";
 import type { FunctionReturnType } from "convex/server";
-import { ArrowDown, ArrowUp, Search } from "lucide-react";
+import { ArrowDown, ArrowUp, Sparkles } from "lucide-react";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { today } from "@/lib/day";
@@ -35,7 +39,7 @@ const STATUS_DOT = {
 } as const;
 
 const COLUMNS: { key: ColKey; label: string; className?: string }[] = [
-  { key: "owner", label: "Owner", className: "w-[18%]" },
+  { key: "owner", label: "Parent", className: "w-[18%]" },
   { key: "phone", label: "Phone", className: "w-[13%]" },
   { key: "id", label: "Pet ID", className: "w-[11%]" },
   { key: "pet", label: "Pets", className: "w-[20%]" },
@@ -50,6 +54,27 @@ const VACCINE_WORD = {
   soon: "Due soon",
   overdue: "Overdue",
 } as const;
+
+// Vaccines as a small coloured pill, so trouble jumps out.
+const VACCINE_PILL = {
+  none: "bg-surface-2/70 text-ink-soft/60",
+  valid: "bg-lawn/12 text-lawn",
+  soon: "bg-sunflower/12 text-sunflower",
+  overdue: "bg-terracotta/14 text-terracotta",
+} as const;
+
+// A warm colour per parent, picked from their name, for the round initial.
+const FACE_TONES = [
+  "bg-sunflower/15 text-sunflower",
+  "bg-[#6cc4d8]/15 text-[#6cc4d8]",
+  "bg-lawn/15 text-lawn",
+  "bg-terracotta/15 text-terracotta",
+  "bg-[#c9a3e8]/15 text-[#c9a3e8]",
+];
+const toneOf = (name: string) =>
+  FACE_TONES[
+    [...name].reduce((n, c) => n + c.charCodeAt(0), 0) % FACE_TONES.length
+  ];
 
 const monthYear = (iso: string) =>
   new Date(`${iso.slice(0, 7)}-01T00:00:00Z`).toLocaleDateString("en-IN", {
@@ -68,6 +93,8 @@ export function CustomersTable({
 }) {
   const [filter, setFilter] = useState<Filter>("all");
   const [search, setSearch] = useState("");
+  const [focused, setFocused] = useState(false);
+  const open = focused || search !== "";
   // Null until a column is sorted: then pets with us now come first, then
   // those coming soon, then ex customers, newest Pet ID first within each.
   const [sort, setSort] = useState<{ key: ColKey; desc: boolean } | null>(null);
@@ -139,17 +166,39 @@ export function CustomersTable({
 
   const q = search.trim().toLowerCase();
   const digits = q.replace(/\D/g, "");
+  // Sentences like "boarding on 13 Sep" or "rabies in March".
+  const history = useQuery(api.customers.history, q ? {} : "skip");
+  const vaccineNames = [
+    ...new Set((all ?? []).flatMap((r) => r.vaccines.map((v) => v.vaccine))),
+  ];
+  const u = understand(search, base, vaccineNames);
+  const smart = isSmart(u);
+  const fitsSmart = (r: Row) =>
+    (!u.species || r.species === u.species) &&
+    (!u.here || r.status === "here") &&
+    historyFits(history?.[r._id], u) &&
+    u.words.every((w) =>
+      [r.name, r.owner, r.breed ?? "", ...r.tags].some((x) =>
+        x.toLowerCase().includes(w),
+      ),
+    );
+  // "RPL001", "rpl 1" or "001" looks up that one Pet ID, not phone numbers.
+  const idHit = /^(rpl\s*\d{1,4}|\d{3,4})$/.test(q) ? Number(digits) : null;
   const rows = withSummary
     .filter((r) => matches(r, filter))
     .filter((r) => passes(r))
     .filter(
       (r) =>
         !q ||
-        r.name.toLowerCase().includes(q) ||
-        r.owner.toLowerCase().includes(q) ||
-        r.tags.some((t) => t.includes(q)) ||
-        (r.breed ?? "").toLowerCase().includes(q) ||
-        (digits.length >= 3 && r.phone.includes(digits)),
+        (smart
+          ? fitsSmart(r)
+          : idHit !== null
+            ? r.num === idHit
+            : r.name.toLowerCase().includes(q) ||
+              r.owner.toLowerCase().includes(q) ||
+              r.tags.some((t) => t.includes(q)) ||
+              (r.breed ?? "").toLowerCase().includes(q) ||
+              (digits.length >= 5 && r.phone.includes(digits))),
     )
     .sort((a, b) => {
       if (!sort)
@@ -202,10 +251,10 @@ export function CustomersTable({
                 aria-pressed={on}
                 onClick={() => setFilter(f.value)}
                 className={cn(
-                  "inline-flex h-8 cursor-pointer items-center gap-2 rounded-lg border px-2.5 text-[13px] font-medium whitespace-nowrap transition-colors",
+                  "inline-flex h-8 cursor-pointer items-center gap-2 rounded-full border px-3 text-[13px] font-medium whitespace-nowrap transition-colors",
                   on
-                    ? "border-line bg-surface-2 text-ink"
-                    : "border-transparent text-ink-soft hover:text-ink",
+                    ? "border-sunflower/50 bg-sunflower/10 text-ink"
+                    : "border-line/60 text-ink-soft hover:border-line hover:text-ink",
                 )}
               >
                 {f.dot && (
@@ -231,18 +280,89 @@ export function CustomersTable({
               Clear {filtered === 1 ? "filter" : `${filtered} filters`}
             </button>
           )}
-          <label className="relative">
-            <span className="sr-only">Search pets and owners</span>
-            <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-ink-soft" />
-            <input
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Pet, owner, phone, breed"
-              className="h-9 w-56 rounded-lg border border-line bg-surface pr-3 pl-9 text-[13.5px] text-ink outline-none placeholder:text-[#6b7590] focus:border-sunflower/70"
-            />
-          </label>
+          {/* Small until clicked, then it opens wide with a gradient ring. */}
+          <Moving>
+            <motion.label
+              initial={false}
+              animate={{ width: open ? 420 : 210 }}
+              transition={{ type: "spring", stiffness: 320, damping: 30 }}
+              className={cn(
+                "relative block max-w-[calc(100vw-2rem)] rounded-full p-px",
+                open
+                  ? "bg-gradient-to-r from-sunflower via-[#f59e5b] to-terracotta shadow-[0_0_32px_-6px_rgba(242,194,48,0.65)]"
+                  : "bg-line",
+              )}
+            >
+              <span className="sr-only">Search pets and parents</span>
+              <Sparkles
+                className={cn(
+                  "pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2",
+                  open ? "text-sunflower" : "text-ink-soft",
+                )}
+              />
+              <input
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                onFocus={() => setFocused(true)}
+                onBlur={() => setFocused(false)}
+                placeholder={open ? "Try: boarding on 13 Sep" : "Search"}
+                className="h-10 w-full rounded-full bg-app pr-14 pl-10 text-[13.5px] text-ink outline-none placeholder:text-[#7a7a82]"
+              />
+              <span
+                aria-hidden
+                className="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 rounded-full bg-gradient-to-r from-sunflower to-terracotta px-2 py-0.5 text-[10.5px] font-bold tracking-wide text-black"
+              >
+                AI
+              </span>
+            </motion.label>
+          </Moving>
         </div>
       </div>
+
+      {/* What the search understood, so it's clear why these pets show. */}
+      {q && smart && (
+        <div className="mt-3 flex flex-wrap items-center gap-2 text-[12.5px]">
+          <span className="text-ink-soft">Showing</span>
+          {u.species && (
+            <Understood>{u.species === "dog" ? "Dogs" : "Cats"}</Understood>
+          )}
+          {u.here && <Understood>Here now</Understood>}
+          {u.service && <Understood>{u.service.label}</Understood>}
+          {u.vaccine && (
+            <Understood>{u.vaccine.name ?? "Any vaccine"}</Understood>
+          )}
+          {u.range && <Understood>{u.range.label}</Understood>}
+          {u.words.length > 0 && (
+            <Understood>&ldquo;{u.words.join(" ")}&rdquo;</Understood>
+          )}
+          <span className="text-ink-soft tabular-nums">
+            {history === undefined && (u.service || u.vaccine || u.range)
+              ? "Looking..."
+              : `${rows.length} ${rows.length === 1 ? "pet" : "pets"}`}
+          </span>
+        </div>
+      )}
+      {open && !q && (
+        <div className="mt-3 flex flex-wrap items-center gap-2 text-[12.5px] text-ink-soft">
+          <span>Try</span>
+          {[
+            "boarding last month",
+            "vaccine on 13 Sep",
+            "cats here now",
+            "grooming this week",
+          ].map((ex) => (
+            <button
+              key={ex}
+              type="button"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => setSearch(ex)}
+              className="cursor-pointer rounded-full border border-line/70 px-2.5 py-0.5 transition-colors hover:border-sunflower/60 hover:text-ink"
+            >
+              {ex}
+            </button>
+          ))}
+        </div>
+      )}
 
       {/* Phones: one block per owner, with room between owners. */}
       <ul className="mt-4 md:hidden">
@@ -350,16 +470,16 @@ export function CustomersTable({
         )}
       </ul>
 
-      <div className="mt-4 overflow-x-auto rounded-2xl border border-line max-md:hidden">
+      <div className="mt-5 overflow-x-auto rounded-2xl border border-[#303036] bg-surface/30 max-md:hidden">
         <table className="stack-table w-full min-w-[980px] table-fixed border-collapse text-left">
           <thead>
-            <tr className="border-b border-line">
+            <tr className="border-b border-[#303036] bg-surface/60">
               {COLUMNS.map((c) => (
                 <th
                   key={c.key}
                   scope="col"
                   className={cn(
-                    "h-10 px-4 text-[12.5px] font-medium whitespace-nowrap text-ink-soft",
+                    "h-11 px-4 text-[12.5px] font-medium whitespace-nowrap text-ink-soft",
                     c.className,
                   )}
                 >
@@ -423,7 +543,7 @@ export function CustomersTable({
               [...groups.values()].flatMap((pets) =>
                 pets.map((r, i) => {
                   // Text wraps rather than getting cut off.
-                  const cell = "h-14 px-4 py-3 text-[13.5px] break-words";
+                  const cell = "h-16 px-4 py-3 text-[13.5px] break-words";
                   const first = i === 0;
                   const last = i === pets.length - 1;
                   return (
@@ -431,8 +551,8 @@ export function CustomersTable({
                       key={r._id}
                       onClick={() => onOpen(r._id)}
                       className={cn(
-                        "cursor-pointer transition-colors hover:bg-surface",
-                        last && "border-b border-line last:border-0",
+                        "cursor-pointer transition-colors hover:bg-surface/80",
+                        last && "border-b border-[#303036] last:border-0",
                         // On phones a second pet sits tucked under the owner's card.
                         !first && "max-md:-mt-2 max-md:pl-4",
                       )}
@@ -442,17 +562,32 @@ export function CustomersTable({
                           rowSpan={pets.length}
                           className={cn(
                             cell,
-                            "align-middle text-ink md:border-r md:border-line",
+                            "align-middle text-ink md:border-r md:border-[#303036]",
                           )}
                         >
-                          <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-                            <span className="font-medium">{r.owner}</span>
-                            {pets.length > 1 && (
-                              <span className="shrink-0 text-[12px] text-ink-soft tabular-nums">
-                                {pets.length} pets
-                              </span>
-                            )}
-                            <TagChips tags={r.tags} />
+                          <span className="flex min-w-0 items-center gap-3">
+                            <span
+                              aria-hidden
+                              className={cn(
+                                "grid size-9 shrink-0 place-items-center rounded-full text-[14px] font-semibold ring-1 ring-white/10",
+                                toneOf(r.owner),
+                              )}
+                            >
+                              {r.owner.trim()[0]?.toUpperCase()}
+                            </span>
+                            <span className="flex min-w-0 flex-col gap-1">
+                              <span className="font-semibold">{r.owner}</span>
+                              {(pets.length > 1 || r.tags.length > 0) && (
+                                <span className="flex flex-wrap items-center gap-1.5">
+                                  {pets.length > 1 && (
+                                    <span className="rounded-full bg-surface-2 px-2 py-px text-[11.5px] text-ink-soft tabular-nums">
+                                      {pets.length} pets
+                                    </span>
+                                  )}
+                                  <TagChips tags={r.tags} />
+                                </span>
+                              )}
+                            </span>
                           </span>
                         </td>
                       )}
@@ -461,22 +596,42 @@ export function CustomersTable({
                           rowSpan={pets.length}
                           className={cn(
                             cell,
-                            "align-middle text-ink-soft tabular-nums md:border-r md:border-line",
+                            "align-middle text-ink-soft tabular-nums md:border-r md:border-[#303036]",
                           )}
                         >
                           {formatPhone(r.phone)}
                         </td>
                       )}
-                      <td className={cn(cell, "text-ink-soft tabular-nums")}>
-                        {r.code || "No ID"}
-                      </td>
                       <td className={cell}>
+                        {r.code ? (
+                          <span className="inline-flex h-6 items-center rounded-md bg-sunflower/10 px-2 text-[12px] font-semibold tracking-wide text-sunflower tabular-nums">
+                            {r.code}
+                          </span>
+                        ) : (
+                          <span className="text-[12.5px] text-ink-soft/45">
+                            No ID
+                          </span>
+                        )}
+                      </td>
+                      <td className={cn(cell, "relative")}>
+                        {/* Dog or cat at a glance: yellow or blue on the left. */}
+                        <span
+                          aria-hidden
+                          className={cn(
+                            "absolute inset-y-3 left-0 w-[3px] rounded-r-full",
+                            r.species === "cat"
+                              ? "bg-[#6cc4d8]"
+                              : r.species === "dog"
+                                ? "bg-sunflower"
+                                : "bg-line",
+                          )}
+                        />
                         <span className="flex min-w-0 items-center gap-3">
                           <PetMark
                             name={r.name}
                             species={r.species}
                             breed={r.breed}
-                            size={30}
+                            size={36}
                           />
                           <span className="min-w-0">
                             {r.status !== "new" && (
@@ -512,8 +667,13 @@ export function CustomersTable({
                           r.stays ? "text-ink" : "text-ink-soft/45",
                         )}
                       >
-                        <span className="group/days relative inline-block">
-                          {r.stays}
+                        <span className="group/days relative inline-flex items-center gap-2">
+                          <span className="font-semibold">{r.stays}</span>
+                          {r.stays >= 3 && (
+                            <span className="rounded-full bg-sunflower/12 px-2 py-px text-[11px] font-semibold text-sunflower">
+                              Regular
+                            </span>
+                          )}
                           <span
                             role="tooltip"
                             className="pointer-events-none absolute bottom-full left-1/2 z-30 mb-2 hidden -translate-x-1/2 rounded-lg border border-line bg-surface-2 px-2.5 py-1.5 text-[12.5px] whitespace-nowrap text-ink shadow-xl group-hover/days:block"
@@ -549,8 +709,15 @@ export function CustomersTable({
                           <span className="text-ink-soft/45">None</span>
                         )}
                       </td>
-                      <td className={cn(cell, TONE_TEXT[r.summary.tone])}>
-                        {r.summary.text}
+                      <td className={cell}>
+                        <span
+                          className={cn(
+                            "inline-flex rounded-full px-2.5 py-1 text-[12px] font-medium",
+                            VACCINE_PILL[r.summary.tone],
+                          )}
+                        >
+                          {r.summary.text}
+                        </span>
                       </td>
                     </tr>
                   );
@@ -561,5 +728,14 @@ export function CustomersTable({
         </table>
       </div>
     </section>
+  );
+}
+
+/** One thing the search picked out of the sentence. */
+function Understood({ children }: { children: React.ReactNode }) {
+  return (
+    <span className="rounded-full bg-gradient-to-r from-sunflower/20 to-terracotta/20 px-2.5 py-0.5 font-medium text-ink">
+      {children}
+    </span>
   );
 }

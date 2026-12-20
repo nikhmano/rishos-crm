@@ -28,7 +28,9 @@ export function TeamSheet() {
   const unsign = useMutation(api.sheets.unsign);
   const me = useMe();
   const [pending, setPending] = useState(0);
-  const parentTyping = useRecently(data?.sheet.editedBy === "parent" ? data.sheet.editedAt : undefined);
+  const parentTyping = useRecently(
+    data?.sheet.editedBy === "parent" ? data.sheet.editedAt : undefined,
+  );
 
   const run = async (fn: () => Promise<unknown>, done?: string) => {
     try {
@@ -55,25 +57,48 @@ export function TeamSheet() {
   if (data === null) {
     return (
       <main className="mx-auto w-full max-w-[1120px] px-5 pt-14 sm:px-8">
-        <Empty title="This sheet is gone" body="The stay may have been removed." />
+        <Empty
+          title="This sheet is gone"
+          body="The stay may have been removed."
+        />
       </main>
     );
   }
 
   const s = data?.sheet;
-  const parentLine = !data || !s
-    ? null
-    : parentTyping
-      ? { tone: "text-sunflower", dot: true, text: `${data.owner.name.split(" ")[0]} is filling this in now` }
-      : s.parentSentAt
-        ? { tone: "text-lawn", dot: false, text: `Pet parent sent it, ${shortDay(today(new Date(s.parentSentAt)))} at ${clockTime(s.parentSentAt)}` }
-        : !data.paid
-          ? { tone: "text-ink-soft", dot: false, text: "Opens for the pet parent once a payment is in" }
-          : { tone: "text-ink-soft", dot: false, text: "Not back from the pet parent yet" };
+  const parentLine =
+    !data || !s
+      ? null
+      : parentTyping
+        ? {
+            tone: "text-sunflower",
+            dot: true,
+            text: `${data.owner.name.split(" ")[0]} is filling this in now`,
+          }
+        : s.parentSentAt
+          ? {
+              tone: "text-lawn",
+              dot: false,
+              text: `Pet parent sent it, ${shortDay(today(new Date(s.parentSentAt)))} at ${clockTime(s.parentSentAt)}`,
+            }
+          : !data.paid
+            ? {
+                tone: "text-ink-soft",
+                dot: false,
+                text: "Opens for the pet parent once a payment is in",
+              }
+            : {
+                tone: "text-ink-soft",
+                dot: false,
+                text: "Not back from the pet parent yet",
+              };
 
   return (
     <main className="animate-in fade-in mx-auto w-full max-w-[1120px] px-5 pt-8 pb-24 duration-500 sm:px-8 lg:pt-10">
-      <Link href="/bookings" className="-ml-2 inline-flex h-8 items-center gap-1 rounded-lg px-2 text-[13.5px] text-ink-soft hover:text-ink">
+      <Link
+        href="/bookings"
+        className="-ml-2 inline-flex h-8 items-center gap-1 rounded-lg px-2 text-[13.5px] text-ink-soft hover:text-ink"
+      >
         <ChevronLeft className="size-4" />
         Bookings
       </Link>
@@ -86,7 +111,10 @@ export function TeamSheet() {
                 {data.pet.name}
               </h1>
               <p className="mt-1 text-[14.5px] text-ink-soft">
-                {s?.kind === "exam" ? "General clinical examination" : "Admission sheet"}, record {s?.recordNo}
+                {s?.kind === "exam"
+                  ? "General clinical examination"
+                  : "Admission sheet"}
+                , record {s?.recordNo}
               </p>
             </>
           ) : (
@@ -109,7 +137,12 @@ export function TeamSheet() {
       </div>
 
       {parentLine && (
-        <p className={cn("mt-4 flex items-center gap-2 text-[13.5px]", parentLine.tone)}>
+        <p
+          className={cn(
+            "mt-4 flex items-center gap-2 text-[13.5px]",
+            parentLine.tone,
+          )}
+        >
           {parentLine.dot && (
             <span className="relative flex size-2">
               <span className="absolute inline-flex size-full animate-ping rounded-full bg-sunflower opacity-60" />
@@ -138,16 +171,23 @@ export function TeamSheet() {
             <>
               <p className="flex items-center gap-2 text-[14.5px] text-ink">
                 <PenLine className="size-4 text-lawn" />
-                Signed by {s.signedByName}, {shortDay(today(new Date(s.signedAt)))} at {clockTime(s.signedAt)}
+                Signed by {s.signedByName},{" "}
+                {shortDay(today(new Date(s.signedAt)))} at{" "}
+                {clockTime(s.signedAt)}
               </p>
-              <button type="button" className={quiet} onClick={() => run(() => unsign({ id: sheetId }))}>
+              <button
+                type="button"
+                className={quiet}
+                onClick={() => run(() => unsign({ id: sheetId }))}
+              >
                 Edit again
               </button>
             </>
           ) : (
             <>
               <p className="text-[13.5px] text-ink-soft">
-                Signing closes the sheet for the pet parent and saves their answers to {data.pet.name}&rsquo;s profile.
+                Signing closes the sheet for the pet parent and saves their
+                answers to {data.pet.name}&rsquo;s profile.
               </p>
               <button
                 type="button"

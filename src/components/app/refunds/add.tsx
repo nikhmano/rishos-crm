@@ -18,7 +18,12 @@ import { formatInr, parseRupees } from "@/lib/inr";
 import { cn } from "@/lib/utils";
 import { Choice, Label, field } from "../kit";
 import { primary, quiet, toDate, toIso, unroll } from "../enquiries/shared";
-import { METHODS, methodLabel, petsText, type Method } from "../payments/record";
+import {
+  METHODS,
+  methodLabel,
+  petsText,
+  type Method,
+} from "../payments/record";
 import { CustomerPick, type Customer } from "../invoices/customer-pick";
 import { invoiceNo } from "../invoices/shared";
 
@@ -102,7 +107,9 @@ export function AddRefund({ onDone }: { onDone: () => void }) {
           />
 
           <div>
-            <p className="mb-2.5 text-[13px] font-semibold text-ink">Customer</p>
+            <p className="mb-2.5 text-[13px] font-semibold text-ink">
+              Customer
+            </p>
             <CustomerPick
               value={customer}
               onChange={(c) => {
@@ -194,7 +201,9 @@ export function AddRefund({ onDone }: { onDone: () => void }) {
                 className={cn(field, "pl-8 tabular-nums")}
                 placeholder="0"
                 value={amount}
-                onChange={(e) => setAmount(e.target.value.replace(/[^\d.,]/g, ""))}
+                onChange={(e) =>
+                  setAmount(e.target.value.replace(/[^\d.,]/g, ""))
+                }
                 autoComplete="off"
               />
             </div>
@@ -202,7 +211,9 @@ export function AddRefund({ onDone }: { onDone: () => void }) {
 
           {kind === "refund" && (
             <div>
-              <p className="mb-2.5 text-[13px] font-semibold text-ink">Paid back by</p>
+              <p className="mb-2.5 text-[13px] font-semibold text-ink">
+                Paid back by
+              </p>
               <Choice
                 label="Paid back by"
                 value={method}
@@ -217,7 +228,11 @@ export function AddRefund({ onDone }: { onDone: () => void }) {
             <input
               id="ref-reason"
               className={field}
-              placeholder={kind === "refund" ? "Left a day early" : "Groom cancelled, kept for next visit"}
+              placeholder={
+                kind === "refund"
+                  ? "Left a day early"
+                  : "Groom cancelled, kept for next visit"
+              }
               value={reason}
               onChange={(e) => setReason(e.target.value)}
               maxLength={300}
@@ -230,7 +245,10 @@ export function AddRefund({ onDone }: { onDone: () => void }) {
             <Popover open={dayOpen} onOpenChange={setDayOpen}>
               <PopoverTrigger
                 aria-label="Date"
-                className={cn(field, "flex cursor-pointer items-center text-left")}
+                className={cn(
+                  field,
+                  "flex cursor-pointer items-center text-left",
+                )}
               >
                 {date === today()
                   ? "Today"
@@ -240,7 +258,10 @@ export function AddRefund({ onDone }: { onDone: () => void }) {
               </PopoverTrigger>
               <PopoverContent
                 align="start"
-                className={cn("w-auto border border-line bg-surface p-3", unroll)}
+                className={cn(
+                  "w-auto border border-line bg-surface p-3",
+                  unroll,
+                )}
               >
                 <Calendar
                   mode="single"
@@ -262,7 +283,12 @@ export function AddRefund({ onDone }: { onDone: () => void }) {
 
       <div className="border-t border-line px-6 py-4">
         <div className="mb-3 flex items-baseline justify-between gap-3">
-          <span className={cn("text-[13px]", over ? "text-terracotta" : "text-ink-soft")}>
+          <span
+            className={cn(
+              "text-[13px]",
+              over ? "text-terracotta" : "text-ink-soft",
+            )}
+          >
             {over && payment
               ? `Only ${formatInr(payment.leftPaise)} is left on that payment`
               : kind === "refund"
@@ -282,7 +308,11 @@ export function AddRefund({ onDone }: { onDone: () => void }) {
             disabled={!ready || saving}
             className={cn(primary, "min-w-32")}
           >
-            {saving ? "Saving" : kind === "refund" ? "Save refund" : "Save credit note"}
+            {saving
+              ? "Saving"
+              : kind === "refund"
+                ? "Save refund"
+                : "Save credit note"}
           </button>
         </div>
       </div>

@@ -19,7 +19,6 @@ import { errorText } from "@/lib/convex-error";
 import { addDays, dayMonth, shortDay, stayLabel, today } from "@/lib/day";
 import { formatInr, parseRupees } from "@/lib/inr";
 import { cn } from "@/lib/utils";
-import { sizeFromKg } from "@/convex/lib/prices";
 import { Choice, Label, field } from "../kit";
 import {
   outline,
@@ -71,9 +70,18 @@ export function RecordPayment({
   bookingId,
   invoiceId,
   afterBooking,
+  firstPaise,
+  way,
+  inline,
   onDone,
 }: {
   bookingId?: Id<"bookings">;
+  /** Straight after Add booking, when they're paying only part of it now. */
+  firstPaise?: number;
+  /** Shown in a drop-down instead of the side panel: plain headings. */
+  inline?: boolean;
+  /** Opened for one way of paying: note it down, a QR code, or a payment link. */
+  way?: "record" | "qr" | "link";
   /** Straight after Add booking: pay for the whole stay up front. */
   afterBooking?: boolean;
   /** A stand-alone invoice being paid from its own page. */
@@ -86,6 +94,9 @@ export function RecordPayment({
     <StayPayment
       bookingId={bookingId}
       afterBooking={afterBooking}
+      firstPaise={firstPaise}
+      way={way}
+      inline={inline}
       onDone={onDone}
     />
   );
@@ -94,13 +105,23 @@ export function RecordPayment({
 function StayPayment({
   bookingId,
   afterBooking = false,
+  firstPaise,
+  way,
+  inline = false,
   onDone,
 }: {
   bookingId?: Id<"bookings">;
   afterBooking?: boolean;
+  firstPaise?: number;
+  way?: "record" | "qr" | "link";
+  inline?: boolean;
   onDone: () => void;
 }) {
-  const balances = useQuery(api.payments.balances);
+  // Straight after Add booking the stay isn't on the lists yet: ask for it.
+  const balances = useQuery(
+    api.payments.balances,
+    afterBooking && bookingId ? { include: bookingId } : {},
+  );
   // Test keys move no real money: say so while they're in.
   const rzpMode = useQuery(api.razorpay.mode);
   const enquiries = useQuery(api.payments.enquiries);
@@ -129,7 +150,7 @@ function StayPayment({
   const [bill, setBill] = useState<Bill>(emptyBill());
   const [menuQ, setMenuQ] = useState("");
   // Paid in cash or some other way: note it down instead of asking Razorpay.
-  const [manual, setManual] = useState(false);
+  const [manual, setManual] = useState(way === "record");
   const [requestId, setRequestId] = useState<Id<"payRequests"> | undefined>();
   const [method, setMethod] = useState<Method | "credit">("upi");
   const [paidOn, setPaidOn] = useState(today);
@@ -155,16 +176,20 @@ function StayPayment({
     : 0;
 
   // Start the bill the first time something is chosen: what's left on the
-  // stay, and the dog's size from its weight.
+  // stay. The dog size is left for them to tap.
   const [filledFor, setFilledFor] = useState<string | undefined>(undefined);
   const chosenId = booking?.bookingId ?? enquiry?.enquiryId;
   if (chosenId && filledFor !== chosenId) {
     setFilledFor(chosenId);
-    const dog = booking?.petInfo.find((p) => p.species === "dog");
     setBill(
       emptyBill(
-        stayDue ? stayDue / 100 : undefined,
-        sizeFromKg(dog?.weightKg ?? undefined),
+        stayDue
+          ? (firstPaise !== undefined
+              ? Math.min(firstPaise, stayDue)
+              : stayDue) / 100
+          : undefined,
+        undefined,
+        booking?.pets.filter((_, i) => booking.petInfo[i]?.species === "dog"),
       ),
     );
     setMenuQ("");
@@ -260,8 +285,8 @@ function StayPayment({
   };
 
   // Inside the booking pop-up there's no sheet, so plain headings there.
-  const Title = afterBooking ? "h2" : SheetTitle;
-  const Description = afterBooking ? "p" : SheetDescription;
+  const Title = afterBooking || inline ? "h2" : SheetTitle;
+  const Description = afterBooking || inline ? "p" : SheetDescription;
   const header = (
     <div className="px-6 pt-7 pb-6">
       <Title className="flex items-center gap-2.5 font-heading text-[22px] font-semibold tracking-[-0.02em] text-ink">
@@ -570,27 +595,33 @@ function StayPayment({
             </button>
             {chosen && (
               <>
-                <button
-                  type="button"
-                  disabled={!ready || saving}
-                  onClick={() => void ask("qr")}
-                  className={cn(
-                    outline,
-                    "h-10 rounded-xl px-3.5 text-[14px] whitespace-nowrap",
-                  )}
-                >
-                  <QrCode className="size-4" />
-                  UPI QR code
-                </button>
-                <button
-                  type="button"
-                  disabled={!ready || saving}
-                  onClick={() => void ask("link")}
-                  className={cn(primary, "whitespace-nowrap")}
-                >
-                  <Send className="size-4" />
-                  Send payment link
-                </button>
+                {way !== "link" && (
+                  <button
+                    type="button"
+                    disabled={!ready || saving}
+                    onClick={() => void ask("qr")}
+                    className={cn(
+                      way === "qr"
+                        ? primary
+                        : cn(outline, "h-10 rounded-xl px-3.5 text-[14px]"),
+                      "whitespace-nowrap",
+                    )}
+                  >
+                    <QrCode className="size-4" />
+                    UPI QR code
+                  </button>
+                )}
+                {way !== "qr" && (
+                  <button
+                    type="button"
+                    disabled={!ready || saving}
+                    onClick={() => void ask("link")}
+                    className={cn(primary, "whitespace-nowrap")}
+                  >
+                    <Send className="size-4" />
+                    Send payment link
+                  </button>
+                )}
               </>
             )}
           </div>
@@ -866,7 +897,7 @@ function InvoicePayment({
           </span>
         </div>
         <div className="flex items-center justify-end gap-2">
-          <button type="button" onClick={onDone} className={quiet}>
+          <button data-cancel type="button" onClick={onDone} className={quiet}>
             Cancel
           </button>
           <button

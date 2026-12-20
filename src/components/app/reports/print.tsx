@@ -26,7 +26,8 @@ type Report = FunctionReturnType<typeof api.reports.month>;
 
 /** "2026-12" from the address, or this month. */
 function monthFrom(param: string | null) {
-  const iso = param && /^\d{4}-(0[1-9]|1[0-2])$/.test(param) ? `${param}-01` : today();
+  const iso =
+    param && /^\d{4}-(0[1-9]|1[0-2])$/.test(param) ? `${param}-01` : today();
   return monthStart(iso);
 }
 
@@ -82,27 +83,31 @@ export function ReportPrint() {
         </button>
       </div>
 
-      <article className="rounded-2xl bg-white px-5 py-8 text-[#1d2433] shadow-[0_20px_60px_-30px_rgb(0_0_0/0.6)] [print-color-adjust:exact] sm:px-12 sm:py-12 print:rounded-none print:p-0 print:shadow-none">
-        <header className="flex flex-wrap items-start justify-between gap-4 border-b border-[#d9dde5] pb-6">
+      <article className="rounded-2xl bg-white px-5 py-8 text-[#1d1d1f] shadow-[0_20px_60px_-30px_rgb(0_0_0/0.6)] [print-color-adjust:exact] sm:px-12 sm:py-12 print:rounded-none print:p-0 print:shadow-none">
+        <header className="flex flex-wrap items-start justify-between gap-4 border-b border-[#dddddd] pb-6">
           <div>
-            <p className="font-heading text-[22px] font-semibold tracking-[-0.02em] text-[#11151f]">
+            <p className="font-heading text-[22px] font-semibold tracking-[-0.02em] text-[#111111]">
               Risho&rsquo;s Paw Lounge
             </p>
-            <p className="mt-0.5 text-[13px] text-[#5b6476]">Kengeri, Bengaluru</p>
+            <p className="mt-0.5 text-[13px] text-[#5c5c63]">
+              Kengeri, Bengaluru
+            </p>
           </div>
           <div className="text-right max-sm:text-left">
-            <p className="text-[13px] text-[#5b6476]">Business report</p>
-            <p className="font-heading text-[20px] font-semibold text-[#11151f]">
+            <p className="text-[13px] text-[#5c5c63]">Business report</p>
+            <p className="font-heading text-[20px] font-semibold text-[#111111]">
               {monthName(month)}
             </p>
-            <p className="mt-0.5 text-[12px] text-[#5b6476]">Made on {longDay(today())}</p>
+            <p className="mt-0.5 text-[12px] text-[#5c5c63]">
+              Made on {longDay(today())}
+            </p>
           </div>
         </header>
 
         {report === undefined ? (
           <div className="mt-8 grid gap-4">
-            <Shimmer className="h-20 bg-[#eef0f4]" />
-            <Shimmer className="h-48 bg-[#eef0f4]" />
+            <Shimmer className="h-20 bg-[#f0f0f0]" />
+            <Shimmer className="h-48 bg-[#f0f0f0]" />
           </div>
         ) : (
           <Sheet r={report} month={month} />
@@ -119,7 +124,7 @@ function Sheet({ r, month }: { r: Report; month: string }) {
 
   return (
     <>
-      <section className="grid grid-cols-2 gap-x-6 gap-y-5 border-b border-[#d9dde5] py-6 sm:grid-cols-4">
+      <section className="grid grid-cols-2 gap-x-6 gap-y-5 border-b border-[#dddddd] py-6 sm:grid-cols-4">
         <Figure label="Money in" value={money(r.inPaise)} />
         <Figure label="Spent" value={money(r.outPaise)} />
         <Figure label="Refunds paid out" value={money(r.refundPaise)} />
@@ -137,9 +142,9 @@ function Sheet({ r, month }: { r: Report; month: string }) {
             total={["Money in", money(r.inPaise)]}
           />
           {r.creditUsedPaise > 0 && (
-            <p className="mt-3 text-[12.5px] text-[#5b6476]">
-              Also {money(r.creditUsedPaise)} paid from credit notes. That settles
-              bills but is not new money, so it is not counted above.
+            <p className="mt-3 text-[12.5px] text-[#5c5c63]">
+              Also {money(r.creditUsedPaise)} paid from credit notes. That
+              settles bills but is not new money, so it is not counted above.
             </p>
           )}
         </Part>
@@ -149,7 +154,10 @@ function Sheet({ r, month }: { r: Report; month: string }) {
             <Quiet>Nothing spent this month.</Quiet>
           ) : (
             <Table
-              rows={r.byCategory.map((c) => [categoryLabel(c.category), money(c.amountPaise)])}
+              rows={r.byCategory.map((c) => [
+                categoryLabel(c.category),
+                money(c.amountPaise),
+              ])}
               total={["Spent", money(r.outPaise)]}
             />
           )}
@@ -159,11 +167,14 @@ function Sheet({ r, month }: { r: Report; month: string }) {
           <Table
             rows={[
               [`Refunds paid out (${r.refunds})`, money(r.refundPaise)],
-              [`Credit notes given (${r.creditIssued})`, money(r.creditIssuedPaise)],
+              [
+                `Credit notes given (${r.creditIssued})`,
+                money(r.creditIssuedPaise),
+              ],
               [`Paid from credit (${r.creditUsed})`, money(r.creditUsedPaise)],
             ]}
           />
-          <p className="mt-3 text-[12.5px] text-[#5b6476]">
+          <p className="mt-3 text-[12.5px] text-[#5c5c63]">
             Refunds come off what&rsquo;s left. Credit notes are kept for the
             customer&rsquo;s next visit.
           </p>
@@ -177,7 +188,10 @@ function Sheet({ r, month }: { r: Report; month: string }) {
               ["Pet nights booked", String(r.nights)],
               ["Pets a night on average", r.avgPets.toFixed(1)],
               ["New customers", String(r.newCustomers)],
-              ...r.byService.map((s): [string, string] => [s.name, String(s.count)]),
+              ...r.byService.map((s): [string, string] => [
+                s.name,
+                String(s.count),
+              ]),
             ]}
           />
         </Part>
@@ -186,7 +200,7 @@ function Sheet({ r, month }: { r: Report; month: string }) {
       <Part title={`Compared with ${prevName}`}>
         <table className="stack-table w-full border-collapse text-left text-[13px]">
           <thead>
-            <tr className="border-b border-[#d9dde5] text-[#5b6476]">
+            <tr className="border-b border-[#dddddd] text-[#5c5c63]">
               <th scope="col" className="py-2 pr-3 font-medium" />
               <th scope="col" className="py-2 pr-3 text-right font-medium">
                 {monthName(month, false)}
@@ -213,16 +227,23 @@ function Sheet({ r, month }: { r: Report; month: string }) {
               const show = (n: number) => (isMoney ? money(n) : String(n));
               const d = now - before;
               return (
-                <tr key={label} className="border-b border-[#eceef2] last:border-0 max-md:border-[#eceef2]">
-                  <td className="py-2 pr-3 text-[#11151f]">{label}</td>
-                  <td className="py-2 pr-3 text-right tabular-nums text-[#11151f]">{show(now)}</td>
-                  <td className="py-2 pr-3 text-right tabular-nums text-[#5b6476]">
+                <tr
+                  key={label}
+                  className="border-b border-[#eeeeee] last:border-0 max-md:border-[#eeeeee]"
+                >
+                  <td className="py-2 pr-3 text-[#111111]">{label}</td>
+                  <td className="py-2 pr-3 text-right tabular-nums text-[#111111]">
+                    {show(now)}
+                  </td>
+                  <td className="py-2 pr-3 text-right tabular-nums text-[#5c5c63]">
                     <span className="md:hidden print:hidden">{prevName} </span>
                     {show(before)}
                   </td>
-                  <td className="py-2 text-right tabular-nums text-[#5b6476]">
+                  <td className="py-2 text-right tabular-nums text-[#5c5c63]">
                     <span className="md:hidden print:hidden">Change </span>
-                    {d === 0 ? "Same" : `${d > 0 ? "+" : "−"}${show(Math.abs(d))}`}
+                    {d === 0
+                      ? "Same"
+                      : `${d > 0 ? "+" : "−"}${show(Math.abs(d))}`}
                   </td>
                 </tr>
               );
@@ -232,7 +253,7 @@ function Sheet({ r, month }: { r: Report; month: string }) {
       </Part>
 
       <Part title="Still owed">
-        <p className="text-[13px] text-[#1d2433]">
+        <p className="text-[13px] text-[#1d1d1f]">
           {r.owing === 0
             ? "Nobody owes anything."
             : `${money(r.owedPaise)} on ${r.owing} ${r.owing === 1 ? "stay" : "stays"}, all months.`}
@@ -242,14 +263,22 @@ function Sheet({ r, month }: { r: Report; month: string }) {
   );
 }
 
-function Figure({ label, value, tone }: { label: string; value: string; tone?: string }) {
+function Figure({
+  label,
+  value,
+  tone,
+}: {
+  label: string;
+  value: string;
+  tone?: string;
+}) {
   return (
     <div className="min-w-0">
-      <p className="text-[12px] text-[#5b6476]">{label}</p>
+      <p className="text-[12px] text-[#5c5c63]">{label}</p>
       <p
         className={cn(
           "mt-1 truncate font-heading text-[20px] font-semibold tracking-[-0.01em] tabular-nums",
-          tone ?? "text-[#11151f]",
+          tone ?? "text-[#111111]",
         )}
       >
         {value}
@@ -260,28 +289,38 @@ function Figure({ label, value, tone }: { label: string; value: string; tone?: s
 
 function Part({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <section className="break-inside-avoid border-b border-[#d9dde5] py-6 last:border-0">
-      <h2 className="mb-3 text-[14px] font-semibold text-[#11151f]">{title}</h2>
+    <section className="break-inside-avoid border-b border-[#dddddd] py-6 last:border-0">
+      <h2 className="mb-3 text-[14px] font-semibold text-[#111111]">{title}</h2>
       {children}
     </section>
   );
 }
 
 /** Two columns: what, and how much. */
-function Table({ rows, total }: { rows: [string, string][]; total?: [string, string] }) {
+function Table({
+  rows,
+  total,
+}: {
+  rows: [string, string][];
+  total?: [string, string];
+}) {
   return (
     <table className="w-full border-collapse text-[13px]">
       <tbody>
         {rows.map(([a, b]) => (
-          <tr key={a} className="border-b border-[#eceef2]">
-            <td className="py-1.5 pr-3 text-[#1d2433]">{a}</td>
-            <td className="py-1.5 text-right tabular-nums text-[#1d2433]">{b}</td>
+          <tr key={a} className="border-b border-[#eeeeee]">
+            <td className="py-1.5 pr-3 text-[#1d1d1f]">{a}</td>
+            <td className="py-1.5 text-right tabular-nums text-[#1d1d1f]">
+              {b}
+            </td>
           </tr>
         ))}
         {total && (
           <tr>
-            <td className="pt-2 pr-3 font-semibold text-[#11151f]">{total[0]}</td>
-            <td className="pt-2 text-right font-semibold tabular-nums text-[#11151f]">
+            <td className="pt-2 pr-3 font-semibold text-[#111111]">
+              {total[0]}
+            </td>
+            <td className="pt-2 text-right font-semibold tabular-nums text-[#111111]">
               {total[1]}
             </td>
           </tr>
@@ -292,5 +331,5 @@ function Table({ rows, total }: { rows: [string, string][]; total?: [string, str
 }
 
 const Quiet = ({ children }: { children: ReactNode }) => (
-  <p className="text-[13px] text-[#5b6476]">{children}</p>
+  <p className="text-[13px] text-[#5c5c63]">{children}</p>
 );

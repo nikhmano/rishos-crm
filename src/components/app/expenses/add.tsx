@@ -121,9 +121,7 @@ export function AddExpense({ onDone }: { onDone: () => void }) {
           </div>
 
           <div>
-            <p className="mb-2.5 text-[13px] font-semibold text-ink">
-              Paid by
-            </p>
+            <p className="mb-2.5 text-[13px] font-semibold text-ink">Paid by</p>
             <Choice
               label="Paid by"
               value={method}
@@ -137,7 +135,10 @@ export function AddExpense({ onDone }: { onDone: () => void }) {
             <Popover open={dayOpen} onOpenChange={setDayOpen}>
               <PopoverTrigger
                 aria-label="Paid on"
-                className={cn(field, "flex cursor-pointer items-center text-left")}
+                className={cn(
+                  field,
+                  "flex cursor-pointer items-center text-left",
+                )}
               >
                 {date === today()
                   ? "Today"
@@ -147,7 +148,10 @@ export function AddExpense({ onDone }: { onDone: () => void }) {
               </PopoverTrigger>
               <PopoverContent
                 align="start"
-                className={cn("w-auto border border-line bg-surface p-3", unroll)}
+                className={cn(
+                  "w-auto border border-line bg-surface p-3",
+                  unroll,
+                )}
               >
                 <Calendar
                   mode="single"

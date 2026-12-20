@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { Scribble } from "./scribble";
 import { useQuery } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import { relativeDay, shortDay, today } from "@/lib/day";
@@ -36,14 +37,14 @@ export function VisitApprovals({ className }: { className?: string }) {
       aria-labelledby="visit-approvals"
       className={cn(
         // Left out of the downloaded PDF.
-        "overflow-hidden rounded-xl border border-line print:hidden",
+        "overflow-hidden rounded-[22px] border border-line print:hidden",
         className,
       )}
     >
-      <div className="flex min-h-12 items-center justify-between gap-3 border-b border-line px-4">
+      <div className="flex min-h-16 items-center justify-between gap-3 border-b border-line px-6 sm:px-8">
         <h2
           id="visit-approvals"
-          className="text-[14px] font-medium text-ink-soft"
+          className="flex items-center text-[17px] text-ink-soft"
         >
           Visits approval
           {sorted.length > 0 && (
@@ -73,9 +74,14 @@ export function VisitApprovals({ className }: { className?: string }) {
             <Shimmer className="h-10 rounded-lg" />
           </div>
         ) : sorted.length === 0 ? (
-          <p className="px-5 py-8 text-[14px] text-ink-soft">
-            Nothing to approve. Visits booked on the website show up here.
-          </p>
+          <div className="px-6 py-9 sm:px-8">
+            <Scribble tone="sun" className="text-[26px]" tilt={-2}>
+              all clear, nobody waiting :)
+            </Scribble>
+            <p className="mt-3 text-[14px] text-ink-soft">
+              Visits booked on the website show up here.
+            </p>
+          </div>
         ) : (
           <Moving>
             <ul className="divide-y divide-line">

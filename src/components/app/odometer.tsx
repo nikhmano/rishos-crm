@@ -1,8 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { motion, useReducedMotion } from "motion/react";
 import { Moving } from "@/components/still";
+import { playReels } from "@/lib/chime";
 
 // Each wheel holds the ten digits and a dot, the dot being what a hidden amount shows.
 const GLYPHS = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "•"];
@@ -29,6 +30,7 @@ export function Odometer({
   still = false,
   delay = 0,
   moving = false,
+  quiet = false,
   className,
 }: {
   value: string;
@@ -39,10 +41,28 @@ export function Odometer({
   delay?: number;
   /** Spin even on screens where nothing else moves. Money figures only. */
   moving?: boolean;
+  /** No reel sound: for numbers that change as you hover (the graph). */
+  quiet?: boolean;
   className?: string;
 }) {
   const chars = [...value];
   let order = 0;
+  const reduce = useReducedMotion();
+
+  // Money figures click like slot-machine reels while they spin.
+  const before = useRef<string | null>(null);
+  useEffect(() => {
+    const prev = before.current;
+    before.current = value;
+    if (!moving || quiet || reduce || prev === value) return;
+    if (prev !== null && still) return;
+    const wheels = [...value].filter((c) => GLYPHS.includes(c)).length;
+    if (wheels === 0) return;
+    // A full spin (first show, or money shown or hidden) runs as long as
+    // the last wheel takes to stop; a small change is a quick roll.
+    const long = prev === null || prev.includes("•") !== value.includes("•");
+    playReels(long ? delay + 0.8 + (wheels - 1) * 0.16 : delay + 0.45, long);
+  }, [value, moving, quiet, still, reduce, delay]);
 
   const wheels = (
     <span className={className}>

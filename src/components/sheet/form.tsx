@@ -22,7 +22,20 @@ export type SheetView = Omit<Raw, "sheet"> & {
 };
 type Sheet = SheetView["sheet"];
 export type SheetPatch = Partial<
-  Omit<Sheet, "_id" | "_creationTime" | "bookingId" | "petId" | "recordNo" | "parentSentAt" | "signedBy" | "signedByName" | "signedAt" | "editedBy" | "editedAt">
+  Omit<
+    Sheet,
+    | "_id"
+    | "_creationTime"
+    | "bookingId"
+    | "petId"
+    | "recordNo"
+    | "parentSentAt"
+    | "signedBy"
+    | "signedByName"
+    | "signedAt"
+    | "editedBy"
+    | "editedAt"
+  >
 >;
 type ExamKey = (typeof EXAM_KEYS)[number];
 type Mark = "N" | "A" | "NE";
@@ -42,7 +55,10 @@ const EXAM_LABEL: Record<ExamKey, string> = {
   hydration: "Hydration and gums",
 };
 
-const area = cn(field, "h-auto min-h-[88px] resize-none py-2.5 leading-relaxed");
+const area = cn(
+  field,
+  "h-auto min-h-[88px] resize-none py-2.5 leading-relaxed",
+);
 
 /**
  * The whole sheet. `who` decides which parts can be typed in: the pet parent
@@ -64,7 +80,16 @@ export function SheetForm({
   const save = (patch: SheetPatch) => void onSave(patch);
 
   const examFilled = EXAM_KEYS.some((k) => s.exam?.[k]);
-  const vitalsFilled = [s.temperature, s.heartRate, s.respiration, s.crt, s.mmColour, s.bcs, s.overallStatus, s.action].some((x) => x?.trim());
+  const vitalsFilled = [
+    s.temperature,
+    s.heartRate,
+    s.respiration,
+    s.crt,
+    s.mmColour,
+    s.bcs,
+    s.overallStatus,
+    s.action,
+  ].some((x) => x?.trim());
   const showClinical = who === "team" || examFilled || vitalsFilled;
 
   return (
@@ -88,7 +113,11 @@ export function SheetForm({
 
           <Fact label="Pet name">{data.pet.name}</Fact>
           <Fact label="Species">
-            {data.pet.species === "dog" ? "Dog" : data.pet.species === "cat" ? "Cat" : "Other"}
+            {data.pet.species === "dog"
+              ? "Dog"
+              : data.pet.species === "cat"
+                ? "Cat"
+                : "Other"}
           </Fact>
           <Fact label="Breed">{data.pet.breed}</Fact>
 
@@ -96,7 +125,12 @@ export function SheetForm({
             {data.pet.birthDate ? (
               <Plain>{ageText(data.pet.birthDate)}</Plain>
             ) : parent ? (
-              <Live value={s.age} label="Age" placeholder="2 years" onSave={(age) => save({ age })} />
+              <Live
+                value={s.age}
+                label="Age"
+                placeholder="2 years"
+                onSave={(age) => save({ age })}
+              />
             ) : (
               <Plain>{s.age}</Plain>
             )}
@@ -117,7 +151,9 @@ export function SheetForm({
             <Pills
               label="Neutered"
               disabled={!parent}
-              value={s.neutered === undefined ? undefined : s.neutered ? "yes" : "no"}
+              value={
+                s.neutered === undefined ? undefined : s.neutered ? "yes" : "no"
+              }
               options={[
                 { value: "yes", label: "Yes" },
                 { value: "no", label: "No" },
@@ -128,7 +164,12 @@ export function SheetForm({
 
           <Slot label="Colour">
             {parent ? (
-              <Live value={s.colour} label="Colour" placeholder="Golden" onSave={(colour) => save({ colour })} />
+              <Live
+                value={s.colour}
+                label="Colour"
+                placeholder="Golden"
+                onSave={(colour) => save({ colour })}
+              />
             ) : (
               <Plain>{s.colour}</Plain>
             )}
@@ -141,12 +182,19 @@ export function SheetForm({
               ? shortDay(data.stay.checkIn)
               : `${shortDay(data.stay.checkIn)} to ${shortDay(data.stay.checkOut)}`}
           </Fact>
-          <Fact label={data.pet.species === "cat" ? "Room" : "Kennel"}>{data.kennel}</Fact>
+          <Fact label={data.pet.species === "cat" ? "Room" : "Kennel"}>
+            {data.kennel}
+          </Fact>
           <Fact label="Service">{data.stay.service}</Fact>
 
           <Slot label="Address" wide>
             {parent ? (
-              <Live value={s.address} label="Address" placeholder="House, street, area" onSave={(address) => save({ address })} />
+              <Live
+                value={s.address}
+                label="Address"
+                placeholder="House, street, area"
+                onSave={(address) => save({ address })}
+              />
             ) : (
               <Plain>{s.address}</Plain>
             )}
@@ -217,12 +265,16 @@ export function SheetForm({
                   key={k}
                   className="flex items-center justify-between gap-4 border-b border-line py-2.5"
                 >
-                  <span className="text-[14.5px] text-ink">{EXAM_LABEL[k]}</span>
+                  <span className="text-[14.5px] text-ink">
+                    {EXAM_LABEL[k]}
+                  </span>
                   <MarkPick
                     name={EXAM_LABEL[k]}
                     value={s.exam?.[k]}
                     disabled={!team}
-                    onChange={(m) => save({ exam: { [k]: m } as SheetPatch["exam"] })}
+                    onChange={(m) =>
+                      save({ exam: { [k]: m } as SheetPatch["exam"] })
+                    }
                   />
                 </div>
               ))}
@@ -244,7 +296,9 @@ export function SheetForm({
                   {team && (
                     <button
                       type="button"
-                      onClick={() => save({ tempUnit: s.tempUnit === "F" ? "C" : "F" })}
+                      onClick={() =>
+                        save({ tempUnit: s.tempUnit === "F" ? "C" : "F" })
+                      }
                       className="h-11 shrink-0 cursor-pointer rounded-xl border border-line px-3 text-[13px] font-medium text-ink-soft hover:text-ink"
                     >
                       {s.tempUnit === "F" ? "Use °C" : "Use °F"}
@@ -253,33 +307,80 @@ export function SheetForm({
                 </div>
               </Slot>
               <Slot label="Heart rate">
-                <Live value={s.heartRate} label="Heart rate" inputMode="numeric" unit="bpm" disabled={!team} onSave={(heartRate) => save({ heartRate })} />
+                <Live
+                  value={s.heartRate}
+                  label="Heart rate"
+                  inputMode="numeric"
+                  unit="bpm"
+                  disabled={!team}
+                  onSave={(heartRate) => save({ heartRate })}
+                />
               </Slot>
               <Slot label="Respiration">
-                <Live value={s.respiration} label="Respiration" inputMode="numeric" unit="/min" disabled={!team} onSave={(respiration) => save({ respiration })} />
+                <Live
+                  value={s.respiration}
+                  label="Respiration"
+                  inputMode="numeric"
+                  unit="/min"
+                  disabled={!team}
+                  onSave={(respiration) => save({ respiration })}
+                />
               </Slot>
               <Slot label="CRT">
-                <Live value={s.crt} label="CRT" inputMode="decimal" unit="sec" disabled={!team} onSave={(crt) => save({ crt })} />
+                <Live
+                  value={s.crt}
+                  label="CRT"
+                  inputMode="decimal"
+                  unit="sec"
+                  disabled={!team}
+                  onSave={(crt) => save({ crt })}
+                />
               </Slot>
               <Slot label="Gum colour">
-                <Live value={s.mmColour} label="Gum colour" placeholder="Pink" disabled={!team} onSave={(mmColour) => save({ mmColour })} />
+                <Live
+                  value={s.mmColour}
+                  label="Gum colour"
+                  placeholder="Pink"
+                  disabled={!team}
+                  onSave={(mmColour) => save({ mmColour })}
+                />
               </Slot>
               <Slot label="Body condition">
-                <Live value={s.bcs} label="Body condition score" inputMode="numeric" unit="/ 9" disabled={!team} onSave={(bcs) => save({ bcs })} />
+                <Live
+                  value={s.bcs}
+                  label="Body condition score"
+                  inputMode="numeric"
+                  unit="/ 9"
+                  disabled={!team}
+                  onSave={(bcs) => save({ bcs })}
+                />
               </Slot>
             </div>
           </Section>
 
           <Section title="Assessment and action">
             <div className="grid gap-5 sm:grid-cols-2">
-              <Text label="Overall status" value={s.overallStatus} on={team} placeholder="Healthy, fit to board" onSave={(overallStatus) => save({ overallStatus })} />
-              <Text label="Medication given (drug, dose, route, time)" value={s.action} on={team} placeholder="None" onSave={(action) => save({ action })} />
+              <Text
+                label="Overall status"
+                value={s.overallStatus}
+                on={team}
+                placeholder="Healthy, fit to board"
+                onSave={(overallStatus) => save({ overallStatus })}
+              />
+              <Text
+                label="Medication given (drug, dose, route, time)"
+                value={s.action}
+                on={team}
+                placeholder="None"
+                onSave={(action) => save({ action })}
+              />
             </div>
           </Section>
         </>
       ) : (
         <p className="border-t border-line pt-6 text-[14.5px] text-ink-soft">
-          Our team checks {data.pet.name} over on arrival and fills in the rest here.
+          Our team checks {data.pet.name} over on arrival and fills in the rest
+          here.
         </p>
       )}
     </div>
@@ -288,11 +389,21 @@ export function SheetForm({
 
 // ---------- Pieces ----------
 
-function Section({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
+function Section({
+  title,
+  hint,
+  children,
+}: {
+  title: string;
+  hint?: string;
+  children: ReactNode;
+}) {
   return (
     <section>
       <div className="mb-5 flex flex-wrap items-baseline justify-between gap-2 border-b border-line pb-3">
-        <h2 className="font-heading text-[17px] font-semibold tracking-[-0.01em] text-ink">{title}</h2>
+        <h2 className="font-heading text-[17px] font-semibold tracking-[-0.01em] text-ink">
+          {title}
+        </h2>
         {hint && <span className="text-[12.5px] text-ink-soft">{hint}</span>}
       </div>
       {children}
@@ -300,7 +411,15 @@ function Section({ title, hint, children }: { title: string; hint?: string; chil
   );
 }
 
-function Slot({ label, wide, children }: { label: string; wide?: boolean; children: ReactNode }) {
+function Slot({
+  label,
+  wide,
+  children,
+}: {
+  label: string;
+  wide?: boolean;
+  children: ReactNode;
+}) {
   return (
     <div className={cn("min-w-0", wide && "col-span-2 sm:col-span-3")}>
       <p className="mb-1.5 text-[12.5px] text-ink-soft">{label}</p>
@@ -320,7 +439,12 @@ function Fact({ label, children }: { label: string; children: ReactNode }) {
 function Plain({ children }: { children: ReactNode }) {
   const empty = children === undefined || children === null || children === "";
   return (
-    <p className={cn("text-[15px] leading-snug", empty ? "text-ink-soft/60" : "text-ink")}>
+    <p
+      className={cn(
+        "text-[15px] leading-snug",
+        empty ? "text-ink-soft/60" : "text-ink",
+      )}
+    >
       {empty ? "Not added" : children}
     </p>
   );
@@ -338,9 +462,12 @@ function useLive(value: string | undefined, onSave: (v: string) => void) {
     timer.current = null;
     if (v !== (value ?? "")) onSave(v);
   };
-  useEffect(() => () => {
-    if (timer.current) clearTimeout(timer.current);
-  }, []);
+  useEffect(
+    () => () => {
+      if (timer.current) clearTimeout(timer.current);
+    },
+    [],
+  );
   return {
     value: draft ?? value ?? "",
     onFocus: () => setDraft(value ?? ""),
@@ -380,7 +507,11 @@ function Live({
 }) {
   const live = useLive(value, onSave);
   if (disabled) {
-    return <Plain>{value?.trim() ? (unit ? `${value} ${unit}` : value) : undefined}</Plain>;
+    return (
+      <Plain>
+        {value?.trim() ? (unit ? `${value} ${unit}` : value) : undefined}
+      </Plain>
+    );
   }
   return (
     <div className="relative min-w-0 flex-1">
@@ -394,7 +525,11 @@ function Live({
         onFocus={live.onFocus}
         onChange={(e) => live.onChange(e.target.value)}
         onBlur={live.onBlur}
-        className={cn(field, unit && "pr-14", type === "time" && "[color-scheme:dark]")}
+        className={cn(
+          field,
+          unit && "pr-14",
+          type === "time" && "[color-scheme:dark]",
+        )}
       />
       {unit && (
         <span className="pointer-events-none absolute top-1/2 right-3.5 -translate-y-1/2 text-[13px] text-ink-soft">
@@ -435,7 +570,12 @@ function Text({
           className={area}
         />
       ) : (
-        <p className={cn("text-[15px] leading-relaxed whitespace-pre-line", value?.trim() ? "text-ink" : "text-ink-soft/60")}>
+        <p
+          className={cn(
+            "text-[15px] leading-relaxed whitespace-pre-line",
+            value?.trim() ? "text-ink" : "text-ink-soft/60",
+          )}
+        >
           {value?.trim() || "Not added"}
         </p>
       )}
@@ -534,7 +674,9 @@ function Products({
   on: boolean;
   onSave: (rows: { date: string; product: string }[]) => void;
 }) {
-  const [draft, setDraft] = useState<{ date: string; product: string }[] | null>(null);
+  const [draft, setDraft] = useState<
+    { date: string; product: string }[] | null
+  >(null);
   const list = draft ?? rows;
   const commit = (next: { date: string; product: string }[]) => {
     setDraft(null);
@@ -557,7 +699,9 @@ function Products({
                 value={r.date}
                 max={today()}
                 onChange={(e) => {
-                  const next = list.map((x, j) => (j === i ? { ...x, date: e.target.value } : x));
+                  const next = list.map((x, j) =>
+                    j === i ? { ...x, date: e.target.value } : x,
+                  );
                   setDraft(next);
                 }}
                 onBlur={() => draft && commit(draft)}
@@ -569,7 +713,9 @@ function Products({
                 maxLength={80}
                 placeholder="Drontal, NexGard..."
                 onChange={(e) => {
-                  const next = list.map((x, j) => (j === i ? { ...x, product: e.target.value } : x));
+                  const next = list.map((x, j) =>
+                    j === i ? { ...x, product: e.target.value } : x,
+                  );
                   setDraft(next);
                 }}
                 onBlur={() => draft && commit(draft)}
@@ -587,7 +733,9 @@ function Products({
           ) : (
             <p key={i} className="text-[15px] text-ink">
               {r.product || "Product"}
-              <span className="text-ink-soft">{r.date ? `, ${shortDay(r.date)}` : ""}</span>
+              <span className="text-ink-soft">
+                {r.date ? `, ${shortDay(r.date)}` : ""}
+              </span>
             </p>
           ),
         )}

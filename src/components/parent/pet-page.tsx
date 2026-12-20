@@ -46,7 +46,8 @@ export function PetPage() {
       <main className="mt-4">
         {back}
         <p className="mt-8 text-[16px] leading-relaxed text-ink-soft">
-          We couldn&rsquo;t find this pet. Head back and pick them from your list.
+          We couldn&rsquo;t find this pet. Head back and pick them from your
+          list.
         </p>
       </main>
     );
@@ -78,19 +79,34 @@ export function PetPage() {
         <Heading>About {pet.name}</Heading>
         <dl className="divide-y divide-line rounded-[22px] border border-line bg-surface px-4">
           <Row label="Born">{pet.birthDate && fullDate(pet.birthDate)}</Row>
-          <Row label="Weight">{pet.weightKg !== undefined && `${pet.weightKg} kg`}</Row>
-          <Row label="Neutered">{pet.neutered === undefined ? undefined : pet.neutered ? "Yes" : "No"}</Row>
+          <Row label="Weight">
+            {pet.weightKg !== undefined && `${pet.weightKg} kg`}
+          </Row>
+          <Row label="Neutered">
+            {pet.neutered === undefined
+              ? undefined
+              : pet.neutered
+                ? "Yes"
+                : "No"}
+          </Row>
           <Row label="Food">{pet.feeding}</Row>
           <Row label="Medicines">{pet.medication}</Row>
           <Row label="Allergies">{pet.allergies}</Row>
-          <Row label="Dewormed">{pet.dewormedOn && fullDate(pet.dewormedOn)}</Row>
-          <Row label="Tick and flea">{pet.tickTreatedOn && fullDate(pet.tickTreatedOn)}</Row>
+          <Row label="Dewormed">
+            {pet.dewormedOn && fullDate(pet.dewormedOn)}
+          </Row>
+          <Row label="Tick and flea">
+            {pet.tickTreatedOn && fullDate(pet.tickTreatedOn)}
+          </Row>
           <Row label="Vet">
             {pet.vetName || pet.vetPhone ? (
               <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
                 {pet.vetName}
                 {pet.vetPhone && (
-                  <a href={`tel:${pet.vetPhone}`} className="inline-flex items-center gap-1 text-pillar-ink tabular-nums">
+                  <a
+                    href={`tel:${pet.vetPhone}`}
+                    className="inline-flex items-center gap-1 text-pillar-ink tabular-nums"
+                  >
                     <Phone className="size-3.5" />
                     {pet.vetPhone}
                   </a>
@@ -100,7 +116,8 @@ export function PetPage() {
           </Row>
         </dl>
         <p className="mt-2.5 text-[13px] leading-relaxed text-ink-soft">
-          Something changed? Tell us at drop-off or on WhatsApp and we&rsquo;ll update it.
+          Something changed? Tell us at drop-off or on WhatsApp and we&rsquo;ll
+          update it.
         </p>
       </section>
 
@@ -108,43 +125,73 @@ export function PetPage() {
         <Heading>Vaccinations</Heading>
         {data.shots.length === 0 && data.booked.length === 0 ? (
           <p className="text-[15px] leading-relaxed text-ink-soft">
-            We don&rsquo;t have any shots on file yet. Bring the vaccination card next time and we&rsquo;ll add them.
+            We don&rsquo;t have any shots on file yet. Bring the vaccination
+            card next time and we&rsquo;ll add them.
           </p>
         ) : (
           <ul className="grid gap-2">
             {data.booked.map((b) => (
-              <li key={b._id} className="flex items-center justify-between gap-3 rounded-2xl border border-sunflower/50 bg-sunflower/10 px-4 py-3">
+              <li
+                key={b._id}
+                className="flex items-center justify-between gap-3 rounded-2xl border border-sunflower/50 bg-sunflower/10 px-4 py-3"
+              >
                 <span className="min-w-0">
-                  <span className="block truncate text-[15px] font-medium text-ink">{b.vaccine}</span>
-                  <span className="block text-[13px] text-ink-soft">Booked with our vet</span>
+                  <span className="block truncate text-[15px] font-medium text-ink">
+                    {b.vaccine}
+                  </span>
+                  <span className="block text-[13px] text-ink-soft">
+                    Booked with our vet
+                  </span>
                 </span>
                 <span className="shrink-0 text-right text-[13.5px] text-ink tabular-nums">
                   {fullDate(b.date)}
-                  <span className="block text-[12.5px] text-ink-soft">{timeLabel(b.time)}</span>
+                  <span className="block text-[12.5px] text-ink-soft">
+                    {timeLabel(b.time)}
+                  </span>
                 </span>
               </li>
             ))}
             {data.shots.map((s) => {
-              const left = s.dueOn && !s.done ? diffDays(now, s.dueOn) : undefined;
+              const left =
+                s.dueOn && !s.done ? diffDays(now, s.dueOn) : undefined;
               const late = left !== undefined && left < 0;
               const soon = left !== undefined && left >= 0 && left <= 30;
               return (
-                <li key={s._id} className="flex items-center justify-between gap-3 rounded-2xl border border-line bg-surface px-4 py-3">
+                <li
+                  key={s._id}
+                  className="flex items-center justify-between gap-3 rounded-2xl border border-line bg-surface px-4 py-3"
+                >
                   <span className="min-w-0">
-                    <span className="block truncate text-[15px] font-medium text-ink">{s.vaccine}</span>
+                    <span className="block truncate text-[15px] font-medium text-ink">
+                      {s.vaccine}
+                    </span>
                     <span className="block text-[13px] text-ink-soft">
-                      {s.givenOn ? `Given ${fullDate(s.givenOn)}` : "Not given yet"}
+                      {s.givenOn
+                        ? `Given ${fullDate(s.givenOn)}`
+                        : "Not given yet"}
                     </span>
                   </span>
                   {s.dueOn && !s.done && (
                     <span
                       className={cn(
                         "shrink-0 text-right text-[13.5px] tabular-nums",
-                        late ? "text-[#ff8a65]" : soon ? "text-sunflower" : "text-ink",
+                        late
+                          ? "text-[#ff6369]"
+                          : soon
+                            ? "text-sunflower"
+                            : "text-ink",
                       )}
                     >
-                      {late ? "Overdue" : left === 0 ? "Due today" : soon ? "Due soon" : "Next due"}
-                      <span className="block text-[12.5px]">{fullDate(s.dueOn)}</span>
+                      {late
+                        ? "Overdue"
+                        : left === 0
+                          ? "Due today"
+                          : soon
+                            ? "Due soon"
+                            : "Next due"}
+                      <span className="block text-[12.5px]">
+                        {fullDate(s.dueOn)}
+                      </span>
                     </span>
                   )}
                 </li>
@@ -161,10 +208,17 @@ export function PetPage() {
         ) : (
           <ul className="divide-y divide-line rounded-[22px] border border-line bg-surface px-4">
             {data.stays.map((s) => (
-              <li key={s._id} className="flex items-center justify-between gap-3 py-3">
+              <li
+                key={s._id}
+                className="flex items-center justify-between gap-3 py-3"
+              >
                 <span className="min-w-0">
-                  <span className="block truncate text-[15px] font-medium text-ink">{s.service}</span>
-                  <span className="block text-[13px] text-ink-soft">{stayLabel(s.checkIn, s.checkOut, s.unit)}</span>
+                  <span className="block truncate text-[15px] font-medium text-ink">
+                    {s.service}
+                  </span>
+                  <span className="block text-[13px] text-ink-soft">
+                    {stayLabel(s.checkIn, s.checkOut, s.unit)}
+                  </span>
                 </span>
                 <span
                   className={cn(
@@ -176,7 +230,11 @@ export function PetPage() {
                         : "bg-surface-2 text-ink-soft",
                   )}
                 >
-                  {s.status === "checked_in" ? "Here now" : s.status === "booked" ? "Coming up" : "Went home"}
+                  {s.status === "checked_in"
+                    ? "Here now"
+                    : s.status === "booked"
+                      ? "Coming up"
+                      : "Went home"}
                 </span>
               </li>
             ))}
@@ -194,11 +252,20 @@ export function PetPage() {
 }
 
 function Row({ label, children }: { label: string; children?: ReactNode }) {
-  const empty = children === undefined || children === null || children === "" || children === false;
+  const empty =
+    children === undefined ||
+    children === null ||
+    children === "" ||
+    children === false;
   return (
     <div className="grid grid-cols-[7.5rem_1fr] gap-3 py-3">
       <dt className="text-[14px] text-ink-soft">{label}</dt>
-      <dd className={cn("min-w-0 text-[14.5px] break-words whitespace-pre-line", empty ? "text-ink-soft/60" : "text-ink")}>
+      <dd
+        className={cn(
+          "min-w-0 text-[14.5px] break-words whitespace-pre-line",
+          empty ? "text-ink-soft/60" : "text-ink",
+        )}
+      >
         {empty ? "Not noted" : children}
       </dd>
     </div>

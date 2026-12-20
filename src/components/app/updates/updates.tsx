@@ -33,6 +33,7 @@ import {
   useTypingPing,
 } from "@/components/chat/typing";
 import { PageHeader, PageTitle } from "@/components/app/page-header";
+import { useSendAppLink } from "../customers/app-link";
 
 type Stay = FunctionReturnType<typeof api.updates.lounge>[number];
 
@@ -73,6 +74,15 @@ export function Updates() {
   }
   const [q, setQ] = useState("");
   const convex = useConvex();
+  // Two panes from tablet width up.
+  const [wide, setWide] = useState(false);
+  useEffect(() => {
+    const mq = window.matchMedia("(min-width: 768px)");
+    const sync = () => setWide(mq.matches);
+    sync();
+    mq.addEventListener("change", sync);
+    return () => mq.removeEventListener("change", sync);
+  }, []);
 
   // Starts loading the chat the moment a finger touches the tile, so it
   // slides in already filled instead of swapping placeholders for messages.
@@ -159,6 +169,75 @@ export function Updates() {
       )}
     </main>
   );
+
+  // On a computer: WhatsApp-style, parents down the left, the open chat on
+  // the right. On a phone the grid stays and the chat slides over it.
+  if (wide)
+    return (
+      <div className="fixed inset-x-0 top-[calc(4rem+1px+env(safe-area-inset-top))] bottom-0 flex md:top-0 md:left-(--side-bar)">
+        <aside className="flex w-[340px] shrink-0 flex-col border-r border-line lg:w-[380px]">
+          <div className="shrink-0 px-5 pt-7 pb-4">
+            <PageTitle>Updates</PageTitle>
+            <label className="relative mt-4 block">
+              <Search className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-ink-soft" />
+              <input
+                value={q}
+                onChange={(e) => setQ(e.target.value)}
+                placeholder="Pet or parent"
+                aria-label="Search parents"
+                className={cn(field, "h-10 pl-10 text-[14px]")}
+              />
+            </label>
+          </div>
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pb-4">
+            {stays === undefined ? (
+              <div className="grid gap-2 px-3">
+                {[0, 1, 2, 3].map((i) => (
+                  <Shimmer key={i} className="h-16 rounded-xl" />
+                ))}
+              </div>
+            ) : stays.length === 0 ? (
+              <p className="px-3 pt-4 text-[14px] text-ink-soft">
+                No pets in the lounge. Chats open up once a pet is checked in.
+              </p>
+            ) : shown.length === 0 ? (
+              <p className="px-3 pt-4 text-[14px] text-ink-soft">
+                No one by that name.
+              </p>
+            ) : (
+              <ul className="grid gap-0.5">
+                {shown.map((s) => (
+                  <li key={s._id}>
+                    <ChatRow
+                      stay={s}
+                      on={open === s.customer._id}
+                      onWarm={() => warm(s.customer._id)}
+                      onOpen={() => openChat(s.customer._id)}
+                    />
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </aside>
+        <section className="min-w-0 flex-1">
+          {stay ? (
+            <ChatScreen key={stay._id} stay={stay} date={today} />
+          ) : (
+            <div className="grid h-full place-items-center px-8 text-center">
+              <div>
+                <p className="font-heading text-[20px] font-semibold tracking-[-0.02em] text-ink">
+                  Pick a parent
+                </p>
+                <p className="mt-1.5 text-[14px] text-ink-soft">
+                  Their chat opens here.
+                </p>
+              </div>
+            </div>
+          )}
+        </section>
+      </div>
+    );
 
   // The chat slides in over the grid like a new screen. The grid never moves
   // or unmounts underneath, so it stays steady and Back lands exactly where
@@ -282,6 +361,81 @@ function PetTile({
   );
 }
 
+/** One parent in the list on the left, like a WhatsApp chat row. */
+function ChatRow({
+  stay,
+  on,
+  onOpen,
+  onWarm,
+}: {
+  stay: Stay;
+  on: boolean;
+  onOpen: () => void;
+  onWarm: () => void;
+}) {
+  const last = stay.updates[0];
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      onPointerEnter={onWarm}
+      aria-current={on || undefined}
+      className={cn(
+        "group flex w-full cursor-pointer items-center gap-3 rounded-xl px-3 py-2.5 text-left transition-colors",
+        on ? "bg-surface-2" : "hover:bg-surface",
+      )}
+    >
+      <span className="relative">
+        <Face stay={stay} size={46} />
+        <span
+          aria-hidden
+          className={cn(
+            "absolute right-0 bottom-0 z-20 size-3 rounded-full ring-2",
+            on ? "ring-surface-2" : "ring-app",
+            stay.app === "installed"
+              ? "bg-lawn"
+              : stay.app === "deleted"
+                ? "bg-[#ff6369]"
+                : "bg-[#4a4a52]",
+          )}
+        />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="flex items-baseline justify-between gap-2">
+          <span className="truncate text-[14.5px] font-semibold text-ink">
+            {stay.customer.name}
+          </span>
+          {last && (
+            <span className="shrink-0 text-[11.5px] text-ink-soft tabular-nums">
+              {clockTime(last._creationTime)}
+            </span>
+          )}
+        </span>
+        <span className="mt-0.5 flex items-center justify-between gap-2">
+          <span
+            className={cn(
+              "truncate text-[13px]",
+              stay.unread > 0 ? "font-medium text-ink" : "text-ink-soft",
+            )}
+          >
+            {joinAnd(stay.pets.map((p) => p.name))}
+            {stay.unread > 0
+              ? ", new message"
+              : last
+                ? ", update sent"
+                : ", nothing sent today"}
+          </span>
+          {stay.unread > 0 && (
+            <span className="grid h-5 min-w-5 shrink-0 place-items-center rounded-full bg-sunflower px-1.5 text-[11px] font-semibold text-black tabular-nums">
+              {stay.unread}
+            </span>
+          )}
+        </span>
+      </span>
+    </button>
+  );
+}
+
 const STEP = 40;
 
 function ChatScreen({
@@ -291,9 +445,13 @@ function ChatScreen({
 }: {
   stay: Stay;
   date: string;
-  onBack: () => void;
+  /** Phone only: back to the grid. On a computer the list stays beside it. */
+  onBack?: () => void;
 }) {
   const me = useMe();
+  const sendLink = useSendAppLink();
+  const [linking, setLinking] = useState(false);
+  const noApp = stay.app !== "installed";
   const [limit, setLimit] = useState(STEP);
   const thread = useQuery(api.chat.thread, {
     customerId: stay.customer._id,
@@ -354,6 +512,14 @@ function ChatScreen({
   async function reply() {
     const message = text.trim();
     if (!message || busy) return;
+    // No app: the same words go to their WhatsApp. Opened before the save, or
+    // the browser blocks the new tab.
+    if (noApp && phone)
+      window.open(
+        `https://wa.me/91${phone}?text=${encodeURIComponent(message)}`,
+        "_blank",
+        "noreferrer",
+      );
     setBusy(true);
     try {
       await send({
@@ -388,16 +554,23 @@ function ChatScreen({
   }
 
   return (
-    <main className="mx-auto flex h-full w-full max-w-[820px] flex-col px-4 pt-4 pb-3 sm:px-8 md:pt-8 md:pb-6">
+    <main
+      className={cn(
+        "flex h-full w-full flex-col px-4 pt-4 pb-3 sm:px-8 md:pt-6 md:pb-6",
+        onBack && "mx-auto max-w-[820px] md:pt-8",
+      )}
+    >
       <header className="flex shrink-0 items-center gap-3 border-b border-line pb-4">
-        <button
-          type="button"
-          onClick={onBack}
-          aria-label="Back to all pets"
-          className="grid size-10 shrink-0 cursor-pointer place-items-center rounded-xl text-ink-soft hover:bg-surface-2 hover:text-ink"
-        >
-          <ChevronLeft className="size-5" />
-        </button>
+        {onBack && (
+          <button
+            type="button"
+            onClick={onBack}
+            aria-label="Back to all pets"
+            className="grid size-10 shrink-0 cursor-pointer place-items-center rounded-xl text-ink-soft hover:bg-surface-2 hover:text-ink"
+          >
+            <ChevronLeft className="size-5" />
+          </button>
+        )}
         <Face stay={stay} size={48} />
         <div className="min-w-0">
           <h2 className="truncate font-heading text-[20px] leading-tight font-semibold tracking-[-0.02em] text-ink">
@@ -418,7 +591,40 @@ function ChatScreen({
           </p>
           <AppTag app={stay.app} className="mt-0.5 justify-start" />
         </div>
+        {/* No app on their phone: one tap writes the install link in WhatsApp. */}
+        {noApp && phone && (
+          <button
+            type="button"
+            disabled={linking}
+            onClick={async () => {
+              setLinking(true);
+              try {
+                await sendLink({
+                  customerId: stay.customer._id,
+                  name: stay.customer.name,
+                  phone,
+                  pets: stay.pets.map((p) => p.name),
+                });
+              } catch (err) {
+                toast.error(errorText(err));
+              } finally {
+                setLinking(false);
+              }
+            }}
+            className="ml-auto flex h-10 shrink-0 cursor-pointer items-center gap-2 rounded-full bg-sunflower px-4 text-[13.5px] font-semibold text-black transition-[filter,transform] hover:brightness-110 active:scale-95 disabled:opacity-60"
+          >
+            <Smartphone className="size-4" strokeWidth={2} />
+            Send app link
+          </button>
+        )}
       </header>
+      {noApp && (
+        <p className="shrink-0 pt-3 text-[12.5px] text-ink-soft">
+          {stay.customer.name.split(" ")[0]}{" "}
+          {stay.app === "deleted" ? "deleted the app" : "doesn't have the app"},
+          so your messages also open in WhatsApp, ready to send.
+        </p>
+      )}
 
       <div
         ref={box}

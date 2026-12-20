@@ -40,11 +40,23 @@ const even = (n: number) => Math.max(2, Math.round(n / 2) * 2);
 
 /** True when this browser can write H.264 and AAC itself. */
 async function canShrink(width: number, height: number) {
-  if (typeof VideoEncoder === "undefined" || typeof AudioEncoder === "undefined") return false;
+  if (
+    typeof VideoEncoder === "undefined" ||
+    typeof AudioEncoder === "undefined"
+  )
+    return false;
   try {
     const [video, audio] = await Promise.all([
-      canEncodeVideo("avc", { width, height, quality: new Quality({ bitrate: VIDEO_BITRATE }) }),
-      canEncodeAudio("aac", { numberOfChannels: 1, sampleRate: 48000, quality: new Quality({ bitrate: AUDIO_BITRATE }) }),
+      canEncodeVideo("avc", {
+        width,
+        height,
+        quality: new Quality({ bitrate: VIDEO_BITRATE }),
+      }),
+      canEncodeAudio("aac", {
+        numberOfChannels: 1,
+        sampleRate: 48000,
+        quality: new Quality({ bitrate: AUDIO_BITRATE }),
+      }),
     ]);
     return video && audio;
   } catch {
@@ -52,13 +64,19 @@ async function canShrink(width: number, height: number) {
   }
 }
 
-async function posterFrom(sink: CanvasSink, at: number): Promise<Shrunk | undefined> {
+async function posterFrom(
+  sink: CanvasSink,
+  at: number,
+): Promise<Shrunk | undefined> {
   try {
     const frame = await sink.getCanvas(at);
     if (!frame) return undefined;
     const { width, height } = frame.canvas;
     const size = fit(width, height, VIDEO_EDGE);
-    return { blob: await encode(draw(frame.canvas, size.width, size.height)), ...size };
+    return {
+      blob: await encode(draw(frame.canvas, size.width, size.height)),
+      ...size,
+    };
   } catch {
     return undefined;
   }
@@ -70,9 +88,15 @@ async function posterFrom(sink: CanvasSink, at: number): Promise<Shrunk | undefi
  */
 export async function shrinkVideo(
   file: Blob,
-  { onProgress, signal }: { onProgress?: (p: number) => void; signal?: AbortSignal } = {},
+  {
+    onProgress,
+    signal,
+  }: { onProgress?: (p: number) => void; signal?: AbortSignal } = {},
 ): Promise<ShrunkVideo> {
-  const input = new Input({ source: new BlobSource(file), formats: ALL_FORMATS });
+  const input = new Input({
+    source: new BlobSource(file),
+    formats: ALL_FORMATS,
+  });
   try {
     const track = await input.getPrimaryVideoTrack().catch(() => null);
     if (!track) return await asIs(file, signal);
@@ -84,12 +108,19 @@ export async function shrinkVideo(
     const size = fit(w, h, VIDEO_EDGE);
     const out = { width: even(size.width), height: even(size.height) };
 
-    if (!(await track.canDecode()) || !(await canShrink(out.width, out.height))) {
+    if (
+      !(await track.canDecode()) ||
+      !(await canShrink(out.width, out.height))
+    ) {
       return await asIs(file, signal);
     }
 
     const poster = posterFrom(
-      new CanvasSink(track, { width: out.width, height: out.height, fit: "fill" }),
+      new CanvasSink(track, {
+        width: out.width,
+        height: out.height,
+        fit: "fill",
+      }),
       await track.getFirstTimestamp(),
     );
 
@@ -148,7 +179,8 @@ export async function shrinkVideo(
       shrunk: true,
     };
   } catch (err) {
-    if (err instanceof ConversionCanceledError) throw new DOMException("Stopped", "AbortError");
+    if (err instanceof ConversionCanceledError)
+      throw new DOMException("Stopped", "AbortError");
     throw err;
   } finally {
     input.dispose();
@@ -161,7 +193,9 @@ export async function shrinkVideo(
  */
 async function asIs(file: Blob, signal?: AbortSignal): Promise<ShrunkVideo> {
   if (file.size > MAX_VIDEO_BYTES) {
-    throw new TooBig("This phone can't shrink videos and that one is over 12 MB. Record a shorter clip.");
+    throw new TooBig(
+      "This phone can't shrink videos and that one is over 12 MB. Record a shorter clip.",
+    );
   }
   const url = URL.createObjectURL(file);
   try {
@@ -173,14 +207,21 @@ async function asIs(file: Blob, signal?: AbortSignal): Promise<ShrunkVideo> {
     await new Promise<void>((done, fail) => {
       video.onloadeddata = () => done();
       video.onerror = () => fail(new Error("Couldn't open that video."));
-      signal?.addEventListener("abort", () => fail(new DOMException("Stopped", "AbortError")), { once: true });
+      signal?.addEventListener(
+        "abort",
+        () => fail(new DOMException("Stopped", "AbortError")),
+        { once: true },
+      );
     });
     const width = video.videoWidth || VIDEO_EDGE;
     const height = video.videoHeight || VIDEO_EDGE;
     let poster: Shrunk | undefined;
     try {
       const size = fit(width, height, VIDEO_EDGE);
-      poster = { blob: await encode(draw(video, size.width, size.height)), ...size };
+      poster = {
+        blob: await encode(draw(video, size.width, size.height)),
+        ...size,
+      };
     } catch {
       poster = undefined;
     }

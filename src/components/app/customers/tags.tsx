@@ -13,7 +13,13 @@ const chip =
   "inline-flex h-7 max-w-full items-center gap-1 rounded-full bg-surface-2 px-2.5 text-[12.5px] font-medium text-ink";
 
 /** Tags as small chips, for rows and headers. */
-export function TagChips({ tags, className }: { tags: string[]; className?: string }) {
+export function TagChips({
+  tags,
+  className,
+}: {
+  tags: string[];
+  className?: string;
+}) {
   if (tags.length === 0) return null;
   return (
     <span className={cn("inline-flex min-w-0 flex-wrap gap-1", className)}>
@@ -99,7 +105,7 @@ export function TagEditor({
               if (text.trim()) add(text);
               setOpen(false);
             }}
-            className="h-7 w-44 min-w-0 rounded-full border border-line bg-surface px-3 text-[12.5px] text-ink outline-none placeholder:text-[#6b7590] focus:border-sunflower/70"
+            className="h-7 w-44 min-w-0 rounded-full border border-line bg-surface px-3 text-[12.5px] text-ink outline-none placeholder:text-[#6b6b73] focus:border-sunflower/70"
           />
         ) : (
           <button

@@ -12,6 +12,8 @@ import { Moving } from "@/components/still";
 import { InlineMark } from "../enquiries/decided";
 import type { NewBookingPrefill } from "./new-booking";
 import { PetLink } from "@/components/app/pet-link";
+import Image from "next/image";
+import { photoFor } from "@/lib/breed-photo";
 
 type Board = FunctionReturnType<typeof api.rooms.board>;
 type Room = Board["rooms"][number];
@@ -25,8 +27,8 @@ const STATUS: Record<Status, { label: string; dot: string; tile: string }> = {
   vacant: { label: "Vacant", dot: "bg-[#4a4a52]", tile: "border-line" },
   occupied: {
     label: "Occupied",
-    dot: "bg-[#4fae4a]",
-    tile: "border-[#4fae4a]/55 bg-[#4fae4a]/12",
+    dot: "bg-[#e6e6ea]",
+    tile: "border-[#e6e6ea]/45 bg-[#e6e6ea]/8",
   },
   arriving: {
     label: "Arriving today",
@@ -35,8 +37,8 @@ const STATUS: Record<Status, { label: string; dot: string; tile: string }> = {
   },
   leaving: {
     label: "Leaving today",
-    dot: "bg-[#ff8a4c]",
-    tile: "border-[#ff8a4c]/60 bg-[#ff8a4c]/10",
+    dot: "bg-[#8a8a92]",
+    tile: "border-[#8a8a92]/60 bg-[#8a8a92]/10",
   },
 };
 
@@ -92,17 +94,14 @@ export function RoomRack({
   const tiles = data.rooms
     .slice()
     .sort((a, b) => a.sortOrder - b.sortOrder)
-    .map((room, i) => {
+    .map((room) => {
       const stays = live.filter((s) => s.roomId === room._id);
-      // Every kennel has its own colour; the golden angle keeps neighbours
-      // far apart on the colour wheel.
-      const hue = Math.round((i * 137.508) % 360);
       // A kennel shows what matters most at the desk: who's leaving, then
       // who's in, then who's coming.
       const order: Status[] = ["leaving", "occupied", "arriving"];
       const status =
         order.find((st) => stays.some((s) => stateOf(s) === st)) ?? "vacant";
-      return { room, stays, status, hue };
+      return { room, stays, status };
     });
 
   // Kennels for occupied and vacant; pets for who's coming and going, so it
@@ -122,40 +121,65 @@ export function RoomRack({
 
   return (
     <section aria-label="Kennels today" className="mt-5">
-      <div className="grid grid-cols-2 overflow-hidden rounded-xl border border-line sm:grid-cols-4 sm:divide-x sm:divide-line max-sm:[&>*:nth-child(odd)]:border-r max-sm:[&>*:nth-child(-n+2)]:border-b max-sm:[&>*]:border-line">
-        {(["occupied", "arriving", "leaving", "vacant"] as const).map((st) => (
-          <div key={st} className="px-5 py-4">
-            <p className="flex items-center gap-2 text-[13.5px] text-ink-soft">
-              <span className={cn("size-2 rounded-full", STATUS[st].dot)} />
-              {STATUS[st].label}
-            </p>
-            <p className="mt-2 font-heading text-[28px] leading-none font-semibold tracking-[-0.03em] text-ink tabular-nums">
-              {counts[st]}
+      {/* The day at a glance: four numbers on one line, no boxes. */}
+      <div className="grid grid-cols-2 gap-y-6 border-y border-line/70 py-6 sm:grid-cols-4">
+        {(["occupied", "arriving", "leaving", "vacant"] as const).map(
+          (st, i) => (
+            <div
+              key={st}
+              className={cn(
+                "px-1 sm:px-6",
+                i > 0 && "sm:border-l sm:border-line/70",
+                i === 0 && "sm:pl-0",
+              )}
+            >
+              <p className="flex items-center gap-2 text-[13px] text-ink-soft">
+                <span className={cn("size-1.5 rounded-full", STATUS[st].dot)} />
+                {STATUS[st].label}
+              </p>
+              <p className="mt-2.5 font-heading text-[34px] leading-none font-semibold tracking-[-0.035em] text-ink tabular-nums">
+                {counts[st]}
+                {st === "occupied" && (
+                  <span className="ml-1.5 text-[15px] font-medium tracking-normal text-ink-soft">
+                    of {tiles.length}
+                  </span>
+                )}
+              </p>
               {st === "occupied" && (
-                <span className="ml-1 text-[15px] font-medium text-ink-soft">
-                  of {tiles.length}
+                // How full the place is, as a thin line.
+                <span
+                  aria-hidden
+                  className="mt-3 block h-[3px] w-full max-w-40 overflow-hidden rounded-full bg-line/70"
+                >
+                  <span
+                    className="block h-full rounded-full bg-[#e6e6ea]"
+                    style={{
+                      width: `${tiles.length ? (counts.occupied / tiles.length) * 100 : 0}%`,
+                    }}
+                  />
                 </span>
               )}
-            </p>
-          </div>
-        ))}
+            </div>
+          ),
+        )}
       </div>
 
       {waiting.length > 0 && (
-        <div className="mt-6 rounded-xl border border-dashed border-sunflower/50 px-5 py-4">
-          <p className="text-[14px] font-medium text-ink">
-            Not in a kennel yet{" "}
-            <span className="ml-1 text-ink-soft">{waiting.length}</span>
+        <div className="mt-8 flex flex-wrap items-center gap-x-5 gap-y-3">
+          <p className="flex items-center gap-2 text-[13.5px] font-medium text-sunflower">
+            <span className="size-1.5 rounded-full bg-sunflower" />
+            Not in a kennel yet
+            <span className="text-ink-soft tabular-nums">{waiting.length}</span>
           </p>
-          <div className="mt-3 flex flex-wrap gap-2">
+          <div className="flex flex-wrap gap-2">
             {waiting.map((s) => (
               <button
                 key={s.key}
                 type="button"
                 onClick={() => onOpen(s.key)}
-                className="flex cursor-pointer items-center gap-2 rounded-lg border border-line px-3 py-1.5 text-[13.5px] hover:bg-surface-2/50"
+                className="flex cursor-pointer items-center gap-2.5 rounded-full border border-sunflower/35 bg-sunflower/[0.05] py-1 pr-3.5 pl-1 text-[13.5px] transition-colors hover:border-sunflower/70"
               >
-                <Kind species={s.species} />
+                <Face species={s.species} breed={s.breed} size={26} />
                 <span className="font-semibold text-ink">{s.petName}</span>
                 <span className="text-ink-soft">
                   {stateOf(s) === "arriving"
@@ -170,14 +194,24 @@ export function RoomRack({
 
       {groups.map((g) => (
         <div key={g} className="mt-10">
-          <h2 className="text-[14px] font-medium text-ink-soft">{g}</h2>
-          <ul className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-7">
+          <div className="flex items-baseline justify-between">
+            <h2 className="font-heading text-[17px] font-semibold tracking-[-0.01em] text-ink">
+              {g}
+            </h2>
+            <p className="text-[13px] text-ink-soft tabular-nums">
+              {
+                tiles.filter((t) => t.room.group === g && t.status !== "vacant")
+                  .length
+              }{" "}
+              of {tiles.filter((t) => t.room.group === g).length} taken
+            </p>
+          </div>
+          <ul className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-7">
             {tiles
               .filter((t) => t.room.group === g)
-              .map(({ room, stays, status, hue }) => (
+              .map(({ room, stays, status }) => (
                 <li key={room._id}>
                   <Tile
-                    hue={hue}
                     room={room}
                     stays={stays}
                     status={status}
@@ -195,7 +229,6 @@ export function RoomRack({
 }
 
 function Tile({
-  hue,
   room,
   stays,
   status,
@@ -203,7 +236,6 @@ function Tile({
   onOpen,
   onNew,
 }: {
-  hue: number;
   room: Room;
   stays: Stay[];
   status: Status;
@@ -227,25 +259,38 @@ function Tile({
             : `${room.name}: vacant, book it`
         }
         className={cn(
-          "group flex h-[104px] w-full cursor-pointer flex-col rounded-xl border border-line px-3 py-2.5 text-left hover:brightness-125",
-        )}
-        // A full kennel wears its own colour; an empty one stays plain.
-        style={
+          "group relative flex h-[112px] w-full cursor-pointer flex-col overflow-hidden rounded-2xl border px-3.5 pt-3 pb-3 text-left transition-[border-color,background-color,transform] duration-200 hover:-translate-y-px",
+          // In the kennel: solid yellow. Coming today: dotted yellow.
+          // Empty: plain grey.
           status === "vacant"
-            ? undefined
-            : {
-                borderColor: `hsl(${hue} 70% 58% / 0.6)`,
-                // Not in yet: just the outline, no fill.
-                backgroundColor:
-                  status === "arriving"
-                    ? undefined
-                    : `hsl(${hue} 70% 50% / 0.14)`,
-              }
-        }
+            ? "border-[#3a3a42] bg-transparent hover:border-[#55555e] hover:bg-surface/40"
+            : status === "arriving"
+              ? "border-dashed border-sunflower/70 bg-sunflower/[0.035] hover:border-sunflower"
+              : "border-sunflower/80 bg-surface hover:border-sunflower",
+        )}
       >
-        <span className="flex items-center justify-between text-[12.5px] text-ink-soft">
-          <span className="font-semibold tabular-nums">{short}</span>
-          <span className={cn("size-2 rounded-full", STATUS[status].dot)} />
+        <span className="flex items-center justify-between text-[12px]">
+          <span
+            className={cn(
+              "font-semibold tracking-wide tabular-nums",
+              status === "vacant" ? "text-ink-soft/50" : "text-ink-soft",
+            )}
+          >
+            {short}
+          </span>
+          {status === "leaving" ? (
+            <span className="rounded-full bg-[#ff6369]/14 px-2 py-0.5 text-[11px] font-medium text-[#ff6369]">
+              Leaving
+            </span>
+          ) : status === "arriving" ? (
+            // Coming today: said up here, so the Check in button below has
+            // the bottom of the tile to itself.
+            <span className="rounded-full bg-sunflower/12 px-2 py-0.5 text-[11px] font-medium text-sunflower">
+              Arriving
+            </span>
+          ) : (
+            <span className={cn("size-1.5 rounded-full", STATUS[status].dot)} />
+          )}
         </span>
         {main ? (
           <span
@@ -255,8 +300,8 @@ function Tile({
               canCheckIn ? "mt-1.5" : "mt-auto",
             )}
           >
-            <span className="flex items-center gap-1.5">
-              <Kind species={main.species} />
+            <span className="flex items-center gap-2">
+              <Face species={main.species} breed={main.breed} size={26} />
               <PetLink
                 petId={main.petId}
                 className="truncate text-[14.5px] font-semibold text-ink"
@@ -264,7 +309,7 @@ function Tile({
                 {main.petName}
               </PetLink>
             </span>
-            {busy ? (
+            {canCheckIn && !busy ? null : busy ? (
               // Checking in: the tick takes the "arriving" line, so nothing overlaps.
               <span className="mt-1.5 block">
                 <Moving>
@@ -272,7 +317,7 @@ function Tile({
                 </Moving>
               </span>
             ) : (
-              <span className="mt-0.5 block truncate text-[12px] text-ink-soft">
+              <span className="mt-1 block truncate pl-[34px] text-[12px] text-ink-soft">
                 {status === "arriving"
                   ? "arriving"
                   : status === "leaving"
@@ -283,7 +328,7 @@ function Tile({
             )}
           </span>
         ) : (
-          <span className="mt-auto flex items-center gap-1 text-[12.5px] text-ink-soft/60 group-hover:text-ink-soft">
+          <span className="mt-auto flex items-center gap-1 text-[12.5px] text-ink-soft/0 transition-colors group-hover:text-ink-soft">
             <Plus className="size-3.5" />
             Book
           </span>
@@ -305,7 +350,7 @@ function Tile({
               setBusy(false);
             }
           }}
-          className="absolute right-2.5 bottom-2.5 h-7 cursor-pointer rounded-lg bg-sunflower px-2.5 text-[12px] font-semibold text-black hover:brightness-110"
+          className="absolute right-3 bottom-3 h-7 cursor-pointer rounded-full bg-sunflower px-3 text-[12px] font-semibold text-black shadow-[0_4px_14px_-4px_rgba(242,194,48,0.55)] transition-[filter,transform] hover:brightness-110 active:scale-95"
         >
           Check in
         </button>
@@ -314,13 +359,41 @@ function Tile({
   );
 }
 
-function Kind({ species }: { species: string }) {
+/** A small round photo of the breed, or a dog or cat line icon. */
+export function Face({
+  species,
+  breed,
+  size,
+}: {
+  species: string;
+  breed: string | null;
+  size: number;
+}) {
+  const photo = breed
+    ? photoFor(breed, species === "cat" ? "cat" : "dog")
+    : undefined;
   const Icon = species === "cat" ? Cat : Dog;
   return (
-    <Icon
-      aria-hidden
-      className="size-3.5 shrink-0 text-ink-soft"
-      strokeWidth={1.75}
-    />
+    <span
+      className="grid shrink-0 place-items-center overflow-hidden rounded-full bg-surface-2 ring-1 ring-line"
+      style={{ width: size, height: size }}
+    >
+      {photo ? (
+        <Image
+          src={photo}
+          alt=""
+          width={size * 2}
+          height={size * 2}
+          draggable={false}
+          className="size-full object-cover"
+        />
+      ) : (
+        <Icon
+          aria-hidden
+          className="size-[55%] text-ink-soft"
+          strokeWidth={1.75}
+        />
+      )}
+    </span>
   );
 }

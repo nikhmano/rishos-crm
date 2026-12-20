@@ -84,7 +84,8 @@ export function draftOf(o: Offer): Draft {
 
 /** "Always", "From 20 Dec", "Until 31 Dec" or "20 Dec to 31 Dec". */
 export function datesText(o: Pick<Offer, "validFrom" | "validTo">): string {
-  if (o.validFrom && o.validTo) return `${dayMonth(o.validFrom)} to ${dayMonth(o.validTo)}`;
+  if (o.validFrom && o.validTo)
+    return `${dayMonth(o.validFrom)} to ${dayMonth(o.validTo)}`;
   if (o.validFrom) return `From ${dayMonth(o.validFrom)}`;
   if (o.validTo) return `Until ${dayMonth(o.validTo)}`;
   return "Always";

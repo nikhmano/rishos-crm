@@ -62,8 +62,7 @@ export function AddCustomer({
   const taken = !owner && digits.length >= 7 ? existing : null;
 
   const ownerReady =
-    owner !== undefined ||
-    (name.trim() !== "" && digits.length >= 7 && !taken);
+    owner !== undefined || (name.trim() !== "" && digits.length >= 7 && !taken);
   const ready = ownerReady && petName.trim() !== "" && species !== undefined;
 
   const save = async (e: FormEvent) => {

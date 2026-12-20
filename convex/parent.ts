@@ -24,7 +24,7 @@ async function ownBookings(ctx: QueryCtx, customerId: Id<"customers">) {
     .withIndex("by_customer", (q) => q.eq("customerId", customerId))
     .order("desc")
     .take(200);
-  return all.filter((b) => b.status !== "cancelled");
+  return all.filter((b) => b.status !== "cancelled" && !b.unpaid);
 }
 
 /** The parts of a pet a parent sees. */

@@ -15,8 +15,11 @@ import { AnimatePresence, motion, MotionConfig } from "motion/react";
 import { signIn } from "@/app/actions";
 import { PinDots, type DotPoint } from "@/lib/pin-dots";
 import { ARRIVE_KEY } from "@/lib/arrive";
+import { playChime, primeChime } from "@/lib/chime";
 import { cn } from "@/lib/utils";
-import { findStaff, staff, type StaffMember } from "@/lib/staff";
+import { staff as fixedTeam, type StaffMember } from "@/lib/staff";
+import { useQuery } from "convex/react";
+import { api } from "@/convex/_generated/api";
 import { StaffAvatar } from "@/components/staff-avatar";
 
 type Phase = "idle" | "checking" | "flinging" | "success" | "leaving";
@@ -30,14 +33,37 @@ const subscribeWide = (cb: () => void) => {
   return () => mq.removeEventListener("change", cb);
 };
 
-const HOLD_MIN_MS = 420; // let the dots lift long enough to read, even on a fast server
+const HOLD_MIN_MS = 250; // let the dots lift long enough to read, even on a fast server
 
 export function StaffSignIn() {
+  // The fixed team, then anyone added from the People page.
+  const added = useQuery(api.team.faces);
+  const staff: StaffMember[] = [
+    ...fixedTeam,
+    ...(added ?? []).map((m) => ({
+      id: m.id,
+      name: m.name,
+      role: m.role,
+      access: "staff" as const,
+      photo: m.photo ?? undefined,
+      tone: "sunflower" as const,
+    })),
+  ];
+  const findStaff = (id: string) => staff.find((s) => s.id === id);
   const router = useRouter();
   const [staffId, setStaffId] = useState<string | null>(null);
   const [pin, setPin] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [phase, setPhase] = useState<Phase>("idle");
+  // After a temporary PIN: pick a new one, then type it again.
+  const [step, setStep] = useState<"pin" | "new" | "again">("pin");
+  const [tempPin, setTempPin] = useState("");
+  const [firstNew, setFirstNew] = useState("");
+  const resetSteps = () => {
+    setStep("pin");
+    setTempPin("");
+    setFirstNew("");
+  };
   // true in the browser, false during server render (portal needs document.body)
   const mounted = useSyncExternalStore(
     () => () => {},
@@ -67,6 +93,7 @@ export function StaffSignIn() {
     setStaffId(id);
     setPin("");
     setError(null);
+    resetSteps();
     // Once the face has landed, move focus to the PIN so screen readers announce it.
     setTimeout(() => dotsRef.current?.focus({ preventScroll: true }), 380);
   }
@@ -83,6 +110,7 @@ export function StaffSignIn() {
     setStaffId(null);
     setPin("");
     setError(null);
+    resetSteps();
     setTimeout(() => tileRefs.current[Math.max(0, i)]?.focus(), 380);
   }
 
@@ -101,6 +129,7 @@ export function StaffSignIn() {
     if (!staffId) window.history.pushState(null, "", "/profile");
     setStaffId(staff[next].id);
     setError(null);
+    resetSteps();
     tileRefs.current[next]?.focus();
   }
 
@@ -119,12 +148,14 @@ export function StaffSignIn() {
 
   // Opened fresh at /profile (a reload), nobody is picked yet: show the faces' address.
   useEffect(() => {
-    if (window.location.pathname === "/profile") window.history.replaceState(null, "", "/");
+    if (window.location.pathname === "/profile")
+      window.history.replaceState(null, "", "/");
   }, []);
 
   // Browser Back from /profile returns to the faces.
   const onPopState = useEffectEvent(() => {
-    if (window.location.pathname !== "/profile" && staffId && phase === "idle") closePin();
+    if (window.location.pathname !== "/profile" && staffId && phase === "idle")
+      closePin();
   });
   useEffect(() => {
     const handler = () => onPopState();
@@ -141,11 +172,12 @@ export function StaffSignIn() {
       setPin("");
       setError(null);
       setStaffId(null);
+      resetSteps();
     },
     [],
   );
 
-  async function submit(code: string) {
+  async function submit(code: string, newPin?: string) {
     if (phase !== "idle" || !staffId) return;
 
     const reduce = window.matchMedia(
@@ -157,15 +189,23 @@ export function StaffSignIn() {
       .slice(0, code.length)
       .map((el) => {
         const r = el.getBoundingClientRect();
-        return { x: r.left + r.width / 2, y: r.top + r.height / 2, r: r.width / 2 };
+        return {
+          x: r.left + r.width / 2,
+          y: r.top + r.height / 2,
+          r: r.width / 2,
+        };
       });
 
+    // Still inside the key press, so the browser lets us make sound later.
+    primeChime();
     setPhase("checking");
     if (fx && dots.length) fx.hold(dots);
 
     let result: Awaited<ReturnType<typeof signIn>>;
     try {
-      result = await signIn(staffId, code);
+      result = newPin
+        ? await signIn(staffId, tempPin, newPin)
+        : await signIn(staffId, code);
     } catch {
       fx?.stop();
       setPhase("idle");
@@ -180,6 +220,9 @@ export function StaffSignIn() {
 
     if (result.ok) {
       setPhase("success");
+      playChime();
+      // Start loading Home while the tick plays.
+      router.prefetch("/home");
       const card = formRef.current?.closest("section")?.getBoundingClientRect();
       if (fx && card) {
         await fx.ring({
@@ -187,16 +230,25 @@ export function StaffSignIn() {
           y: card.top + card.height / 2,
         });
       }
-      // Fade the photo out to the app's own background, then swap pages
-      // underneath, so Home appears on the same colour with no flash.
+      // Straight to Home. This screen stays up until Home is ready, so there's
+      // never a blank page in between.
       setPhase("leaving");
       sessionStorage.setItem(ARRIVE_KEY, staffId);
-      await new Promise((r) => setTimeout(r, fx ? 320 : 0));
       router.replace("/home");
       return;
     }
 
     setPin("");
+    if (result.reason === "change" || result.reason === "bad-new") {
+      fx?.stop();
+      setPhase("idle");
+      if (result.reason === "change") setTempPin(code);
+      setFirstNew("");
+      setStep("new");
+      setError(result.reason === "bad-new" ? result.message : null);
+      dotsRef.current?.focus({ preventScroll: true });
+      return;
+    }
     if (fx && result.reason === "wrong") {
       setPhase("flinging");
       await fx.fling();
@@ -218,7 +270,23 @@ export function StaffSignIn() {
     const next = pin + key;
     setPin(next);
     setError(null);
-    if (next.length === PIN_LENGTH) void submit(next);
+    if (next.length < PIN_LENGTH) return;
+    if (step === "pin") return void submit(next);
+    if (step === "new") {
+      setPin("");
+      if (next === tempPin)
+        return setError("Pick 4 digits that aren't your temporary PIN.");
+      setFirstNew(next);
+      setStep("again");
+      return;
+    }
+    if (next !== firstNew) {
+      setPin("");
+      setFirstNew("");
+      setStep("new");
+      return setError("Those didn't match. Pick your new PIN again.");
+    }
+    void submit(next, next);
   }
 
   // On the PIN screen the keyboard types the PIN: numbers, and Backspace to fix one.
@@ -251,15 +319,6 @@ export function StaffSignIn() {
             ref={canvasRef}
             aria-hidden
             className="pointer-events-none fixed inset-0 z-50 h-full w-full"
-          />,
-          document.body,
-        )}
-      {mounted &&
-        phase === "leaving" &&
-        createPortal(
-          <div
-            aria-hidden
-            className="animate-in fade-in fixed inset-0 z-40 bg-app duration-300 [animation-fill-mode:both]"
           />,
           document.body,
         )}
@@ -383,7 +442,11 @@ export function StaffSignIn() {
                             Hi {selected.name}
                           </p>
                           <p className="mt-1 text-[14px] font-medium text-white/80">
-                            Enter your PIN
+                            {step === "pin"
+                              ? "Enter your PIN"
+                              : step === "new"
+                                ? "Pick your new PIN"
+                                : "Type your new PIN again"}
                           </p>
 
                           <div

@@ -61,7 +61,7 @@ export function Customers() {
           </div>
           <p className="mt-1.5 h-5 text-[14px] text-ink-soft tabular-nums">
             {rows &&
-              `${rows.length} ${rows.length === 1 ? "pet" : "pets"}, ${owners} ${owners === 1 ? "owner" : "owners"}`}
+              `${rows.length} ${rows.length === 1 ? "pet" : "pets"}, ${owners} ${owners === 1 ? "parent" : "parents"}`}
           </p>
         </div>
       </PageHeader>

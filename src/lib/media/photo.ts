@@ -22,14 +22,19 @@ export function fit(width: number, height: number, edge: number) {
 type AnyCanvas = HTMLCanvasElement | OffscreenCanvas;
 
 function makeCanvas(width: number, height: number): AnyCanvas {
-  if (typeof OffscreenCanvas !== "undefined") return new OffscreenCanvas(width, height);
+  if (typeof OffscreenCanvas !== "undefined")
+    return new OffscreenCanvas(width, height);
   const c = document.createElement("canvas");
   c.width = width;
   c.height = height;
   return c;
 }
 
-async function toBlob(canvas: AnyCanvas, type: string, quality: number): Promise<Blob | null> {
+async function toBlob(
+  canvas: AnyCanvas,
+  type: string,
+  quality: number,
+): Promise<Blob | null> {
   if ("convertToBlob" in canvas) {
     try {
       return await canvas.convertToBlob({ type, quality });
@@ -60,12 +65,14 @@ export async function encode(canvas: AnyCanvas): Promise<Blob> {
 }
 
 /** Draws any image source into a canvas of the given size. */
-export function draw(source: CanvasImageSource, width: number, height: number): AnyCanvas {
+export function draw(
+  source: CanvasImageSource,
+  width: number,
+  height: number,
+): AnyCanvas {
   const canvas = makeCanvas(width, height);
   const g = canvas.getContext("2d") as
-    | CanvasRenderingContext2D
-    | OffscreenCanvasRenderingContext2D
-    | null;
+    CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null;
   if (!g) throw new Error("This phone couldn't draw the photo.");
   g.imageSmoothingEnabled = true;
   g.imageSmoothingQuality = "high";

@@ -9,7 +9,11 @@ export type Stay = Board["stays"][number];
 export type Log = Board["logs"][number];
 export type Task = Board["tasks"][number];
 export type Status = Task["status"];
-export type Round = { kind: "meal" | "walk" | "medication"; slot: "am" | "pm"; label: string };
+export type Round = {
+  kind: "meal" | "walk" | "medication";
+  slot: "am" | "pm";
+  label: string;
+};
 
 export const COLUMNS: { value: Status; label: string }[] = [
   { value: "todo", label: "To do" },
@@ -24,7 +28,8 @@ export function roundsFor(pet: Doc<"pets">, unit: "night" | "day"): Round[] {
       { kind: "meal", slot: "am", label: "Meal" },
       { kind: "walk", slot: "am", label: "Walk" },
     ];
-    if (pet.medication) r.push({ kind: "medication", slot: "am", label: "Meds" });
+    if (pet.medication)
+      r.push({ kind: "medication", slot: "am", label: "Meds" });
     return r;
   }
   const r: Round[] = [
@@ -47,17 +52,29 @@ export function progress(stay: Stay, logs: Log[]) {
   for (const pet of stay.pets) {
     for (const r of roundsFor(pet, stay.service.unit)) {
       total++;
-      if (logs.some((l) => l.bookingId === stay._id && l.petId === pet._id && l.kind === r.kind && l.slot === r.slot)) done++;
+      if (
+        logs.some(
+          (l) =>
+            l.bookingId === stay._id &&
+            l.petId === pet._id &&
+            l.kind === r.kind &&
+            l.slot === r.slot,
+        )
+      )
+        done++;
     }
   }
-  const status: Status = done === 0 ? "todo" : done === total ? "done" : "doing";
+  const status: Status =
+    done === 0 ? "todo" : done === total ? "done" : "doing";
   return { total, done, status };
 }
 
 export const nameOf = (id: string) => findStaff(id)?.name ?? id;
 
 export const petNames = (names: string[]) =>
-  names.length <= 1 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+  names.length <= 1
+    ? (names[0] ?? "")
+    : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
 
 /** Ticks show the moment they're tapped; Convex confirms a beat later. */
 export function tickInstantly(
@@ -69,14 +86,24 @@ export function tickInstantly(
     const current = store.getQuery(api.tasks.board, key);
     if (!current) return;
     const hit = current.logs.find(
-      (l) => l.bookingId === args.bookingId && l.petId === args.petId && l.kind === args.kind && l.slot === args.slot,
+      (l) =>
+        l.bookingId === args.bookingId &&
+        l.petId === args.petId &&
+        l.kind === args.kind &&
+        l.slot === args.slot,
     );
     const now = Date.now();
     const logs = hit
       ? current.logs.filter((l) => l !== hit)
       : [
           ...current.logs,
-          { _id: `optimistic-${now}` as Id<"careLogs">, _creationTime: now, ...args, staffId: me.id, staffName: me.name },
+          {
+            _id: `optimistic-${now}` as Id<"careLogs">,
+            _creationTime: now,
+            ...args,
+            staffId: me.id,
+            staffName: me.name,
+          },
         ];
     store.setQuery(api.tasks.board, key, { ...current, logs });
   };

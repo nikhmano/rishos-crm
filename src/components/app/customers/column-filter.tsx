@@ -153,7 +153,7 @@ export function ColumnFilter({
               value={q}
               onChange={(e) => setQ(e.target.value)}
               placeholder="Search"
-              className="h-8 w-full rounded-lg border border-line bg-app pr-2 pl-8 text-[13px] text-ink outline-none placeholder:text-[#6b7590] focus:border-sunflower/70"
+              className="h-8 w-full rounded-lg border border-line bg-app pr-2 pl-8 text-[13px] text-ink outline-none placeholder:text-[#6b6b73] focus:border-sunflower/70"
             />
           </label>
           <ul className="mt-1.5 max-h-56 overflow-y-auto py-1">

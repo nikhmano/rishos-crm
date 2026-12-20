@@ -270,6 +270,19 @@ export default defineSchema({
     checkedOutBy: v.optional(v.string()),
     cancelledAt: v.optional(v.number()),
     cancelledBy: v.optional(v.string()),
+    // Made in Add booking and not paid yet. Kept off the Lounge and every
+    // list until the money comes in, and removed if it never does.
+    unpaid: v.optional(v.boolean()),
+    // The second stay of a two-stay booking is paid with the first.
+    payWith: v.optional(v.id("bookings")),
+    // The owner and pets first saved with this unpaid booking, so they go
+    // too if it's never paid.
+    madeWith: v.optional(
+      v.object({
+        customerId: v.optional(v.id("customers")),
+        petIds: v.array(v.id("pets")),
+      }),
+    ),
   })
     .index("by_checkIn", ["checkIn"])
     .index("by_status_checkIn", ["status", "checkIn"])
@@ -329,7 +342,9 @@ export default defineSchema({
     paymentId: v.optional(v.id("payments")),
     createdBy: v.string(),
     createdByName: v.string(),
-  }).index("by_razorpayId", ["razorpayId"]),
+  })
+    .index("by_razorpayId", ["razorpayId"])
+    .index("by_booking", ["bookingId"]),
 
   // Kennels and rooms. Each row on the Bookings board is one of these.
   rooms: defineTable({
@@ -506,6 +521,13 @@ export default defineSchema({
 
   // A pet parent's private link into the parent app. Only a hash of the
   // secret is kept; the secret itself only ever lives in the parent's link.
+  // A team member's own sign-in PIN, once they've swapped out the temporary one.
+  staffPins: defineTable({
+    staffId: v.string(),
+    hash: v.string(),
+    salt: v.string(),
+  }).index("by_staff", ["staffId"]),
+
   parentLinks: defineTable({
     customerId: v.id("customers"),
     tokenHash: v.string(),
@@ -712,6 +734,30 @@ export default defineSchema({
   })
     .index("by_month", ["month"])
     .index("by_staff_month", ["staffId", "month"]),
+
+  // People added from the People page. Full timers are paid by the month;
+  // freelancers (groomers, trainers) by the day or the job. They sign in
+  // with the PIN picked when they were added (kept hashed in staffPins).
+  teamMembers: defineTable({
+    name: v.string(),
+    role: v.string(),
+    kind: v.union(v.literal("full_time"), v.literal("freelancer")),
+    payPaise: v.number(), // a month for full time, one unit for freelancers
+    payUnit: v.union(v.literal("month"), v.literal("day"), v.literal("job")),
+    phone: v.optional(v.string()),
+    photoId: v.optional(v.id("_storage")),
+    // admin: sees everything, money included. Unset or staff: daily work.
+    access: v.optional(v.union(v.literal("admin"), v.literal("staff"))),
+    active: v.boolean(),
+    createdBy: v.string(),
+  }),
+
+  // Birthday and joining day per person, for the People page.
+  staffInfo: defineTable({
+    staffId: v.string(),
+    birthday: v.optional(v.string()), // MM-DD, no year
+    joined: v.optional(v.string()), // YYYY-MM-DD
+  }).index("by_staff", ["staffId"]),
 
   // Each person's usual hours and week off. One row per staff id.
   shifts: defineTable({

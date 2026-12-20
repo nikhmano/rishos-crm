@@ -1,5 +1,10 @@
 import "server-only";
-import { createPrivateKey, sign, type JsonWebKey, type KeyObject } from "node:crypto";
+import {
+  createPrivateKey,
+  sign,
+  type JsonWebKey,
+  type KeyObject,
+} from "node:crypto";
 import type { StaffMember } from "@/lib/staff";
 
 // Must match convex/lib/staffToken.ts.
@@ -17,7 +22,8 @@ function privateKey(): KeyObject {
   return key;
 }
 
-const b64 = (value: object) => Buffer.from(JSON.stringify(value)).toString("base64url");
+const b64 = (value: object) =>
+  Buffer.from(JSON.stringify(value)).toString("base64url");
 
 /** A one-hour ES256 token that tells Convex who is signed in and what they can see. */
 export function convexTokenFor(member: StaffMember, nowS: number): string {

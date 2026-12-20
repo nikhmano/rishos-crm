@@ -1,4 +1,5 @@
 import { Suspense, type ReactNode } from "react";
+import Image from "next/image";
 import { redirect } from "next/navigation";
 import { ConvexClientProvider } from "@/components/convex-provider";
 import { AppShell } from "@/components/app/shell";
@@ -10,7 +11,7 @@ import { PhoneInstall } from "@/components/phone-install";
 export default function SignedInLayout({ children }: { children: ReactNode }) {
   return (
     <div className="relative isolate flex min-h-[100dvh] flex-1 flex-col bg-app text-ink">
-      <Suspense fallback={null}>
+      <Suspense fallback={<Frame />}>
         <PhoneInstall>
           <Gate>{children}</Gate>
         </PhoneInstall>
@@ -31,5 +32,30 @@ async function Gate({ children }: { children: ReactNode }) {
         {children}
       </AppShell>
     </ConvexClientProvider>
+  );
+}
+
+/**
+ * The app's outline while the signed-in screen loads: the sidebar on a
+ * computer, the top bar on a phone. Never a blank page.
+ */
+function Frame() {
+  const brand = (
+    <span className="flex items-center gap-2.5">
+      <Image src="/brand/mark.png" alt="" width={28} height={28} priority />
+      <span className="font-heading text-[15px] font-semibold tracking-[-0.01em] whitespace-nowrap text-ink">
+        Risho&rsquo;s Paw Lounge
+      </span>
+    </span>
+  );
+  return (
+    <>
+      <aside className="fixed inset-y-0 left-0 hidden w-(--side-bar) flex-col border-r border-line bg-app md:flex">
+        <div className="flex h-16 items-center px-5">{brand}</div>
+      </aside>
+      <header className="border-b border-line pt-[env(safe-area-inset-top)] md:hidden">
+        <div className="flex h-16 items-center px-5">{brand}</div>
+      </header>
+    </>
   );
 }

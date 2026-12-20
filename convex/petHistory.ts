@@ -73,7 +73,7 @@ export const list = query({
         .withIndex("by_customer", (q) => q.eq("customerId", pet.customerId))
         .order("desc")
         .take(200)
-    ).filter((b) => b.petIds.includes(petId));
+    ).filter((b) => b.petIds.includes(petId) && !b.unpaid);
     const services = new Map<string, string>();
     for (const b of bookings)
       if (!services.has(b.serviceId))

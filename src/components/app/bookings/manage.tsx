@@ -12,6 +12,8 @@ import { cn } from "@/lib/utils";
 import { Moving } from "@/components/still";
 import { DrawnTick } from "../enquiries/decided";
 import { PetLink } from "@/components/app/pet-link";
+import Image from "next/image";
+import { photoFor } from "@/lib/breed-photo";
 
 type Board = FunctionReturnType<typeof api.rooms.board>;
 type Stay = Board["stays"][number];
@@ -64,6 +66,38 @@ export function Manage({
       col.offsetLeft - left - (room - col.offsetWidth) / 2,
     );
   }, [current, ready]);
+
+  // The sheet's height: from where it starts down to the bottom of the
+  // screen, less a small margin. Worked out again when the window resizes.
+  // The page's own bottom padding is taken back, so the sheet can run to
+  // 20px off the bottom edge without the page growing a scroll.
+  const [fit, setFit] = useState<number | undefined>(undefined);
+  const [pull, setPull] = useState(0);
+  useEffect(() => {
+    const box = sheet.current;
+    if (!box) return;
+    const measure = () => {
+      const main = box.closest("main");
+      setPull(main ? parseFloat(getComputedStyle(main).paddingBottom) : 0);
+      setFit(
+        Math.max(
+          320,
+          window.innerHeight - box.getBoundingClientRect().top - 20,
+        ),
+      );
+    };
+    measure();
+    // Also when the part above changes height (a line wrapping on a
+    // narrower screen, the sidebar folding away).
+    const watch = new ResizeObserver(measure);
+    const main = box.closest("main");
+    if (main) watch.observe(main);
+    window.addEventListener("resize", measure);
+    return () => {
+      watch.disconnect();
+      window.removeEventListener("resize", measure);
+    };
+  }, [ready]);
 
   if (!data || !checks)
     return <div className="mt-10 h-[420px] rounded-xl bg-surface-2/60" />;
@@ -120,73 +154,172 @@ export function Manage({
       </p>
     );
 
+  // The day so far, for the line above the sheet.
+  const nowSlot = SCHEDULE.find((t) => t.key === current);
+  const nowDone = current
+    ? pets.filter((s) => done.has(`${s.petId}:${current}`)).length
+    : 0;
+  const passed = SCHEDULE.filter((t) => t.at <= now);
+  const dayDone = pets.reduce(
+    (n, s) => n + passed.filter((t) => done.has(`${s.petId}:${t.key}`)).length,
+    0,
+  );
+  const dayDue = pets.length * passed.length;
+  const isPast = (t: (typeof SCHEDULE)[number]) =>
+    t.at <= now && t.key !== current;
+  // The column that's on now: a soft yellow wash, brightest at the top.
+  const nowCol =
+    "bg-[linear-gradient(180deg,rgba(242,194,48,0.11),rgba(242,194,48,0.035))]";
+
   return (
-    <section aria-label="Today's schedule" className="mt-10">
+    <section
+      aria-label="Today's schedule"
+      className="mt-10"
+      style={{ marginBottom: -pull }}
+    >
+      {/* What's on now, and how the day is going, in one line. */}
+      <div className="mb-5 flex flex-wrap items-end justify-between gap-x-10 gap-y-4">
+        {nowSlot ? (
+          <div className="min-w-0">
+            <p className="flex items-center gap-2 text-[12.5px] font-medium text-sunflower">
+              <span className="relative flex size-2">
+                <span className="absolute inset-0 animate-ping rounded-full bg-sunflower/60" />
+                <span className="relative size-2 rounded-full bg-sunflower" />
+              </span>
+              On now, {nowSlot.time}
+            </p>
+            <p className="mt-1 font-heading text-[22px] font-semibold tracking-[-0.015em] text-ink">
+              {nowSlot.title}
+            </p>
+            <p className="mt-1 text-[12.5px] text-ink-soft">
+              Tap a circle when it&apos;s done. Dashed ones are slots already
+              past.
+            </p>
+          </div>
+        ) : (
+          <p className="text-[14px] text-ink-soft">
+            The day starts at 6:30 AM.
+          </p>
+        )}
+        <div className="flex items-end gap-10">
+          {nowSlot && (
+            <Tally label="Done this slot" n={nowDone} of={pets.length} />
+          )}
+          <Tally label="Done today so far" n={dayDone} of={dayDue} />
+        </div>
+      </div>
+
       <div
         ref={sheet}
-        className="isolate max-h-[calc(100dvh-240px)] min-h-[320px] overflow-auto rounded-xl border border-line"
+        // Runs down to the bottom of the screen (see the effect above), and
+        // scrolling inside stops at its ends instead of pulling the page.
+        style={{ maxHeight: fit }}
+        className="isolate min-h-[320px] overflow-auto overscroll-contain rounded-2xl border border-line/70 bg-app"
       >
         <table className="w-max min-w-full border-separate border-spacing-0 text-[13.5px]">
           <thead>
             <tr>
               <th
                 data-pet-col
-                className="sticky top-0 left-0 z-30 min-w-[180px] border-r border-b border-line bg-app px-4 py-3 text-left font-medium text-ink-soft"
+                className="sticky top-0 left-0 z-30 min-w-[200px] border-r border-b border-line/70 bg-app px-5 py-4 text-left align-bottom text-[12.5px] font-medium text-ink-soft"
               >
-                Pet
+                {pets.length} {pets.length === 1 ? "pet" : "pets"} in
               </th>
-              {SCHEDULE.map((t) => (
-                <th
-                  key={t.key}
-                  data-slot={t.key}
-                  title={t.detail}
-                  className={cn(
-                    "sticky top-0 z-20 w-[112px] min-w-[112px] border-b border-line bg-app px-2.5 py-3 text-center align-top font-normal",
-                    t.key === current && "bg-[#181404]",
-                  )}
-                >
-                  <span
+              {SCHEDULE.map((t) => {
+                const on = t.key === current;
+                return (
+                  <th
+                    key={t.key}
+                    data-slot={t.key}
+                    title={t.detail}
                     className={cn(
-                      "block text-[12px] font-semibold tabular-nums",
-                      t.key === current ? "text-sunflower" : "text-ink-soft",
+                      "sticky top-0 z-20 w-[120px] min-w-[120px] border-b border-line/70 bg-app px-3 pt-4 pb-3.5 text-center align-top font-normal",
                     )}
                   >
-                    {t.time}
-                  </span>
-                  <span className="mt-1 block leading-snug text-ink">
-                    {t.title}
-                  </span>
-                </th>
-              ))}
+                    {on && (
+                      <>
+                        <span
+                          aria-hidden
+                          className={cn("absolute inset-0 -z-10", nowCol)}
+                        />
+                        <span
+                          aria-hidden
+                          className="absolute inset-x-3 top-0 h-[2px] rounded-b-full bg-sunflower"
+                        />
+                      </>
+                    )}
+                    <span
+                      className={cn(
+                        "block text-[12px] font-semibold tabular-nums",
+                        on
+                          ? "text-sunflower"
+                          : isPast(t)
+                            ? "text-ink-soft/50"
+                            : "text-ink-soft",
+                      )}
+                    >
+                      {t.time}
+                    </span>
+                    <span
+                      className={cn(
+                        "mt-1 block leading-snug",
+                        on
+                          ? "font-medium text-ink"
+                          : isPast(t)
+                            ? "text-ink-soft/70"
+                            : "text-ink",
+                      )}
+                    >
+                      {t.title}
+                    </span>
+                  </th>
+                );
+              })}
             </tr>
           </thead>
           <tbody>
             {pets.map((s) => {
+              const photo = s.breed
+                ? photoFor(s.breed, s.species === "cat" ? "cat" : "dog")
+                : undefined;
               const Icon = s.species === "cat" ? Cat : Dog;
               return (
-                <tr key={s.key}>
+                <tr key={s.key} className="group">
                   <th
                     scope="row"
-                    className="sticky left-0 z-10 border-r border-b border-line bg-app px-4 py-2.5 text-left font-normal"
+                    className="sticky left-0 z-10 border-r border-b border-line/60 bg-app px-5 py-3 text-left font-normal transition-colors group-hover:bg-[#0e0e10]"
                   >
                     <button
                       type="button"
                       onClick={() => onOpen(s.key)}
-                      className="flex w-full cursor-pointer items-center gap-2 text-left"
+                      className="flex w-full cursor-pointer items-center gap-3 text-left"
                     >
-                      <Icon
-                        aria-hidden
-                        className="size-4 shrink-0 text-ink-soft"
-                        strokeWidth={1.75}
-                      />
+                      <span className="grid size-9 shrink-0 place-items-center overflow-hidden rounded-full bg-surface-2 ring-1 ring-line">
+                        {photo ? (
+                          <Image
+                            src={photo}
+                            alt=""
+                            width={72}
+                            height={72}
+                            draggable={false}
+                            className="size-full object-cover"
+                          />
+                        ) : (
+                          <Icon
+                            aria-hidden
+                            className="size-4 text-ink-soft"
+                            strokeWidth={1.75}
+                          />
+                        )}
+                      </span>
                       <span className="min-w-0">
                         <PetLink
                           petId={s.petId}
-                          className="block truncate font-semibold text-ink"
+                          className="block truncate text-[14.5px] font-semibold text-ink"
                         >
                           {s.petName}
                         </PetLink>
-                        <span className="block truncate text-[12px] text-ink-soft">
+                        <span className="block truncate text-[12px] text-ink-soft tabular-nums">
                           {s.roomId ? roomName.get(s.roomId) : "No kennel yet"}
                         </span>
                       </span>
@@ -194,12 +327,13 @@ export function Manage({
                   </th>
                   {SCHEDULE.map((t) => {
                     const c = done.get(`${s.petId}:${t.key}`);
+                    const on = t.key === current;
                     return (
                       <td
                         key={t.key}
                         className={cn(
-                          "border-b border-line px-2.5 py-2.5",
-                          t.key === current && "bg-[#181404]",
+                          "border-b border-line/60 px-3 py-3 transition-colors group-hover:bg-white/[0.018]",
+                          on && nowCol,
                         )}
                       >
                         <button
@@ -209,10 +343,14 @@ export function Manage({
                           aria-label={`${t.title} for ${s.petName}`}
                           title={c ? `Done by ${c.staffName}` : t.detail}
                           className={cn(
-                            "mx-auto grid size-8 cursor-pointer place-items-center rounded-lg",
+                            "mx-auto grid size-8 cursor-pointer place-items-center rounded-full transition-[border-color,background-color,transform] active:scale-95",
                             c
                               ? "border-0"
-                              : "border border-line hover:border-ink-soft/60",
+                              : on
+                                ? "border-[1.5px] border-sunflower/55 bg-sunflower/[0.06] hover:border-sunflower hover:bg-sunflower/12"
+                                : isPast(t)
+                                  ? "border border-dashed border-line hover:border-ink-soft/60"
+                                  : "border border-line hover:border-ink-soft/60",
                           )}
                         >
                           {c && (
@@ -233,23 +371,47 @@ export function Manage({
           </tbody>
           <tfoot>
             <tr>
-              <td className="sticky bottom-0 left-0 z-30 border-t border-r border-line bg-app px-4 py-3 text-[12.5px] text-ink-soft">
+              <td className="sticky bottom-0 left-0 z-30 border-t border-r border-line/70 bg-app px-5 py-3.5 text-[12.5px] text-ink-soft">
                 Done
               </td>
               {SCHEDULE.map((t) => {
                 const n = pets.filter((s) =>
                   done.has(`${s.petId}:${t.key}`),
                 ).length;
+                const full = n === pets.length;
                 return (
                   <td
                     key={t.key}
-                    className={cn(
-                      "sticky bottom-0 z-20 border-t border-line bg-app px-2.5 py-3 text-center text-[12.5px] tabular-nums",
-                      n === pets.length ? "text-lawn" : "text-ink-soft",
-                      t.key === current && "bg-[#181404]",
-                    )}
+                    className="sticky bottom-0 z-20 border-t border-line/70 bg-app px-3 py-3.5"
                   >
-                    {n}/{pets.length}
+                    {t.key === current && (
+                      <span
+                        aria-hidden
+                        className={cn("absolute inset-0 -z-10", nowCol)}
+                      />
+                    )}
+                    <span
+                      className={cn(
+                        "block text-center text-[12.5px] tabular-nums",
+                        full ? "text-lawn" : "text-ink-soft",
+                      )}
+                    >
+                      {n}/{pets.length}
+                    </span>
+                    <span
+                      aria-hidden
+                      className="mx-auto mt-1.5 block h-[3px] w-12 overflow-hidden rounded-full bg-line/70"
+                    >
+                      <span
+                        className={cn(
+                          "block h-full rounded-full transition-[width] duration-500",
+                          full ? "bg-lawn" : "bg-sunflower",
+                        )}
+                        style={{
+                          width: `${pets.length ? (n / pets.length) * 100 : 0}%`,
+                        }}
+                      />
+                    </span>
                   </td>
                 );
               })}
@@ -257,9 +419,34 @@ export function Manage({
           </tfoot>
         </table>
       </div>
-      <p className="mt-3 text-[13px] text-ink-soft">
-        Tick each slot as it&apos;s done. The yellow column is the one on now.
-      </p>
     </section>
+  );
+}
+
+/** "Done this slot  3/15", with a thin bar under it. */
+function Tally({ label, n, of }: { label: string; n: number; of: number }) {
+  const pct = of ? Math.round((n / of) * 100) : 0;
+  return (
+    <div className="w-36">
+      <p className="text-[12.5px] text-ink-soft">{label}</p>
+      <p className="mt-1 flex items-baseline gap-1.5 tabular-nums">
+        <span className="font-heading text-[22px] font-semibold text-ink">
+          {n}
+        </span>
+        <span className="text-[13px] text-ink-soft">of {of}</span>
+      </p>
+      <span
+        aria-hidden
+        className="mt-2 block h-[3px] overflow-hidden rounded-full bg-line/70"
+      >
+        <span
+          className={cn(
+            "block h-full rounded-full transition-[width] duration-500",
+            pct === 100 ? "bg-lawn" : "bg-sunflower",
+          )}
+          style={{ width: `${pct}%` }}
+        />
+      </span>
+    </div>
   );
 }

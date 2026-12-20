@@ -23,12 +23,15 @@ export function PhoneInstall({ children }: { children: ReactNode }) {
     if ("serviceWorker" in navigator)
       navigator.serviceWorker.register("/sw.js").catch(() => {});
   }, []);
-  if (blocked === null) return null;
+  // The app is always rendered, so it's ready the moment it's allowed. Until
+  // we know it's not a phone browser it stays hidden, never flashing.
   if (blocked)
     return (
       <GateFrame>
         <InstallGate line="On a phone, Paw Lounge opens from your Home Screen. Add it there, then open it to sign in." />
       </GateFrame>
     );
-  return children;
+  return (
+    <div className={blocked === false ? "contents" : "hidden"}>{children}</div>
+  );
 }

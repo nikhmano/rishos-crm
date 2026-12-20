@@ -9,7 +9,6 @@ import { SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { errorText } from "@/lib/convex-error";
 import { formatInr } from "@/lib/inr";
 import { cn } from "@/lib/utils";
-import { sizeFromKg } from "@/convex/lib/prices";
 import { Label, field } from "../kit";
 import { primary, quiet } from "../enquiries/shared";
 import { BillPicker, billFor, emptyBill, type Bill } from "../payments/bill";
@@ -18,9 +17,14 @@ import { CustomerPick, type Customer } from "./customer-pick";
 /** A stand-alone invoice: things from the price list for one pet parent. */
 export function NewInvoice({
   onDone,
+  inline = false,
 }: {
   onDone: (id?: Id<"invoices">) => void;
+  /** Shown in a drop-down instead of the side panel: plain headings. */
+  inline?: boolean;
 }) {
+  const Title = inline ? "h2" : SheetTitle;
+  const Description = inline ? "p" : SheetDescription;
   const create = useMutation(api.invoices.create);
   const [customer, setCustomer] = useState<Customer | undefined>();
   const [petIds, setPetIds] = useState<Id<"pets">[]>([]);
@@ -33,8 +37,8 @@ export function NewInvoice({
     setCustomer(c);
     const pets = c?.pets ?? [];
     setPetIds(pets.length === 1 ? [pets[0]._id] : []);
-    const dog = pets.find((p) => p.species === "dog");
-    setBill(emptyBill(undefined, sizeFromKg(dog?.weightKg)));
+    // The dog size is left for them to tap.
+    setBill(emptyBill());
   };
 
   const pets = (customer?.pets ?? []).filter((p) => petIds.includes(p._id));
@@ -68,13 +72,13 @@ export function NewInvoice({
   return (
     <form onSubmit={submit} className="flex h-full min-h-0 flex-col">
       <div className="px-6 pt-7 pb-6">
-        <SheetTitle className="font-heading text-[22px] font-semibold tracking-[-0.02em] text-ink">
+        <Title className="font-heading text-[22px] font-semibold tracking-[-0.02em] text-ink">
           New invoice
-        </SheetTitle>
-        <SheetDescription className="mt-1 text-[13.5px] text-ink-soft">
+        </Title>
+        <Description className="mt-1 text-[13.5px] text-ink-soft">
           For grooming, training, shots or anything else off the price list.
           Stays get theirs from the Due list.
-        </SheetDescription>
+        </Description>
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto">
@@ -158,7 +162,12 @@ export function NewInvoice({
           </div>
         )}
         <div className="flex items-center justify-end gap-2">
-          <button type="button" onClick={() => onDone()} className={quiet}>
+          <button
+            data-cancel
+            type="button"
+            onClick={() => onDone()}
+            className={quiet}
+          >
             Cancel
           </button>
           <button

@@ -7,15 +7,15 @@ const FIRST_PASSCODE = "8888";
 const TRIES = 5; // wrong passcodes in a row before a pause
 const PAUSE_MS = 10 * 60 * 1000;
 
-const hex = (b: ArrayBuffer | Uint8Array) =>
+export const hex = (b: ArrayBuffer | Uint8Array) =>
   Array.from(new Uint8Array(b), (x) => x.toString(16).padStart(2, "0")).join(
     "",
   );
-const unhex = (h: string) =>
+export const unhex = (h: string) =>
   new Uint8Array(h.match(/../g)!.map((x) => parseInt(x, 16)));
 
 /** PBKDF2-SHA256 of a passcode with its own salt, so a copy of the data can't be read back. */
-async function hashPasscode(
+export async function hashPasscode(
   passcode: string,
   salt: Uint8Array,
 ): Promise<string> {

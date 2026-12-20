@@ -101,10 +101,15 @@ export const table = query({
       .order("desc")
       .take(500);
     const enrich = makeEnricher(ctx, me);
-    const stays = staysOf(await Promise.all(rows.map(enrich)));
+    const stays = staysOf(
+      await Promise.all(rows.filter((b) => !b.unpaid).map(enrich)),
+    );
     return { rooms, stays };
   },
 });
+
+/** Most pets in one kennel at once: siblings, or friends put together. */
+export const TOGETHER = 5;
 
 /** Puts a pet in a kennel or room, or takes it out (roomId null). */
 export const assign = mutation({
@@ -112,8 +117,10 @@ export const assign = mutation({
     bookingId: v.id("bookings"),
     petId: v.id("pets"),
     roomId: v.union(v.id("rooms"), v.null()),
+    // Another family's pet is in there and the team says they're friends.
+    friends: v.optional(v.boolean()),
   },
-  handler: async (ctx, { bookingId, petId, roomId }) => {
+  handler: async (ctx, { bookingId, petId, roomId, friends }) => {
     await requireStaff(ctx);
     const b = await ctx.db.get("bookings", bookingId);
     if (!b || b.status === "cancelled")
@@ -127,7 +134,7 @@ export const assign = mutation({
       return;
     }
 
-    await checkRoom(ctx, b, petId, roomId);
+    await checkRoom(ctx, b, petId, roomId, friends);
     await ctx.db.patch("bookings", bookingId, {
       rooms: [...others, { petId, roomId }],
     });
@@ -140,6 +147,7 @@ export async function checkRoom(
   b: Doc<"bookings">,
   petId: Id<"pets">,
   roomId: Id<"rooms">,
+  friends = false,
 ) {
   const bookingId = b._id;
   const room = await ctx.db.get("rooms", roomId);
@@ -155,16 +163,16 @@ export async function checkRoom(
   const unitOf = async (serviceId: Id<"services">) =>
     (await ctx.db.get("services", serviceId))?.unit ?? "night";
   const mine = stayDates(b.checkIn, b.checkOut, await unitOf(b.serviceId));
+  // Pets in the room each night: all of them, and other families' only.
   const used = new Map<string, number>();
+  const strangers = new Map<string, number>();
   const overlapping: Doc<"bookings">[] = await touching(
     ctx,
     b.checkIn,
     b.checkOut === b.checkIn ? b.checkOut : addDays(b.checkOut, -1),
+    { unpaid: true },
   );
   for (const o of overlapping) {
-    // Pets from the same family can share a kennel, so only other
-    // families' pets fill it up.
-    if (o.customerId === b.customerId) continue;
     const inRoom = (o.rooms ?? []).filter(
       (r) => r.roomId === roomId && !(o._id === bookingId && r.petId === petId),
     ).length;
@@ -175,16 +183,38 @@ export async function checkRoom(
       await unitOf(o.serviceId),
     )) {
       used.set(d, (used.get(d) ?? 0) + inRoom);
+      if (o.customerId !== b.customerId)
+        strangers.set(d, (strangers.get(d) ?? 0) + inRoom);
     }
   }
-  const full = mine.find((d) => (used.get(d) ?? 0) >= room.capacity);
-  if (full) {
-    const day = new Date(`${full}T00:00:00Z`).toLocaleDateString("en-IN", {
+  const dayOf = (d: string) =>
+    new Date(`${d}T00:00:00Z`).toLocaleDateString("en-IN", {
       weekday: "short",
       day: "numeric",
       month: "short",
       timeZone: "UTC",
     });
-    throw new ConvexError(`${room.name} is already taken on ${day}.`);
+  // Siblings, or friends the team has said can bunk together, share a
+  // kennel: up to TOGETHER pets in one at a time.
+  // A bigger room (the cat room) keeps its own, larger limit.
+  const most = Math.max(TOGETHER, room.capacity);
+  const crowded = mine.find((d) => (used.get(d) ?? 0) >= most);
+  if (crowded) {
+    throw new ConvexError(
+      `${room.name} already has ${most} pets on ${dayOf(crowded)}. That's the most together.`,
+    );
+  }
+  // Another family's pet in there: only if they're friends.
+  const taken = mine.find(
+    (d) =>
+      (strangers.get(d) ?? 0) > 0 &&
+      (used.get(d) ?? 0) >= room.capacity &&
+      !friends,
+  );
+  if (taken) {
+    throw new ConvexError({
+      code: "friends",
+      message: `${room.name} has another family's pet on ${dayOf(taken)}.`,
+    });
   }
 }

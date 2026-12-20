@@ -5,7 +5,13 @@ import { useMutation } from "convex/react";
 import { toast } from "sonner";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { errorText } from "@/lib/convex-error";
 import { relativeDay } from "@/lib/day";
@@ -20,7 +26,8 @@ const TIMES = Array.from({ length: (22 - 6) * 2 + 1 }, (_, i) => {
   return `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
 });
 
-const trigger = "h-11 w-full justify-between rounded-xl border-line bg-surface px-3.5 text-[15px] text-ink dark:bg-surface";
+const trigger =
+  "h-11 w-full justify-between rounded-xl border-line bg-surface px-3.5 text-[15px] text-ink dark:bg-surface";
 const menu = cn("max-h-72 border border-line bg-surface", unroll);
 
 function Pick({
@@ -35,7 +42,11 @@ function Pick({
   onChange: (v: string) => void;
 }) {
   return (
-    <Select items={options} value={value} onValueChange={(v) => v && onChange(v)}>
+    <Select
+      items={options}
+      value={value}
+      onValueChange={(v) => v && onChange(v)}
+    >
       <SelectTrigger aria-label={label} className={trigger}>
         <SelectValue />
       </SelectTrigger>
@@ -71,16 +82,25 @@ export function AddTask({
   const [saving, setSaving] = useState(false);
 
   const petOptions = [
-    { value: "none", label: stays.length ? "No pet in particular" : "No pets here this day" },
+    {
+      value: "none",
+      label: stays.length ? "No pet in particular" : "No pets here this day",
+    },
     ...stays
       .filter((s) => s.status !== "checked_out")
-      .flatMap((s) => s.pets.map((p) => ({ value: `${s._id}:${p._id}`, label: `${p.name}, ${s.customer.name}` }))),
+      .flatMap((s) =>
+        s.pets.map((p) => ({
+          value: `${s._id}:${p._id}`,
+          label: `${p.name}, ${s.customer.name}`,
+        })),
+      ),
   ];
 
   async function submit(e: FormEvent) {
     e.preventDefault();
     setSaving(true);
-    const [bookingId, petId] = kind === "pet" && pet !== "none" ? pet.split(":") : [];
+    const [bookingId, petId] =
+      kind === "pet" && pet !== "none" ? pet.split(":") : [];
     try {
       await create({
         date,
@@ -103,8 +123,12 @@ export function AddTask({
   return (
     <form onSubmit={submit} className="flex h-full flex-col">
       <div className="border-b border-line px-6 pt-7 pb-6">
-        <SheetTitle className="font-heading text-[24px] leading-tight font-semibold tracking-[-0.02em] text-ink">Add task</SheetTitle>
-        <SheetDescription className="mt-1 text-[14px] text-ink-soft">For {relativeDay(date).toLowerCase()}.</SheetDescription>
+        <SheetTitle className="font-heading text-[24px] leading-tight font-semibold tracking-[-0.02em] text-ink">
+          Add task
+        </SheetTitle>
+        <SheetDescription className="mt-1 text-[14px] text-ink-soft">
+          For {relativeDay(date).toLowerCase()}.
+        </SheetDescription>
       </div>
 
       <div className="grid min-h-0 flex-1 content-start gap-5 overflow-y-auto px-6 py-6">
@@ -138,7 +162,12 @@ export function AddTask({
         {kind === "pet" && (
           <div>
             <Label>Pet</Label>
-            <Pick label="Pet" value={pet} options={petOptions} onChange={setPet} />
+            <Pick
+              label="Pet"
+              value={pet}
+              options={petOptions}
+              onChange={setPet}
+            />
           </div>
         )}
 
@@ -149,7 +178,10 @@ export function AddTask({
               label="Time"
               value={time}
               onChange={setTime}
-              options={[{ value: "any", label: "Any time" }, ...TIMES.map((t) => ({ value: t, label: timeLabel(t) }))]}
+              options={[
+                { value: "any", label: "Any time" },
+                ...TIMES.map((t) => ({ value: t, label: timeLabel(t) })),
+              ]}
             />
           </div>
           <div>
@@ -158,7 +190,10 @@ export function AddTask({
               label="Assigned to"
               value={assignee}
               onChange={setAssignee}
-              options={[{ value: "anyone", label: "Anyone" }, ...staff.map((s) => ({ value: s.id, label: s.name }))]}
+              options={[
+                { value: "anyone", label: "Anyone" },
+                ...staff.map((s) => ({ value: s.id, label: s.name })),
+              ]}
             />
           </div>
         </div>
@@ -182,7 +217,11 @@ export function AddTask({
         <button type="button" onClick={onDone} className={quiet}>
           Cancel
         </button>
-        <button type="submit" disabled={saving || !title.trim()} className={primary}>
+        <button
+          type="submit"
+          disabled={saving || !title.trim()}
+          className={primary}
+        >
           Add task
         </button>
       </div>

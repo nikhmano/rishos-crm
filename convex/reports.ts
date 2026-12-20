@@ -50,7 +50,9 @@ async function bookingsAround(ctx: QueryCtx, from: string, to: string) {
       q.gte("checkIn", addDays(from, -120)).lte("checkIn", to),
     )
     .take(5000);
-  return rows.filter((b) => b.status !== "cancelled" && b.checkOut >= from);
+  return rows.filter(
+    (b) => b.status !== "cancelled" && !b.unpaid && b.checkOut >= from,
+  );
 }
 
 /** Refunds and credit notes dated from..to. */
@@ -222,7 +224,8 @@ export const month = query({
     let owedPaise = 0;
     let owing = 0;
     for (const b of recent) {
-      if (b.status === "cancelled" || b.totalPaise === undefined) continue;
+      if (b.status === "cancelled" || b.unpaid || b.totalPaise === undefined)
+        continue;
       const paid = await ctx.db
         .query("payments")
         .withIndex("by_booking", (q) => q.eq("bookingId", b._id))

@@ -8,7 +8,9 @@ import { toast } from "sonner";
 import { errorText } from "@/lib/convex-error";
 import {
   ArrowDown,
+  ArrowDownToLine,
   ArrowUp,
+  ArrowUpFromLine,
   Check,
   ListFilter,
   Search,
@@ -27,6 +29,7 @@ import { InlineMark } from "../enquiries/decided";
 import { dayOf } from "../enquiries/shared";
 import { Moving } from "@/components/still";
 import { PetLink } from "@/components/app/pet-link";
+import { Face } from "./rack";
 
 type Data = FunctionReturnType<typeof api.rooms.table>;
 type Stay = Data["stays"][number];
@@ -49,14 +52,14 @@ const COLUMNS: {
   sort?: SortKey;
   className?: string;
 }[] = [
-  { key: "pet", label: "Pet", sort: "pet", className: "w-[16%]" },
-  { key: "owner", label: "Owner", sort: "owner", className: "w-[14%]" },
+  { key: "pet", label: "Pet", sort: "pet", className: "w-[18%]" },
+  { key: "owner", label: "Parent", sort: "owner", className: "w-[14%]" },
   { key: "phone", label: "Phone", className: "w-[136px]" },
   { key: "service", label: "Service", className: "w-[9%]" },
   { key: "in", label: "Check-in", sort: "checkIn", className: "w-[9%]" },
   { key: "out", label: "Check-out", sort: "checkOut", className: "w-[9%]" },
   { key: "kennel", label: "Kennel", className: "w-[9%]" },
-  { key: "status", label: "Status", className: "w-[21%]" },
+  { key: "status", label: "Status", className: "w-[19%]" },
 ];
 
 const STATUS_LABEL: Record<string, string> = {
@@ -107,6 +110,37 @@ const length = (s: Stay) => {
   return `${n} ${s.unit === "night" ? (n === 1 ? "night" : "nights") : n === 1 ? "day" : "days"}`;
 };
 
+// Dog or cat, each in its own colour, for the row's left edge and tag.
+const KIND: Record<string, { label: string; edge: string; tag: string }> = {
+  dog: {
+    label: "Dog",
+    edge: "bg-sunflower",
+    tag: "bg-sunflower/15 text-sunflower",
+  },
+  cat: {
+    label: "Cat",
+    edge: "bg-[#6cc4d8]",
+    tag: "bg-[#6cc4d8]/15 text-[#6cc4d8]",
+  },
+};
+
+/** "Arrives today", "Leaves tomorrow", "Leaves in 3 days", or the length. */
+const soon = (day: string, verb: string) => {
+  const d = diffDays(today(), day);
+  if (d === 0) return `${verb} today`;
+  if (d === 1) return `${verb} tomorrow`;
+  if (d > 1 && d < 7) return `${verb} in ${d} days`;
+  if (d < 0) return -d === 1 ? "Was due yesterday" : `Was due ${-d} days ago`;
+  return `In ${d} days`;
+};
+
+/** How far through the stay they are today, 0 to 100. */
+const through = (s: Stay) => {
+  const all = Math.max(1, diffDays(s.checkIn, s.checkOut));
+  const done = Math.min(all, Math.max(0, diffDays(s.checkIn, today())));
+  return Math.round((done / all) * 100);
+};
+
 /** Every booking as a list, one row per pet. Same look as Leads. */
 const STATUS_ORDER: Record<string, number> = {
   booked: 0,
@@ -125,12 +159,26 @@ export function BookingsTable({
   /** Which stays this table covers. Lounge leaves out "Went home"; Customers shows only those. */
   statuses?: Status[];
 }) {
-  const [filter, setFilter] = useState<Filter>("all");
+  // With a set list (Lounge: Booked and Here) there's no "All": it opens on
+  // the first one and you switch between them.
+  const [filter, setFilter] = useState<Filter>(
+    statuses && statuses.length > 1 ? statuses[0] : "all",
+  );
   const [search, setSearch] = useState("");
-  const [sort, setSort] = useState<{ key: SortKey; desc: boolean }>({
+  // `picked` is false until someone sorts a column themselves.
+  const [sort, setSortRaw] = useState<{
+    key: SortKey;
+    desc: boolean;
+    picked?: boolean;
+  }>({
     key: "checkIn",
     desc: true,
   });
+  const setSort: typeof setSortRaw = (next) =>
+    setSortRaw((s) => ({
+      ...(typeof next === "function" ? next(s) : next),
+      picked: true,
+    }));
 
   // Sheets-style column filters: the values someone has unticked, per column.
   const [hidden, setHidden] = useState<Record<string, string[]>>({});
@@ -141,8 +189,8 @@ export function BookingsTable({
   const chips =
     statuses && statuses.length === 1
       ? []
-      : FILTERS.filter(
-          (f) => f.value === "all" || !statuses || statuses.includes(f.value),
+      : FILTERS.filter((f) =>
+          !statuses ? true : f.value !== "all" && statuses.includes(f.value),
         );
   const roomName = new Map(data?.rooms.map((r) => [r._id, r.name]));
   const kennelOf = (s: Stay) =>
@@ -171,6 +219,10 @@ export function BookingsTable({
       const group =
         (STATUS_ORDER[a.status] ?? 9) - (STATUS_ORDER[b.status] ?? 9);
       if (group) return group;
+      // Left alone, Booked lists who's arriving soonest at the top: those
+      // due in today (or late) first, then the next arrivals in date order.
+      if (!sort.picked && a.status === "booked")
+        return a.checkIn.localeCompare(b.checkIn) || a.bookedAt - b.bookedAt;
       const dir = sort.desc ? -1 : 1;
       switch (sort.key) {
         case "pet":
@@ -259,22 +311,22 @@ export function BookingsTable({
           <input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search pet, owner or phone"
-            className="h-9 w-64 rounded-lg border border-line bg-surface pr-3 pl-9 text-[13.5px] text-ink outline-none placeholder:text-[#6b7590] focus:border-sunflower/70"
+            placeholder="Search pet, parent or phone"
+            className="h-9 w-64 rounded-lg border border-line bg-surface pr-3 pl-9 text-[13.5px] text-ink outline-none placeholder:text-[#6b6b73] focus:border-sunflower/70"
           />
         </label>
       </div>
 
-      <div className="mt-4 overflow-x-auto rounded-2xl border border-line">
+      <div className="mt-5 overflow-x-auto rounded-2xl border border-line/70 bg-surface/30">
         <table className="stack-table w-full min-w-[1040px] table-fixed border-collapse text-left">
           <thead>
-            <tr className="border-b border-line">
+            <tr className="border-b border-line/70 bg-surface/60">
               {COLUMNS.map((c) => (
                 <th
                   key={c.key}
                   scope="col"
                   className={cn(
-                    "h-10 px-4 text-[12.5px] font-medium whitespace-nowrap text-ink-soft",
+                    "h-11 px-4 text-[12.5px] font-medium whitespace-nowrap text-ink-soft first:pl-5",
                     c.className,
                   )}
                 >
@@ -287,7 +339,12 @@ export function BookingsTable({
                       >
                         {c.label}
                         {sort.key === c.sort &&
-                          (sort.desc ? (
+                          // Booked, left alone, runs soonest first.
+                          ((
+                            sort.picked || filter !== "booked"
+                              ? sort.desc
+                              : false
+                          ) ? (
                             <ArrowDown className="size-3.5" />
                           ) : (
                             <ArrowUp className="size-3.5" />
@@ -319,9 +376,9 @@ export function BookingsTable({
           <tbody>
             {data === undefined ? (
               [0, 1, 2].map((i) => (
-                <tr key={i} className="border-b border-line last:border-0">
-                  <td colSpan={COLUMNS.length} className="px-4 py-3">
-                    <Shimmer className="h-6 rounded-md" />
+                <tr key={i} className="border-b border-line/60 last:border-0">
+                  <td colSpan={COLUMNS.length} className="px-5 py-4">
+                    <Shimmer className="h-8 rounded-lg" />
                   </td>
                 </tr>
               ))
@@ -364,7 +421,7 @@ function Row({
   kennel?: string;
   onOpen: () => void;
 }) {
-  const cell = "h-12 truncate px-4 text-[13.5px]";
+  const cell = "h-[60px] truncate px-4 text-[13.5px]";
   const gone = s.status === "cancelled";
   const checkIn = useMutation(api.bookings.checkIn);
   const [busy, setBusy] = useState(false);
@@ -398,20 +455,55 @@ function Row({
       layout="position"
       transition={{ layout: { duration: 0.45, ease: [0.22, 1, 0.36, 1] } }}
       onClick={onOpen}
-      className="cursor-pointer border-b border-line transition-colors last:border-0 hover:bg-surface"
+      className={cn(
+        "group cursor-pointer border-b border-line/60 transition-colors last:border-0 hover:bg-surface/80",
+        gone && "opacity-55",
+      )}
     >
-      <td className={cn(cell, gone ? "text-ink-soft" : "text-ink")}>
+      <td
+        className={cn(
+          cell,
+          "relative pl-5",
+          gone ? "text-ink-soft" : "text-ink",
+        )}
+      >
+        {/* Dog or cat at a glance: a coloured edge on the far left. */}
+        <span
+          aria-hidden
+          className={cn(
+            "absolute inset-y-2.5 left-0 w-[3px] rounded-r-full",
+            KIND[s.species]?.edge ?? "bg-line",
+          )}
+        />
         {/* The whole pet cell opens their profile; the rest of the row opens the stay. */}
-        <PetLink petId={s.petId} className="block truncate">
-          <span className="font-semibold">{s.petName}</span>
-          <span className="text-ink-soft">
-            {" "}
-            {s.breed ||
-              (s.species === "dog" ? "Dog" : s.species === "cat" ? "Cat" : "")}
+        <PetLink petId={s.petId} className="flex min-w-0 items-center gap-3">
+          <Face species={s.species} breed={s.breed} size={34} />
+          <span className="min-w-0 leading-tight">
+            <span
+              className={cn(
+                "block truncate font-semibold",
+                gone && "line-through decoration-ink-soft/60",
+              )}
+            >
+              {s.petName}
+            </span>
+            <span className="mt-1 flex min-w-0 items-center gap-1.5 text-[12px] text-ink-soft">
+              {KIND[s.species] && (
+                <span
+                  className={cn(
+                    "shrink-0 rounded px-1.5 py-px text-[10.5px] font-semibold",
+                    KIND[s.species].tag,
+                  )}
+                >
+                  {KIND[s.species].label}
+                </span>
+              )}
+              <span className="truncate">{s.breed}</span>
+            </span>
           </span>
         </PetLink>
       </td>
-      <td className={cn(cell, "text-ink")}>{s.owner}</td>
+      <td className={cn(cell, "font-medium text-ink")}>{s.owner}</td>
       <td
         className={cn(
           cell,
@@ -420,19 +512,77 @@ function Row({
       >
         {formatPhone(s.phone)}
       </td>
-      <td className={cn(cell, "text-ink")} title={length(s)}>
-        {s.service}
+      <td className={cell} title={length(s)}>
+        <span className="inline-flex h-6 items-center rounded-full border border-line px-2.5 text-[12px] text-ink">
+          {s.service}
+        </span>
       </td>
       <td className={cn(cell, "text-ink tabular-nums")}>
-        {dayMonth(s.checkIn)}
+        <span className="flex items-center gap-2">
+          <ArrowDownToLine
+            aria-hidden
+            className={cn(
+              "size-3.5 shrink-0",
+              s.status === "booked" ? "text-sunflower" : "text-lawn",
+            )}
+            strokeWidth={2}
+          />
+          <span className="leading-tight">
+            <span className="block">{dayMonth(s.checkIn)}</span>
+            <span className="mt-0.5 block text-[12px] text-ink-soft">
+              {s.status === "booked"
+                ? soon(s.checkIn, "Arrives")
+                : s.status === "cancelled"
+                  ? "Cancelled"
+                  : "Checked in"}
+            </span>
+          </span>
+        </span>
       </td>
       <td className={cn(cell, "text-ink tabular-nums")} title={length(s)}>
-        {dayMonth(s.checkOut)}
+        <span className="flex items-center gap-2">
+          <ArrowUpFromLine
+            aria-hidden
+            className={cn(
+              "size-3.5 shrink-0",
+              s.status === "checked_out" ? "text-ink-soft" : "text-terracotta",
+            )}
+            strokeWidth={2}
+          />
+          <span className="leading-tight">
+            <span className="block">{dayMonth(s.checkOut)}</span>
+            <span className="mt-0.5 block text-[12px] text-ink-soft">
+              {s.status === "checked_out"
+                ? "Went home"
+                : s.status === "checked_in"
+                  ? soon(s.checkOut, "Leaves")
+                  : length(s)}
+            </span>
+          </span>
+        </span>
+        {/* Here now: how far through the stay they are. */}
+        {s.status === "checked_in" && (
+          <span
+            aria-hidden
+            className="mt-1.5 ml-[22px] block h-[2px] w-16 overflow-hidden rounded-full bg-line/70"
+          >
+            <span
+              className="block h-full rounded-full bg-lawn"
+              style={{ width: `${through(s)}%` }}
+            />
+          </span>
+        )}
       </td>
-      <td className={cn(cell, kennel ? "text-ink" : "text-ink-soft/40")}>
-        {kennel ?? "None"}
+      <td className={cell}>
+        {kennel ? (
+          <span className="inline-flex h-6 items-center rounded-md bg-surface-2 px-2 text-[12px] font-semibold text-ink tabular-nums">
+            {kennel.replace(/^Kennel\s+/, "K").replace(/^Cat\s+/, "C")}
+          </span>
+        ) : (
+          <span className="text-[12.5px] text-ink-soft/45">Not set</span>
+        )}
       </td>
-      <td className="h-12 overflow-hidden pr-5 pl-4">
+      <td className="h-[60px] overflow-hidden pr-5 pl-4">
         {/* Room for the pill, the button and the tick with its words. */}
         <span className="flex items-center gap-3 whitespace-nowrap">
           <StatusPill status={s.status} />
@@ -449,7 +599,7 @@ function Row({
                 e.stopPropagation();
                 void act(() => checkIn({ bookingId: s.bookingId }), true);
               }}
-              className="h-7 shrink-0 cursor-pointer rounded-lg bg-sunflower px-2 text-[12px] font-semibold whitespace-nowrap text-black hover:brightness-110 disabled:opacity-60"
+              className="h-7 shrink-0 cursor-pointer rounded-full bg-sunflower px-3 text-[12px] font-semibold whitespace-nowrap text-black shadow-[0_4px_14px_-4px_rgba(242,194,48,0.55)] transition-[filter,transform] hover:brightness-110 active:scale-95 disabled:opacity-60"
             >
               Check in
             </button>
@@ -546,7 +696,7 @@ function ColumnFilter({
               value={find}
               onChange={(e) => setFind(e.target.value)}
               placeholder="Find"
-              className="h-8 w-full rounded-md border border-line bg-app pr-2 pl-8 text-[13px] text-ink outline-none placeholder:text-[#6b7590] focus:border-sunflower/70"
+              className="h-8 w-full rounded-md border border-line bg-app pr-2 pl-8 text-[13px] text-ink outline-none placeholder:text-[#6b6b73] focus:border-sunflower/70"
             />
           </label>
         )}

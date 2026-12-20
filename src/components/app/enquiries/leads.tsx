@@ -209,7 +209,7 @@ export function Leads() {
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Name, pet, phone, breed"
-              className="h-9 w-56 rounded-lg border border-line bg-surface pr-3 pl-9 text-[13.5px] text-ink outline-none placeholder:text-[#6b7590] focus:border-sunflower/70"
+              className="h-9 w-56 rounded-lg border border-line bg-surface pr-3 pl-9 text-[13.5px] text-ink outline-none placeholder:text-[#6b6b73] focus:border-sunflower/70"
             />
           </label>
         </div>
@@ -371,12 +371,14 @@ function Row({ e, onOpen }: { e: Lead; onOpen: () => void }) {
         )}
         title={e.visitStatus === "pending" ? "Waiting for approval" : undefined}
       >
-        {e.visitDate && e.visitTime ? (
+        {e.visitDate ? (
           <>
             {e.visitStatus === "pending" && (
               <span className="mr-1.5 inline-block size-1.5 rounded-full bg-sunflower align-middle" />
             )}
-            {`${dayMonth(e.visitDate)}, ${timeLabel(e.visitTime)}`}
+            {e.visitTime
+              ? `${dayMonth(e.visitDate)}, ${timeLabel(e.visitTime)}`
+              : dayMonth(e.visitDate)}
           </>
         ) : (
           none

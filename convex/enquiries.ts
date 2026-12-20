@@ -208,8 +208,9 @@ function prepare(args: Fields) {
   if (c.visitTime && !/^([01]\d|2[0-3]):[0-5]\d$/.test(c.visitTime)) {
     throw new ConvexError("Bad visit time.");
   }
-  if (Boolean(c.visitDate) !== Boolean(c.visitTime)) {
-    throw new ConvexError("A visit needs both a day and a time.");
+  // The time is optional; a time with no day isn't.
+  if (c.visitTime && !c.visitDate) {
+    throw new ConvexError("Pick the day of the visit.");
   }
   if (c.note && c.note.length > 1000) {
     throw new ConvexError("That note is too long.");
@@ -232,15 +233,16 @@ function prepare(args: Fields) {
 }
 
 export const create = mutation({
-  args: fields,
-  handler: async (ctx, args) => {
+  // visited: they've already been to see the place, so it starts as Visited.
+  args: { ...fields, visited: v.optional(v.boolean()) },
+  handler: async (ctx, { visited, ...args }) => {
     const me = await requireStaff(ctx);
     const fields = prepare(args);
     return await ctx.db.insert("enquiries", {
       ...fields,
       // The team booked it themselves, so there's nothing to approve.
       visitStatus: fields.visitDate ? "confirmed" : undefined,
-      stage: "new",
+      stage: visited ? "visited" : "new",
       stageAt: Date.now(),
       createdBy: me.id,
     });

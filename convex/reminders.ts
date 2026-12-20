@@ -135,7 +135,8 @@ export const list = query({
         )
         .take(1500);
       for (const b of stays) {
-        if (b.status === "cancelled" || b.totalPaise === undefined) continue;
+        if (b.status === "cancelled" || b.unpaid || b.totalPaise === undefined)
+          continue;
         const after = b.status === "checked_out";
         const date = after ? b.checkOut : b.checkIn;
         if (!inWindow(date)) continue;

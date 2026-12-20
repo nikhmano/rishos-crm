@@ -1,8 +1,10 @@
 "use client";
 
+import { Ants, NEXT, keepFocus, scrollToNext } from "../next-ring";
 import {
   createContext,
   use,
+  useEffect,
   useState,
   type FormEvent,
   type ReactNode,
@@ -10,7 +12,7 @@ import {
 import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import type { DateRange } from "react-day-picker";
-import { Phone } from "lucide-react";
+import { CalendarDays, Phone } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
@@ -74,6 +76,12 @@ export const SOURCES: { value: Source; label: string }[] = [
   { value: "google_business", label: "Google My Business" },
   { value: "walk_in", label: "Walk In" },
   { value: "referral", label: "Referral" },
+];
+// What New enquiry offers: the leads typed in by hand. The rest come in
+// by themselves (website form, ads).
+const DESK_SOURCES: { value: Source; label: string }[] = [
+  { value: "walk_in", label: "Walk In" },
+  { value: "google_business", label: "Google My Business" },
 ];
 // Older choices: still shown on leads saved with them, never offered.
 const OLD_SOURCES: { value: Source; label: string }[] = [
@@ -348,19 +356,24 @@ type Form = {
   note: string;
 };
 
-function LeadForm({
+export function LeadForm({
   e,
   prefill,
   onDone,
   top,
   bottom,
+  inline = false,
 }: {
   e?: Lead;
   prefill?: Prefill;
   onDone: () => void;
   top?: ReactNode;
   bottom?: ReactNode;
+  /** Shown in a drop-down instead of the side panel: plain headings. */
+  inline?: boolean;
 }) {
+  const Title = inline ? "h2" : SheetTitle;
+  const Description = inline ? "p" : SheetDescription;
   const services = useQuery(api.services.list);
   const create = useMutation(api.enquiries.create);
   const update = useMutation(api.enquiries.update);
@@ -374,44 +387,87 @@ function LeadForm({
     serviceId: e?.serviceId,
     from: e?.from,
     to: e?.to,
-    // A new one is someone at the desk right now, so the visit is now.
-    visitDate: e ? e.visitDate : (prefill?.visitDate ?? today()),
-    visitTime: e ? e.visitTime : (prefill?.visitTime ?? nowSlot()),
-    // A lead typed in here is someone who walked in, unless changed.
-    source: e?.source ?? ("walk_in" as Source),
+    // Nothing picked for them: the team says when the visit is or was.
+    visitDate: e ? e.visitDate : prefill?.visitDate,
+    visitTime: e ? e.visitTime : prefill?.visitTime,
+    source: e?.source,
     note: e?.note ?? "",
   }));
   const [saving, setSaving] = useState(false);
-  // A walk-in's visit is filled with now. Anyone else gets asked when.
-  const [nowFilled, setNowFilled] = useState(!e && !prefill?.visitDate);
-  const pickSource = (source: Source) => {
-    if (e || prefill?.visitDate) return set("source", source);
-    if (source === "walk_in") {
-      setF((x) => ({ ...x, source, visitDate: today(), visitTime: nowSlot() }));
-      setNowFilled(true);
-    } else {
-      setF((x) =>
-        nowFilled
-          ? { ...x, source, visitDate: undefined, visitTime: undefined }
-          : { ...x, source },
-      );
-      setNowFilled(false);
-    }
+  // Have they been to see the place yet? Yes: when they came. No: when
+  // they're coming.
+  const [visited, setVisited] = useState<boolean | undefined>(() =>
+    e
+      ? e.stage === "visited" || (e.visitDate ? e.visitDate < today() : false)
+      : prefill?.visitDate
+        ? false
+        : undefined,
+  );
+  // After Yes: were they here just now, or on an earlier day? Earlier
+  // asks for the day and time; Now fills them in.
+  const [when, setWhen] = useState<"now" | "earlier" | undefined>(
+    e ? "earlier" : undefined,
+  );
+  const pickVisited = (yes: boolean) => {
+    if (yes === visited) return;
+    setVisited(yes);
+    setWhen(undefined);
+    setF((x) => ({ ...x, visitDate: undefined, visitTime: undefined }));
   };
+  const pickWhen = (w: "now" | "earlier") => {
+    if (w === when) return;
+    setWhen(w);
+    setF((x) =>
+      w === "now"
+        ? { ...x, visitDate: today(), visitTime: nowSlot() }
+        : { ...x, visitDate: undefined, visitTime: undefined },
+    );
+  };
+  const [petTyping, setPetTyping] = useState(false);
   const set = <K extends keyof Form>(k: K, v: Form[K]) =>
     setF((x) => ({ ...x, [k]: v }));
-  const visitHalf = Boolean(f.visitDate) !== Boolean(f.visitTime);
+  // The time is optional, but not without a day.
+  const visitHalf = Boolean(f.visitTime) && !f.visitDate;
   const ready =
     f.name.trim() !== "" &&
     f.phone.replace(/\D/g, "").length >= 7 &&
     f.source !== undefined &&
     !visitHalf &&
-    // New enquiries always say when they're coming.
-    (e !== undefined || Boolean(f.visitDate && f.visitTime)) &&
+    // New enquiries say whether they came, and when.
+    (e !== undefined || (visited !== undefined && Boolean(f.visitDate))) &&
     f.species !== undefined &&
-    f.petName.trim() !== "" &&
     f.breed.trim() !== "" &&
-    Boolean(f.from && f.to);
+    f.petName.trim() !== "";
+  // Service and dates are optional.
+
+  // The dotted ring sits on the one thing to fill in next, top to bottom,
+  // and the form scrolls it to the middle (same as Add booking).
+  // Only on a new one; editing an old enquiry isn't nagged.
+  const next = e
+    ? null
+    : // Both parent boxes share one ring, until the phone has 10 digits.
+      !f.name.trim() || f.phone.replace(/\D/g, "").length < 10
+      ? "parent"
+      : visited === undefined
+        ? "visited"
+        : visited && when === undefined
+          ? "when"
+          : !f.visitDate
+            ? "visit"
+            : !f.species
+              ? "species"
+              : !f.breed.trim()
+                ? "breed"
+                : // Stays on the pet's name while it's being typed.
+                  !f.petName.trim() || petTyping
+                  ? "pet"
+                  : null; // After the pet's name: no more rings.
+  useEffect(() => {
+    if (!next) return;
+    return scrollToNext();
+  }, [next]);
+  const ring = (k: typeof next) => (next === k ? NEXT : undefined);
+  const ants = (k: typeof next) => (next === k ? <Ants /> : null);
 
   const save = async (ev: FormEvent) => {
     ev.preventDefault();
@@ -436,10 +492,10 @@ function LeadForm({
         await update({ id: e._id, ...args });
         toast("Saved");
       } else {
-        await create(args);
+        await create({ ...args, visited: visited || undefined });
         toast(
-          f.visitDate && f.visitTime
-            ? `${f.name.trim()} is coming ${relativeDay(f.visitDate).toLowerCase()}, ${timeLabel(f.visitTime)}`
+          f.visitDate && !visited
+            ? `${f.name.trim()} is coming ${relativeDay(f.visitDate).toLowerCase()}${f.visitTime ? `, ${timeLabel(f.visitTime)}` : ""}`
             : `${f.name.trim()} added`,
         );
       }
@@ -452,25 +508,32 @@ function LeadForm({
   };
 
   return (
-    <form onSubmit={save} className="flex h-full min-h-0 flex-col">
+    <form
+      onSubmit={save}
+      onMouseDown={keepFocus}
+      // Tab hops between the typing boxes (the CRM blocks it elsewhere).
+      data-tab-boxes
+      className="flex h-full min-h-0 flex-col"
+    >
       <div className="px-6 pt-7 pb-6">
-        <SheetTitle className="font-heading text-[22px] font-semibold tracking-[-0.02em] text-ink">
+        <Title className="font-heading text-[22px] font-semibold tracking-[-0.02em] text-ink">
           {e ? e.name : "New enquiry"}
-        </SheetTitle>
-        <SheetDescription className="mt-1 text-[13.5px] text-ink-soft">
+        </Title>
+        <Description className="mt-1 text-[13.5px] text-ink-soft">
           {e
             ? `Asked ${askedWhen(e.askedAt ?? e._creationTime)}, via ${sourceLabel(e.source)}`
             : "Someone asked about a stay. Save who, which pet and when."}
-        </SheetDescription>
+        </Description>
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto">
         {top}
         <div className="grid gap-7 px-6 py-6">
-          <Group title="Owner">
-            <div className="grid gap-4 sm:grid-cols-2">
+          <Group title="Parent">
+            <div className={cn("grid gap-4 sm:grid-cols-2", ring("parent"))}>
+              {ants("parent")}
               <div>
-                <Label htmlFor="lead-name">Name</Label>
+                <Label htmlFor="lead-name">Parent&rsquo;s name</Label>
                 <input
                   id="lead-name"
                   className={field}
@@ -481,13 +544,19 @@ function LeadForm({
                 />
               </div>
               <div>
-                <Label htmlFor="lead-phone">Phone</Label>
+                <Label htmlFor="lead-phone">Parent&rsquo;s phone</Label>
                 <input
                   id="lead-phone"
                   className={cn(field, "tabular-nums")}
                   value={f.phone}
-                  onChange={(x) => set("phone", x.target.value)}
-                  inputMode="tel"
+                  // Digits only, and never more than 10. A pasted
+                  // +91 or 0 in front is dropped.
+                  onChange={(x) => {
+                    let d = x.target.value.replace(/\D/g, "");
+                    if (d.length > 10) d = d.replace(/^(91|0)/, "");
+                    set("phone", d.slice(0, 10));
+                  }}
+                  inputMode="numeric"
                   autoComplete="off"
                 />
               </div>
@@ -495,46 +564,87 @@ function LeadForm({
           </Group>
 
           <Group title="Visit">
-            <VisitField
-              date={f.visitDate}
-              time={f.visitTime}
-              onChange={(visitDate, visitTime) => {
-                setF((x) => ({ ...x, visitDate, visitTime }));
-                setNowFilled(false);
-              }}
-            />
+            <div className="grid gap-7">
+              <div className={ring("visited")}>
+                {ants("visited")}
+                <p className="mb-2 text-[13.5px] font-medium text-ink">
+                  Have they visited?
+                </p>
+                <Choice
+                  label="Have they visited?"
+                  value={
+                    visited === undefined ? undefined : visited ? "yes" : "no"
+                  }
+                  options={[
+                    { value: "yes", label: "Yes" },
+                    { value: "no", label: "No" },
+                  ]}
+                  onChange={(v) => pickVisited(v === "yes")}
+                />
+              </div>
+              {visited && (
+                <div className={ring("when")}>
+                  {ants("when")}
+                  <p className="mb-2 text-[13.5px] font-medium text-ink">
+                    When did they visit?
+                  </p>
+                  <Choice
+                    label="When did they visit?"
+                    value={when}
+                    options={[
+                      { value: "now", label: "Now" },
+                      { value: "earlier", label: "Previously" },
+                    ]}
+                    onChange={pickWhen}
+                  />
+                </div>
+              )}
+              {(visited === false || when === "earlier") && (
+                <div className={ring("visit")}>
+                  {ants("visit")}
+                  <p className="mb-2 text-[13.5px] font-medium text-ink">
+                    {visited ? "Which day and time?" : "When will they visit?"}
+                  </p>
+                  <VisitField
+                    date={f.visitDate}
+                    time={f.visitTime}
+                    clearable={false}
+                    timeOptional
+                    notBefore={visited ? undefined : today()}
+                    notAfter={visited ? today() : undefined}
+                    onChange={(visitDate, visitTime) =>
+                      setF((x) => ({ ...x, visitDate, visitTime }))
+                    }
+                  />
+                </div>
+              )}
+            </div>
           </Group>
 
           <Group title="Pet">
             <div className="grid gap-4">
-              <Choice
-                label="Dog or cat"
-                value={f.species}
-                options={[
-                  { value: "dog", label: "Dog" },
-                  { value: "cat", label: "Cat" },
-                ]}
-                // A dog breed makes no sense on a cat, so switching clears it.
-                onChange={(v) =>
-                  setF((x) => ({
-                    ...x,
-                    species: v,
-                    breed: v === x.species ? x.breed : "",
-                  }))
-                }
-              />
+              <div className={ring("species")}>
+                {ants("species")}
+                <Choice
+                  label="Dog or cat"
+                  value={f.species}
+                  options={[
+                    { value: "dog", label: "Dog" },
+                    { value: "cat", label: "Cat" },
+                  ]}
+                  // A dog breed makes no sense on a cat, so switching clears it.
+                  onChange={(v) =>
+                    setF((x) => ({
+                      ...x,
+                      species: v,
+                      breed: v === x.species ? x.breed : "",
+                    }))
+                  }
+                />
+              </div>
               <div className="grid gap-4 sm:grid-cols-2">
-                <div>
-                  <Label htmlFor="lead-pet">Pet&rsquo;s name</Label>
-                  <input
-                    id="lead-pet"
-                    className={field}
-                    value={f.petName}
-                    onChange={(x) => set("petName", x.target.value)}
-                    autoComplete="off"
-                  />
-                </div>
-                <div>
+                <div className={ring("breed")}>
+                  {ants("breed")}
                   <Label htmlFor="lead-breed">Breed</Label>
                   <BreedPicker
                     id="lead-breed"
@@ -543,43 +653,72 @@ function LeadForm({
                     onChange={(breed) => set("breed", breed)}
                   />
                 </div>
+                <div className={ring("pet")}>
+                  {ants("pet")}
+                  <Label htmlFor="lead-pet">Pet&rsquo;s name</Label>
+                  <input
+                    id="lead-pet"
+                    className={field}
+                    value={f.petName}
+                    onChange={(x) => set("petName", x.target.value)}
+                    onFocus={() => setPetTyping(true)}
+                    onBlur={() => setPetTyping(false)}
+                    autoComplete="off"
+                  />
+                </div>
               </div>
             </div>
           </Group>
 
-          <Group title="Stay they asked about">
+          <Group title="Service they're interested in">
             <div className="grid gap-4">
               {services && services.length > 0 && (
-                <Choice
-                  label="Service"
-                  value={f.serviceId}
-                  options={services.map((s) => ({
-                    value: s._id,
-                    label: s.name,
-                  }))}
-                  onChange={(v) => set("serviceId", v)}
-                />
+                <div>
+                  <p className="mb-2 text-[12.5px] text-ink-soft">
+                    Optional. Tap again to clear.
+                  </p>
+                  <Choice
+                    label="Service"
+                    value={f.serviceId}
+                    options={services.map((s) => ({
+                      value: s._id,
+                      label: s.name,
+                    }))}
+                    onChange={(v) =>
+                      set("serviceId", v === f.serviceId ? undefined : v)
+                    }
+                  />
+                </div>
               )}
-              <DatesField
-                from={f.from}
-                to={f.to}
-                optional={false}
-                onChange={(from, to) => setF((x) => ({ ...x, from, to }))}
-              />
+              <div>
+                <DatesField
+                  from={f.from}
+                  to={f.to}
+                  label="When they want to start"
+                  onChange={(from, to) => setF((x) => ({ ...x, from, to }))}
+                />
+              </div>
             </div>
           </Group>
 
-          <Group title="Heard about us from">
-            <Choice
-              label="Source"
-              value={f.source}
-              // The six, plus the lead's own older source so it isn't lost.
-              options={[
-                ...SOURCES,
-                ...OLD_SOURCES.filter((x) => x.value === f.source),
-              ]}
-              onChange={pickSource}
-            />
+          <Group title="Where did they come from?">
+            <div>
+              <Choice
+                label="Source"
+                value={f.source}
+                // Only the two typed in at the desk. Website, ads and the rest
+                // arrive by themselves. An old lead keeps its own source.
+                options={[
+                  ...DESK_SOURCES,
+                  ...[...SOURCES, ...OLD_SOURCES].filter(
+                    (x) =>
+                      x.value === f.source &&
+                      !DESK_SOURCES.some((d) => d.value === x.value),
+                  ),
+                ]}
+                onChange={(v) => set("source", v)}
+              />
+            </div>
           </Group>
 
           <div>
@@ -599,7 +738,7 @@ function LeadForm({
 
       <div className="flex items-center justify-end gap-2 border-t border-line px-6 py-4">
         {bottom}
-        <button type="button" onClick={onDone} className={quiet}>
+        <button data-cancel type="button" onClick={onDone} className={quiet}>
           Cancel
         </button>
         <button type="submit" disabled={!ready || saving} className={primary}>
@@ -653,13 +792,19 @@ export function VisitField({
   time,
   onChange,
   notBefore,
+  notAfter,
   clearable = true,
+  timeOptional = false,
 }: {
   date?: string;
   time?: string;
   onChange: (date?: string, time?: string) => void;
   /** Earliest day that can be picked, "YYYY-MM-DD". */
   notBefore?: string;
+  /** Latest day that can be picked, "YYYY-MM-DD". */
+  notAfter?: string;
+  /** Say so in the empty time box. */
+  timeOptional?: boolean;
   /** Show "No visit" to take the visit off. */
   clearable?: boolean;
 }) {
@@ -668,14 +813,19 @@ export function VisitField({
 
   return (
     <div className="grid gap-2">
-      <div className="grid grid-cols-[1fr_9rem] gap-3">
+      <div
+        className={cn(
+          "grid gap-3",
+          timeOptional ? "grid-cols-[1fr_11.5rem]" : "grid-cols-[1fr_9rem]",
+        )}
+      >
         <Popover open={dayOpen} onOpenChange={setDayOpen}>
           <PopoverTrigger
             aria-label="Visit day"
             className={cn(
               field,
               "flex cursor-pointer items-center text-left",
-              !date && "text-[#6b7590]",
+              !date && "text-[#6b6b73]",
             )}
           >
             {date ? shortDay(date) : "Day"}
@@ -692,7 +842,10 @@ export function VisitField({
                 setDayOpen(false);
               }}
               defaultMonth={date ? toDate(date) : undefined}
-              disabled={notBefore ? { before: toDate(notBefore) } : undefined}
+              disabled={[
+                ...(notBefore ? [{ before: toDate(notBefore) }] : []),
+                ...(notAfter ? [{ after: toDate(notAfter) }] : []),
+              ]}
               showOutsideDays={false}
               className="bg-transparent"
             />
@@ -704,10 +857,10 @@ export function VisitField({
             className={cn(
               field,
               "flex cursor-pointer items-center text-left tabular-nums",
-              !time && "text-[#6b7590]",
+              !time && "text-[#6b6b73]",
             )}
           >
-            {time ? timeLabel(time) : "Time"}
+            {time ? timeLabel(time) : timeOptional ? "Time (optional)" : "Time"}
           </PopoverTrigger>
           <PopoverContent
             align="end"
@@ -758,6 +911,11 @@ export function VisitField({
  * The stay dates they asked about. Two clicks: the first sets the start, the
  * range follows the pointer, the second sets the end.
  */
+const chip =
+  "h-10 cursor-pointer rounded-xl border px-4 text-[14px] font-medium transition-colors";
+const chipOn = "border-sunflower/70 bg-sunflower/[0.08] text-sunflower";
+const chipOff = "border-line bg-surface text-ink hover:bg-surface-2";
+
 export function DatesField({
   from,
   to,
@@ -766,7 +924,11 @@ export function DatesField({
   label = "Dates",
   placeholder = "Pick the dates they asked about",
   optional = true,
+  quick,
 }: {
+  /** Shortcut days (Today, Tomorrow) on one row with a Custom button that
+   *  opens the calendar, instead of one big field. */
+  quick?: { label: string; day: string; onPick: () => void }[];
   from?: string;
   to?: string;
   onChange: (from?: string, to?: string) => void;
@@ -776,6 +938,9 @@ export function DatesField({
   optional?: boolean;
 }) {
   const [open, setOpen] = useState(false);
+  // Which of Today, Tomorrow or Custom was used last: only that one lights
+  // up, even when custom dates happen to start today or tomorrow.
+  const [via, setVia] = useState<string | null>(null);
   const [anchor, setAnchor] = useState<Date | null>(null);
   const [hover, setHover] = useState<Date | null>(null);
   const span = (a: Date, b: Date): DateRange =>
@@ -794,12 +959,18 @@ export function DatesField({
       return;
     }
     const r = span(anchor, day);
+    setVia("custom");
     onChange(toIso(r.from!), toIso(r.to!));
     setAnchor(null);
     setOpen(false);
   };
 
   const nights = from && to ? diffDays(from, to) : 0;
+  // Nothing clicked yet (dates came in already set): go by the start day.
+  const lit =
+    via ??
+    quick?.find((c) => c.day === from)?.label ??
+    (from ? "custom" : null);
   const text = from
     ? `${datesText(from, to)}${nights > 0 ? `, ${nights} ${nights === 1 ? "night" : "nights"}` : ""}`
     : undefined;
@@ -814,15 +985,43 @@ export function DatesField({
           setAnchor(null);
         }}
       >
-        <PopoverTrigger
-          className={cn(
-            field,
-            "flex cursor-pointer items-center text-left",
-            !text && "text-[#6b7590]",
-          )}
-        >
-          {text ?? placeholder}
-        </PopoverTrigger>
+        {quick ? (
+          <div className="flex flex-wrap items-center gap-2">
+            {quick.map((c) => (
+              <button
+                key={c.label}
+                type="button"
+                onClick={() => {
+                  setVia(c.label);
+                  c.onPick();
+                }}
+                className={cn(chip, from && lit === c.label ? chipOn : chipOff)}
+              >
+                {c.label}
+              </button>
+            ))}
+            <PopoverTrigger
+              className={cn(
+                chip,
+                "inline-flex items-center gap-2",
+                from && lit === "custom" ? chipOn : chipOff,
+              )}
+            >
+              <CalendarDays className="size-4" />
+              {from && lit === "custom" ? text : "Custom"}
+            </PopoverTrigger>
+          </div>
+        ) : (
+          <PopoverTrigger
+            className={cn(
+              field,
+              "flex cursor-pointer items-center text-left",
+              !text && "text-[#6b6b73]",
+            )}
+          >
+            {text ?? placeholder}
+          </PopoverTrigger>
+        )}
         <PopoverContent
           align="start"
           className={cn("w-auto border border-line bg-surface p-3", unroll)}
@@ -845,6 +1044,7 @@ export function DatesField({
                 type="button"
                 onClick={() => {
                   onChange(undefined, undefined);
+                  setVia(null);
                   setOpen(false);
                 }}
                 className="h-9 cursor-pointer rounded-lg px-3 text-[13.5px] font-medium text-ink-soft hover:bg-surface-2 hover:text-ink"

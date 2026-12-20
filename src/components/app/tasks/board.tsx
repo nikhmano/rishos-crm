@@ -5,10 +5,22 @@ import { useMutation, useQuery } from "convex/react";
 import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "@/convex/_generated/api";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Sheet, SheetContent } from "@/components/ui/sheet";
 import { errorText } from "@/lib/convex-error";
-import { addDays, dayMonth, longDay, relativeDay, today as todayIso } from "@/lib/day";
+import {
+  addDays,
+  dayMonth,
+  longDay,
+  relativeDay,
+  today as todayIso,
+} from "@/lib/day";
 import { staff } from "@/lib/staff";
 import { cn } from "@/lib/utils";
 import { outline, primary, unroll } from "../enquiries/shared";
@@ -16,16 +28,28 @@ import { Shimmer } from "../kit";
 import { useMe } from "../me";
 import { AddTask } from "./add-task";
 import { PetCareCard, TaskCard } from "./cards";
-import { type Board, COLUMNS, type Status, type Stay, type Task, moveInstantly, progress } from "./shared";
+import {
+  type Board,
+  COLUMNS,
+  type Status,
+  type Stay,
+  type Task,
+  moveInstantly,
+  progress,
+} from "./shared";
 
 type Filter = "pet" | "facility";
 
 function dayLabel(date: string, today: string) {
   const rel = relativeDay(date, today);
-  return ["Today", "Tomorrow", "Yesterday"].includes(rel) ? `${rel}, ${dayMonth(date)}` : longDay(date);
+  return ["Today", "Tomorrow", "Yesterday"].includes(rel)
+    ? `${rel}, ${dayMonth(date)}`
+    : longDay(date);
 }
 
-type Item = { kind: "stay"; stay: Stay; status: Status } | { kind: "task"; task: Task; status: Status };
+type Item =
+  | { kind: "stay"; stay: Stay; status: Status }
+  | { kind: "task"; task: Task; status: Status };
 
 /** One board, two pages: Pet care (rounds and pet jobs) and Facility tasks. */
 export function Tasks({ kind: filter }: { kind: Filter }) {
@@ -43,24 +67,34 @@ export function Tasks({ kind: filter }: { kind: Filter }) {
   if (fresh !== undefined && fresh !== last) setLast(fresh);
   const data = fresh ?? last;
 
-  const setStatus = useMutation(api.tasks.setStatus).withOptimisticUpdate(moveInstantly(me, date, today));
+  const setStatus = useMutation(api.tasks.setStatus).withOptimisticUpdate(
+    moveInstantly(me, date, today),
+  );
   const remove = useMutation(api.tasks.remove);
   const create = useMutation(api.tasks.create);
 
   const petName = new Map<string, string>();
-  for (const s of data?.stays ?? []) for (const p of s.pets) petName.set(p._id, p.name);
+  for (const s of data?.stays ?? [])
+    for (const p of s.pets) petName.set(p._id, p.name);
 
   const items: Item[] = [];
   if (data) {
     for (const t of [...data.tasks].sort(
-      (a, b) => (a.time ?? "99").localeCompare(b.time ?? "99") || a._creationTime - b._creationTime,
+      (a, b) =>
+        (a.time ?? "99").localeCompare(b.time ?? "99") ||
+        a._creationTime - b._creationTime,
     )) {
       if (t.kind !== filter) continue;
       if (who !== "anyone" && t.assignee && t.assignee !== who) continue;
       items.push({ kind: "task", task: t, status: t.status });
     }
     if (filter !== "facility") {
-      for (const s of data.stays) items.push({ kind: "stay", stay: s, status: progress(s, data.logs).status });
+      for (const s of data.stays)
+        items.push({
+          kind: "stay",
+          stay: s,
+          status: progress(s, data.logs).status,
+        });
     }
   }
 
@@ -92,10 +126,15 @@ export function Tasks({ kind: filter }: { kind: Filter }) {
     setOver(null);
     const task = data?.tasks.find((t) => t._id === id);
     if (!task || task.status === status) return;
-    void setStatus({ taskId: task._id, status }).catch((err) => toast.error(errorText(err)));
+    void setStatus({ taskId: task._id, status }).catch((err) =>
+      toast.error(errorText(err)),
+    );
   }
 
-  const whoOptions = [{ value: "anyone", label: "Anyone" }, ...staff.map((s) => ({ value: s.id, label: s.name }))];
+  const whoOptions = [
+    { value: "anyone", label: "Anyone" },
+    ...staff.map((s) => ({ value: s.id, label: s.name })),
+  ];
 
   return (
     <main className="animate-in fade-in mx-auto flex md:h-[calc(100dvh-var(--top-bar))] w-full max-w-[1120px] flex-col px-5 pt-8 pb-6 duration-500 sm:px-8 lg:pt-10">
@@ -107,7 +146,12 @@ export function Tasks({ kind: filter }: { kind: Filter }) {
             </h1>
           </div>
           <div className="flex items-center gap-1">
-            <button type="button" onClick={() => setDate(today)} disabled={date === today} className={cn(outline, "mr-1")}>
+            <button
+              type="button"
+              onClick={() => setDate(today)}
+              disabled={date === today}
+              className={cn(outline, "mr-1")}
+            >
               Today
             </button>
             <button
@@ -126,7 +170,10 @@ export function Tasks({ kind: filter }: { kind: Filter }) {
             >
               <ChevronRight className="size-[18px]" />
             </button>
-            <p className="ml-2 w-[210px] min-w-0 max-sm:w-auto max-sm:flex-1 truncate text-[14.5px] text-ink" aria-live="polite">
+            <p
+              className="ml-2 w-[210px] min-w-0 max-sm:w-auto max-sm:flex-1 truncate text-[14.5px] text-ink"
+              aria-live="polite"
+            >
               {dayLabel(date, today)}
             </p>
           </div>
@@ -147,14 +194,21 @@ export function Tasks({ kind: filter }: { kind: Filter }) {
       <div className="mt-6 flex flex-wrap items-center justify-end gap-3">
         <div className="flex items-center gap-2">
           <span className="text-[13.5px] text-ink-soft">Assigned to</span>
-          <Select items={whoOptions} value={who} onValueChange={(v) => v && setWho(v)}>
+          <Select
+            items={whoOptions}
+            value={who}
+            onValueChange={(v) => v && setWho(v)}
+          >
             <SelectTrigger
               aria-label="Assigned to"
               className="h-9 w-36 justify-between rounded-lg border-line bg-transparent px-3 text-[13.5px] text-ink dark:bg-transparent"
             >
               <SelectValue />
             </SelectTrigger>
-            <SelectContent alignItemWithTrigger={false} className={cn("max-h-72 border border-line bg-surface", unroll)}>
+            <SelectContent
+              alignItemWithTrigger={false}
+              className={cn("max-h-72 border border-line bg-surface", unroll)}
+            >
               {whoOptions.map((o) => (
                 <SelectItem key={o.value} value={o.value}>
                   {o.label}
@@ -173,13 +227,15 @@ export function Tasks({ kind: filter }: { kind: Filter }) {
               key={col.value}
               aria-label={col.label}
               onDragOver={(e) => {
-                if (!e.dataTransfer.types.includes("application/x-task")) return;
+                if (!e.dataTransfer.types.includes("application/x-task"))
+                  return;
                 e.preventDefault();
                 e.dataTransfer.dropEffect = "move";
                 if (over !== col.value) setOver(col.value);
               }}
               onDragLeave={(e) => {
-                if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver(null);
+                if (!e.currentTarget.contains(e.relatedTarget as Node | null))
+                  setOver(null);
               }}
               onDrop={(e) => {
                 e.preventDefault();
@@ -194,11 +250,17 @@ export function Tasks({ kind: filter }: { kind: Filter }) {
                 <span
                   className={cn(
                     "size-2 rounded-full",
-                    col.value === "todo" ? "bg-ink-soft" : col.value === "doing" ? "bg-sunflower" : "bg-lawn",
+                    col.value === "todo"
+                      ? "bg-ink-soft"
+                      : col.value === "doing"
+                        ? "bg-sunflower"
+                        : "bg-lawn",
                   )}
                 />
                 {col.label}
-                <span className="text-[13px] font-medium text-ink-soft tabular-nums">{data ? mine.length : ""}</span>
+                <span className="text-[13px] font-medium text-ink-soft tabular-nums">
+                  {data ? mine.length : ""}
+                </span>
               </h2>
               <div className="grid content-start gap-3 px-3 pb-3 md:min-h-0 md:flex-1 md:overflow-y-auto md:[scrollbar-gutter:stable]">
                 {!data ? (
@@ -208,17 +270,27 @@ export function Tasks({ kind: filter }: { kind: Filter }) {
                   </>
                 ) : mine.length === 0 ? (
                   <p className="px-1 pt-1 text-[13px] text-ink-soft">
-                    {col.value === "done" ? "Nothing done yet." : "Nothing here."}
+                    {col.value === "done"
+                      ? "Nothing done yet."
+                      : "Nothing here."}
                   </p>
                 ) : (
                   mine.map((i) =>
                     i.kind === "stay" ? (
-                      <PetCareCard key={i.stay._id} stay={i.stay} logs={data.logs} date={date} today={today} />
+                      <PetCareCard
+                        key={i.stay._id}
+                        stay={i.stay}
+                        logs={data.logs}
+                        date={date}
+                        today={today}
+                      />
                     ) : (
                       <TaskCard
                         key={i.task._id}
                         task={i.task}
-                        petName={i.task.petId ? petName.get(i.task.petId) : undefined}
+                        petName={
+                          i.task.petId ? petName.get(i.task.petId) : undefined
+                        }
                         date={date}
                         today={today}
                         onDelete={onDelete}
@@ -233,8 +305,17 @@ export function Tasks({ kind: filter }: { kind: Filter }) {
       </div>
 
       <Sheet open={adding} onOpenChange={setAdding}>
-        <SheetContent side="right" className="w-full gap-0 border-line bg-app p-0 data-[side=right]:sm:max-w-[440px]">
-          <AddTask key={opened} kind={filter} date={date} stays={data?.stays ?? []} onDone={() => setAdding(false)} />
+        <SheetContent
+          side="right"
+          className="w-full gap-0 border-line bg-app p-0 data-[side=right]:sm:max-w-[440px]"
+        >
+          <AddTask
+            key={opened}
+            kind={filter}
+            date={date}
+            stays={data?.stays ?? []}
+            onDone={() => setAdding(false)}
+          />
         </SheetContent>
       </Sheet>
     </main>

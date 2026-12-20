@@ -18,6 +18,76 @@ async function petsOf(ctx: QueryCtx, customerId: Id<"customers">) {
     .take(30);
 }
 
+/** Typing slips: letters swapped, missed or extra cost one each. */
+function slips(a: string, b: string) {
+  const d = Array.from({ length: a.length + 1 }, (_, i) =>
+    Array.from({ length: b.length + 1 }, (_, j) =>
+      i === 0 ? j : j === 0 ? i : 0,
+    ),
+  );
+  for (let i = 1; i <= a.length; i++) {
+    for (let j = 1; j <= b.length; j++) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      d[i][j] = Math.min(
+        d[i - 1][j] + 1,
+        d[i][j - 1] + 1,
+        d[i - 1][j - 1] + cost,
+      );
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1])
+        d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1);
+    }
+  }
+  return d[a.length][b.length];
+}
+
+/** How close a typed word is to a name: its nearest word, or its start. */
+function closeness(typed: string, name: string) {
+  let best = Infinity;
+  for (const w of name.toLowerCase().split(/\s+/).filter(Boolean)) {
+    best = Math.min(
+      best,
+      slips(typed, w),
+      slips(typed, w.slice(0, typed.length)),
+    );
+  }
+  return best;
+}
+
+/**
+ * When a search finds nobody, the owner whose name (or pet's name) is
+ * nearest to what was typed, allowing for a slip or two.
+ */
+export const guess = query({
+  args: { q: v.string() },
+  handler: async (ctx, { q }) => {
+    await requireStaff(ctx);
+    const typed = q.trim().toLowerCase();
+    // Too short to guess from, or a phone number.
+    if (typed.length < 3 || /\d/.test(typed)) return null;
+    const allowed = typed.length <= 4 ? 1 : 2;
+    let best: { id: Id<"customers">; slips: number; said: string } | null =
+      null;
+    const consider = (id: Id<"customers">, name: string) => {
+      const n = closeness(typed, name);
+      if (n <= allowed && (!best || n < best.slips))
+        best = { id, slips: n, said: name };
+    };
+    for (const c of await ctx.db.query("customers").take(3000))
+      consider(c._id, c.name);
+    for (const p of await ctx.db.query("pets").take(5000)) {
+      if (!p.archived) consider(p.customerId, p.name);
+    }
+    const found = best as { id: Id<"customers">; said: string } | null;
+    if (!found) return null;
+    const c = await ctx.db.get("customers", found.id);
+    if (!c) return null;
+    return {
+      said: found.said,
+      owner: { ...c, pets: await petsOf(ctx, c._id) },
+    };
+  },
+});
+
 /** Owners matching a name, a pet's name or part of a phone number. Empty = newest. */
 export const search = query({
   args: { q: v.string() },
@@ -94,18 +164,23 @@ export const get = query({
       .take(50);
     const services = new Map<string, Doc<"services"> | null>();
     const rows = await Promise.all(
-      bookings.map(async (b) => {
-        if (!services.has(b.serviceId)) {
-          services.set(b.serviceId, await ctx.db.get("services", b.serviceId));
-        }
-        return withoutMoney(me, {
-          ...b,
-          serviceName: services.get(b.serviceId)?.name ?? "Stay",
-          petNames: b.petIds.map(
-            (id) => pets.find((p) => p._id === id)?.name ?? "Old pet",
-          ),
-        });
-      }),
+      bookings
+        .filter((b) => !b.unpaid)
+        .map(async (b) => {
+          if (!services.has(b.serviceId)) {
+            services.set(
+              b.serviceId,
+              await ctx.db.get("services", b.serviceId),
+            );
+          }
+          return withoutMoney(me, {
+            ...b,
+            serviceName: services.get(b.serviceId)?.name ?? "Stay",
+            petNames: b.petIds.map(
+              (id) => pets.find((p) => p._id === id)?.name ?? "Old pet",
+            ),
+          });
+        }),
     );
     rows.sort((a, b) => (a.checkIn < b.checkIn ? 1 : -1));
     return { customer, pets, bookings: rows };
@@ -247,7 +322,7 @@ export const pets = query({
       .order("desc")
       .take(2000);
     for (const b of bookings) {
-      if (b.status === "cancelled") continue;
+      if (b.status === "cancelled" || b.unpaid) continue;
       for (const id of b.petIds) {
         const s = stays.get(id) ?? { count: 0 };
         s.count += 1;
@@ -333,5 +408,82 @@ export const pets = query({
       });
     }
     return rows;
+  },
+});
+
+/**
+ * A loyalty discount for Add booking: 10% for someone new, rising with each
+ * finished stay to 20% for regulars (10 or more).
+ */
+export const loyalty = query({
+  args: { customerId: v.optional(v.id("customers")) },
+  handler: async (ctx, { customerId }) => {
+    await requireStaff(ctx);
+    if (!customerId) return { visits: 0, percent: 10 };
+    const past = await ctx.db
+      .query("bookings")
+      .withIndex("by_customer", (q) => q.eq("customerId", customerId))
+      .take(500);
+    const visits = past.filter((b) => b.status === "checked_out").length;
+    const percent =
+      visits >= 10
+        ? 20
+        : visits >= 7
+          ? 18
+          : visits >= 4
+            ? 15
+            : visits >= 2
+              ? 12
+              : 10;
+    return { visits, percent };
+  },
+});
+
+/**
+ * Every dated thing per pet, for the Customers search: each stay (service
+ * and dates), each add-on (a groom, a swim) and each vaccine given. Lets
+ * "boarding on 13 Sep" or "rabies in March" find the right pets.
+ */
+export const history = query({
+  args: {},
+  handler: async (ctx) => {
+    await requireAdmin(ctx);
+    const serviceName = new Map(
+      (await ctx.db.query("services").take(100)).map((x) => [x._id, x.name]),
+    );
+    const out: Record<
+      string,
+      {
+        stays: { service: string; from: string; to: string }[];
+        extras: { name: string; date: string }[];
+        shots: { vaccine: string; on: string }[];
+      }
+    > = {};
+    const of = (id: string) =>
+      (out[id] ??= { stays: [], extras: [], shots: [] });
+    const bookings = await ctx.db
+      .query("bookings")
+      .withIndex("by_checkIn")
+      .order("desc")
+      .take(4000);
+    for (const b of bookings) {
+      if (b.status === "cancelled" || b.unpaid) continue;
+      const service = serviceName.get(b.serviceId) ?? "";
+      for (const id of b.petIds)
+        of(id).stays.push({ service, from: b.checkIn, to: b.checkOut });
+      for (const x of b.extras ?? []) {
+        if (x.amountPaise < 0) continue; // offer lines
+        for (const id of x.petId ? [x.petId] : b.petIds)
+          of(id).extras.push({ name: x.name, date: x.date });
+      }
+    }
+    for (const v of await ctx.db.query("vaccinations").take(4000))
+      if (v.givenOn)
+        of(v.petId).shots.push({ vaccine: v.vaccine, on: v.givenOn });
+    for (const v of await ctx.db.query("vaccineVisits").take(4000))
+      // A given visit usually saved a vaccination already; count it once.
+      if (v.petId && v.status === "given" && !v.shotId)
+        of(v.petId).shots.push({ vaccine: v.vaccine, on: v.date });
+    return out;
   },
 });

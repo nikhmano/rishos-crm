@@ -11,7 +11,12 @@ import { clockTime } from "@/lib/day";
 import { cn } from "@/lib/utils";
 import { primary } from "../app/enquiries/shared";
 import { Shimmer } from "../app/kit";
-import { SheetForm, useRecently, type SheetPatch, type SheetView } from "./form";
+import {
+  SheetForm,
+  useRecently,
+  type SheetPatch,
+  type SheetView,
+} from "./form";
 
 /** The pet parent's side: their private link, no sign-in. */
 export function ParentSheet() {
@@ -22,7 +27,9 @@ export function ParentSheet() {
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(0);
   const [sending, setSending] = useState(false);
-  const teamHere = useRecently(data?.sheet.editedBy === "team" ? data.sheet.editedAt : undefined);
+  const teamHere = useRecently(
+    data?.sheet.editedBy === "team" ? data.sheet.editedAt : undefined,
+  );
 
   const onSave = async (patch: SheetPatch) => {
     setPending((n) => n + 1);
@@ -114,16 +121,19 @@ function Filled({
       </h1>
       {s.signedAt ? (
         <p className="mt-3 max-w-[60ch] text-[15.5px] leading-relaxed text-ink-soft">
-          Thanks {first}. Our team has checked {name} in and signed this off. Call us if anything needs changing.
+          Thanks {first}. Our team has checked {name} in and signed this off.
+          Call us if anything needs changing.
         </p>
       ) : s.parentSentAt ? (
         <p className="mt-3 flex max-w-[60ch] items-start gap-2 text-[15.5px] leading-relaxed text-lawn">
           <Check className="mt-1 size-4 shrink-0" strokeWidth={2.5} />
-          Sent at {clockTime(s.parentSentAt)}. Thank you, {first}. You can still change anything until we check {name} in.
+          Sent at {clockTime(s.parentSentAt)}. Thank you, {first}. You can still
+          change anything until we check {name} in.
         </p>
       ) : (
         <p className="mt-3 max-w-[60ch] text-[15.5px] leading-relaxed text-ink-soft">
-          Hi {first}, fill this in before you drop {name} off. It saves as you type, and our team sees it straight away.
+          Hi {first}, fill this in before you drop {name} off. It saves as you
+          type, and our team sees it straight away.
         </p>
       )}
 
@@ -154,7 +164,9 @@ function Filled({
       {data.parentCanEdit && (
         <div className="mt-12 flex flex-wrap items-center justify-between gap-4 border-t border-line pt-6">
           <p className="text-[13.5px] text-ink-soft">
-            {s.parentSentAt ? "Changed something? Send it again." : "Done? Let us know."}
+            {s.parentSentAt
+              ? "Changed something? Send it again."
+              : "Done? Let us know."}
           </p>
           <button
             type="button"
@@ -162,7 +174,11 @@ function Filled({
             disabled={sending}
             className={cn(primary, "h-12 px-6 text-[15px]")}
           >
-            {sending ? "Sending..." : s.parentSentAt ? "Send again" : "Send to Risho's Paw Lounge"}
+            {sending
+              ? "Sending..."
+              : s.parentSentAt
+                ? "Send again"
+                : "Send to Risho's Paw Lounge"}
           </button>
         </div>
       )}
@@ -178,7 +194,12 @@ function Gone() {
       </h1>
       <p className="mt-3 text-[15.5px] leading-relaxed text-ink-soft">
         It may be mistyped, or the form isn&rsquo;t open yet. Call us on{" "}
-        <a href="tel:+919900006817" className="text-ink underline underline-offset-4">99000 06817</a>{" "}
+        <a
+          href="tel:+919900006817"
+          className="text-ink underline underline-offset-4"
+        >
+          99000 06817
+        </a>{" "}
         and we&rsquo;ll send a fresh one.
       </p>
     </div>

@@ -6,7 +6,15 @@ import { useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { Check, ChevronRight, MessageCircle, Syringe } from "lucide-react";
 import { api } from "@/convex/_generated/api";
-import { clockTime, dayMonth, diffDays, greeting, relativeDay, shortDay, today } from "@/lib/day";
+import {
+  clockTime,
+  dayMonth,
+  diffDays,
+  greeting,
+  relativeDay,
+  shortDay,
+  today,
+} from "@/lib/day";
 import { cn } from "@/lib/utils";
 import { Feed } from "./feed";
 import { Heading, PetFace, Shimmer, ageText, joinNames } from "./bits";
@@ -61,8 +69,12 @@ export function ParentHome() {
       >
         <MessageCircle className="size-6 shrink-0" aria-hidden />
         <span className="min-w-0 flex-1">
-          <span className="block text-[16.5px] font-semibold">Chat with the team</span>
-          <span className="block text-[13.5px] opacity-75">Ask anything, see every photo and note.</span>
+          <span className="block text-[16.5px] font-semibold">
+            Chat with the team
+          </span>
+          <span className="block text-[13.5px] opacity-75">
+            Ask anything, see every photo and note.
+          </span>
         </span>
         <ChevronRight className="size-5 shrink-0" aria-hidden />
       </Link>
@@ -85,7 +97,9 @@ export function ParentHome() {
 }
 
 function PetRow({ pet, now }: { pet: Pet; now: string }) {
-  const facts = [pet.breed, pet.birthDate && ageText(pet.birthDate, now)].filter(Boolean).join(", ");
+  const facts = [pet.breed, pet.birthDate && ageText(pet.birthDate, now)]
+    .filter(Boolean)
+    .join(", ");
   return (
     <Link
       href={`/pet/${pet._id}`}
@@ -93,18 +107,29 @@ function PetRow({ pet, now }: { pet: Pet; now: string }) {
     >
       <PetFace name={pet.name} species={pet.species} size={52} />
       <div className="min-w-0 flex-1">
-        <p className="truncate text-[17px] font-semibold text-ink">{pet.name}</p>
+        <p className="truncate text-[17px] font-semibold text-ink">
+          {pet.name}
+        </p>
         {pet.stay ? (
           <p className="mt-0.5 flex items-center gap-1.5 text-[13.5px] text-ink-soft">
-            <span className="size-2 shrink-0 rounded-full bg-lawn" aria-hidden />
-            <span className="truncate">{pet.stay.checkOut <= now
+            <span
+              className="size-2 shrink-0 rounded-full bg-lawn"
+              aria-hidden
+            />
+            <span className="truncate">
+              {pet.stay.checkOut <= now
                 ? "Staying with us, going home today"
-                : `Staying with us till ${relativeDay(pet.stay.checkOut, now).replace("Tomorrow", "tomorrow")}`}</span>
+                : `Staying with us till ${relativeDay(pet.stay.checkOut, now).replace("Tomorrow", "tomorrow")}`}
+            </span>
           </p>
         ) : pet.nextStay ? (
           <p className="mt-0.5 truncate text-[13.5px] text-ink-soft">{`Coming to stay ${shortDay(pet.nextStay.checkIn)}`}</p>
         ) : (
-          facts && <p className="mt-0.5 truncate text-[13.5px] text-ink-soft">{facts}</p>
+          facts && (
+            <p className="mt-0.5 truncate text-[13.5px] text-ink-soft">
+              {facts}
+            </p>
+          )
         )}
         {pet.shotDue && <ShotLine shot={pet.shotDue} now={now} />}
       </div>
@@ -114,7 +139,13 @@ function PetRow({ pet, now }: { pet: Pet; now: string }) {
 }
 
 /** "Rabies shot due in 5 days", in amber, or "overdue" in terracotta. */
-function ShotLine({ shot, now }: { shot: { vaccine: string; dueOn: string }; now: string }) {
+function ShotLine({
+  shot,
+  now,
+}: {
+  shot: { vaccine: string; dueOn: string };
+  now: string;
+}) {
   const left = diffDays(now, shot.dueOn);
   const text =
     left < 0
@@ -125,7 +156,12 @@ function ShotLine({ shot, now }: { shot: { vaccine: string; dueOn: string }; now
           ? `${shot.vaccine} shot due tomorrow`
           : `${shot.vaccine} shot due ${dayMonth(shot.dueOn)}`;
   return (
-    <p className={cn("mt-1 flex items-center gap-1.5 text-[13px] font-medium", left < 0 ? "text-[#ff8a65]" : "text-sunflower")}>
+    <p
+      className={cn(
+        "mt-1 flex items-center gap-1.5 text-[13px] font-medium",
+        left < 0 ? "text-[#ff6369]" : "text-sunflower",
+      )}
+    >
       <Syringe className="size-3.5 shrink-0" aria-hidden />
       <span className="truncate">{text}</span>
     </p>
@@ -137,7 +173,11 @@ function TodayCare({ pet, solo }: { pet: Pet; solo: boolean }) {
   const done = pet.care.filter((c) => c.doneAt).length;
   return (
     <section className="mt-10">
-      <Heading aside={<span className="text-[13px] text-ink-soft tabular-nums">{`${done} of ${pet.care.length}`}</span>}>
+      <Heading
+        aside={
+          <span className="text-[13px] text-ink-soft tabular-nums">{`${done} of ${pet.care.length}`}</span>
+        }
+      >
         {solo ? "Today" : `${pet.name}'s day`}
       </Heading>
       <ul className="grid grid-cols-2 gap-2">
@@ -152,14 +192,18 @@ function TodayCare({ pet, solo }: { pet: Pet; solo: boolean }) {
             <span
               className={cn(
                 "grid size-6 shrink-0 place-items-center rounded-full transition-colors duration-500",
-                c.doneAt ? "bg-lawn text-white" : "border border-line bg-surface-2",
+                c.doneAt
+                  ? "bg-lawn text-white"
+                  : "border border-line bg-surface-2",
               )}
               aria-hidden
             >
               {c.doneAt && <Check className="size-3.5" strokeWidth={3} />}
             </span>
             <span className="min-w-0">
-              <span className="block truncate text-[14px] font-medium text-ink">{c.label}</span>
+              <span className="block truncate text-[14px] font-medium text-ink">
+                {c.label}
+              </span>
               <span className="block text-[12px] text-ink-soft tabular-nums">
                 {c.doneAt ? clockTime(c.doneAt) : "Not yet"}
               </span>

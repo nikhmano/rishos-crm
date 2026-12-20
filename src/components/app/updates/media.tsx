@@ -1,12 +1,24 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type ChangeEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ChangeEvent,
+} from "react";
 import { useMutation } from "convex/react";
 import { Camera, Images, Play, RotateCw, Video, X } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
-import { kindOf, prepare, sizeText, type MediaKind, type SentMedia } from "@/lib/media";
+import {
+  kindOf,
+  prepare,
+  sizeText,
+  type MediaKind,
+  type SentMedia,
+} from "@/lib/media";
 import { cn } from "@/lib/utils";
 
 export const MAX_ITEMS = 6;
@@ -30,7 +42,9 @@ type Job = {
 };
 
 const message = (err: unknown) =>
-  err instanceof Error && err.message ? err.message : "Couldn't get that ready. Try again.";
+  err instanceof Error && err.message
+    ? err.message
+    : "Couldn't get that ready. Try again.";
 
 /**
  * Picked photos and videos. Each one starts shrinking and uploading the
@@ -51,12 +65,17 @@ export function useMediaTray() {
   const start = useCallback(
     (key: string, file: File, kind: MediaKind) => {
       const ctrl = new AbortController();
-      const job: Job = { ctrl, ids: [], promise: Promise.resolve(null as never) };
+      const job: Job = {
+        ctrl,
+        ids: [],
+        promise: Promise.resolve(null as never),
+      };
       job.promise = prepare(file, kind, {
         uploadUrl: () => uploadUrl({}),
         signal: ctrl.signal,
         uploaded: (id) => job.ids.push(id),
-        onStage: (state, after) => patch(key, after === undefined ? { state } : { state, after }),
+        onStage: (state, after) =>
+          patch(key, after === undefined ? { state } : { state, after }),
         onProgress: (progress) => patch(key, { progress }),
       });
       job.promise.then(
@@ -111,7 +130,8 @@ export function useMediaTray() {
         void job.promise
           .catch(() => undefined)
           .finally(() => {
-            for (const id of job.ids) void discard({ storageId: id }).catch(() => undefined);
+            for (const id of job.ids)
+              void discard({ storageId: id }).catch(() => undefined);
           });
       }
       setItems((list) => {
@@ -156,7 +176,8 @@ export function useMediaTray() {
         void job.promise
           .catch(() => undefined)
           .finally(() => {
-            for (const id of job.ids) void discard({ storageId: id }).catch(() => undefined);
+            for (const id of job.ids)
+              void discard({ storageId: id }).catch(() => undefined);
           });
         live.delete(key);
       }
@@ -169,7 +190,13 @@ export function useMediaTray() {
 export type Tray = ReturnType<typeof useMediaTray>;
 
 /** Camera buttons, then the picked files with their progress. */
-export function MediaPicker({ tray, disabled }: { tray: Tray; disabled?: boolean }) {
+export function MediaPicker({
+  tray,
+  disabled,
+}: {
+  tray: Tray;
+  disabled?: boolean;
+}) {
   const photo = useRef<HTMLInputElement>(null);
   const video = useRef<HTMLInputElement>(null);
   const gallery = useRef<HTMLInputElement>(null);
@@ -187,13 +214,25 @@ export function MediaPicker({ tray, disabled }: { tray: Tray; disabled?: boolean
 
   return (
     <div>
-      <p className="mb-2 text-[13.5px] font-medium text-ink">Photos and videos</p>
+      <p className="mb-2 text-[13.5px] font-medium text-ink">
+        Photos and videos
+      </p>
       <div className="grid grid-cols-2 gap-2 sm:max-w-[460px]">
-        <button type="button" disabled={disabled || full} onClick={() => photo.current?.click()} className={big}>
+        <button
+          type="button"
+          disabled={disabled || full}
+          onClick={() => photo.current?.click()}
+          className={big}
+        >
           <Camera className="size-5 text-sunflower" />
           Photo
         </button>
-        <button type="button" disabled={disabled || full} onClick={() => video.current?.click()} className={big}>
+        <button
+          type="button"
+          disabled={disabled || full}
+          onClick={() => video.current?.click()}
+          className={big}
+        >
           <Video className="size-5 text-sunflower" />
           Video
         </button>
@@ -207,14 +246,40 @@ export function MediaPicker({ tray, disabled }: { tray: Tray; disabled?: boolean
         <Images className="size-4" />
         Pick from gallery
       </button>
-      <input ref={photo} type="file" accept="image/*" capture="environment" hidden onChange={picked} />
-      <input ref={video} type="file" accept="video/*" capture="environment" hidden onChange={picked} />
-      <input ref={gallery} type="file" accept="image/*,video/*" multiple hidden onChange={picked} />
+      <input
+        ref={photo}
+        type="file"
+        accept="image/*"
+        capture="environment"
+        hidden
+        onChange={picked}
+      />
+      <input
+        ref={video}
+        type="file"
+        accept="video/*"
+        capture="environment"
+        hidden
+        onChange={picked}
+      />
+      <input
+        ref={gallery}
+        type="file"
+        accept="image/*,video/*"
+        multiple
+        hidden
+        onChange={picked}
+      />
 
       {tray.items.length > 0 && (
         <ul className="mt-3 grid grid-cols-3 gap-2 sm:max-w-[460px]">
           {tray.items.map((i) => (
-            <Tile key={i.key} item={i} onDrop={() => tray.drop(i.key)} onRetry={() => tray.retry(i.key)} />
+            <Tile
+              key={i.key}
+              item={i}
+              onDrop={() => tray.drop(i.key)}
+              onRetry={() => tray.retry(i.key)}
+            />
           ))}
         </ul>
       )}
@@ -222,14 +287,27 @@ export function MediaPicker({ tray, disabled }: { tray: Tray; disabled?: boolean
   );
 }
 
-function Tile({ item, onDrop, onRetry }: { item: Item; onDrop: () => void; onRetry: () => void }) {
+function Tile({
+  item,
+  onDrop,
+  onRetry,
+}: {
+  item: Item;
+  onDrop: () => void;
+  onRetry: () => void;
+}) {
   const busy = item.state === "shrinking" || item.state === "uploading";
   return (
     <li className="min-w-0">
       <div className="relative aspect-square overflow-hidden rounded-xl bg-surface-2">
         {item.kind === "photo" ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={item.preview} alt="" className="size-full object-cover" draggable={false} />
+          <img
+            src={item.preview}
+            alt=""
+            className="size-full object-cover"
+            draggable={false}
+          />
         ) : (
           <video
             src={`${item.preview}#t=0.1`}
@@ -247,7 +325,9 @@ function Tile({ item, onDrop, onRetry }: { item: Item; onDrop: () => void; onRet
           <div className="absolute inset-x-2 bottom-2 h-1 overflow-hidden rounded-full bg-white/25">
             <div
               className="h-full rounded-full bg-sunflower transition-[width] duration-200"
-              style={{ width: `${Math.max(4, Math.round(item.progress * 100))}%` }}
+              style={{
+                width: `${Math.max(4, Math.round(item.progress * 100))}%`,
+              }}
             />
           </div>
         )}

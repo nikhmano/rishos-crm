@@ -2,10 +2,14 @@
 
 import { NoKeyboard } from "@/components/no-keyboard";
 import { Still } from "@/components/still";
+import { RefreshPage } from "./refresh";
 import Link from "next/link";
 import {
+  Fragment,
   useEffect,
+  useEffectEvent,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type ReactNode,
@@ -29,6 +33,13 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Toaster, toast } from "sonner";
 import { useMutation } from "convex/react";
 import { api } from "@/convex/_generated/api";
@@ -36,9 +47,10 @@ import { clockTime } from "@/lib/day";
 import { signOut } from "@/app/actions";
 import { StaffAvatar } from "@/components/staff-avatar";
 import Image from "next/image";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { cn } from "@/lib/utils";
 import { ARRIVE_KEY } from "@/lib/arrive";
+import { isPhone, isStandalone } from "@/components/parent/gate";
 import { findStaff } from "@/lib/staff";
 import { MeProvider, type Me } from "./me";
 import { NotifyAsk } from "./notify-ask";
@@ -57,6 +69,25 @@ function todayLine(): string {
 export function AppShell({ me, children }: { me: Me; children: ReactNode }) {
   const [date] = useState(todayLine);
   const admin = me.access === "admin";
+  // Bumped to refresh in place: the page starts over.
+  const [round, setRound] = useState(0);
+  const buttons = useRef(0);
+  const router = useRouter();
+  const tools = useMemo(
+    () => ({
+      refresh: () => {
+        router.refresh();
+        setRound((r) => r + 1);
+      },
+      register: () => {
+        buttons.current += 1;
+        return () => {
+          buttons.current -= 1;
+        };
+      },
+    }),
+    [router],
+  );
   return (
     <MeProvider me={me}>
       <Still>
@@ -90,8 +121,11 @@ export function AppShell({ me, children }: { me: Me; children: ReactNode }) {
         </header>
 
         <div className="flex flex-1 flex-col md:pl-(--side-bar) print:pl-0">
-          {children}
+          <RefreshPage value={tools}>
+            <Fragment key={round}>{children}</Fragment>
+          </RefreshPage>
         </div>
+        <RefreshAsk onRefresh={tools.refresh} />
 
         {/* Keeps the end of every page clear of the phone tab bar. */}
         <div
@@ -435,18 +469,70 @@ function ProfileMenu({ me }: { me: Me }) {
   );
 }
 
-/** The one-tap log out, beside the name on desktop and the face on phones. */
+/**
+ * Log out, beside the name on desktop and the face on phones. One press opens
+ * a box that asks before logging out.
+ */
 function LogOutButton() {
+  const [asking, setAsking] = useState(false);
+  const [leaving, setLeaving] = useState(false);
+
+  // After logging out, the app keeps this screen in memory as it was, box
+  // open. Close it as the screen is put away, so signing back in starts clean.
+  useEffect(
+    () => () => {
+      setAsking(false);
+      setLeaving(false);
+    },
+    [],
+  );
+
   return (
-    <button
-      type="button"
-      onClick={() => void signOut()}
-      aria-label="Log out"
-      title="Log out"
-      className="grid size-9 shrink-0 cursor-pointer place-items-center rounded-lg text-ink-soft hover:bg-surface-2 hover:text-[#ff6369]"
-    >
-      <LogOut className="size-[18px]" />
-    </button>
+    <>
+      <button
+        type="button"
+        onClick={() => setAsking(true)}
+        aria-label="Log out"
+        title="Log out"
+        className="relative grid size-9 shrink-0 cursor-pointer place-items-center rounded-lg text-ink-soft hover:bg-surface-2 hover:text-[#ff6369]"
+      >
+        <LogOut className="size-[18px]" />
+      </button>
+
+      <Dialog open={asking} onOpenChange={(o) => !leaving && setAsking(o)}>
+        <DialogContent className="gap-0 rounded-2xl p-6 sm:max-w-sm">
+          <DialogHeader className="mb-5">
+            <DialogTitle className="font-heading text-[20px] font-semibold text-ink">
+              Log out?
+            </DialogTitle>
+            <DialogDescription className="text-[14px] text-ink-soft">
+              You&rsquo;ll need your PIN to sign back in.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setAsking(false)}
+              disabled={leaving}
+              className="inline-flex h-9 cursor-pointer items-center rounded-lg px-3.5 text-[14px] font-medium text-ink-soft hover:bg-surface-2 hover:text-ink"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setLeaving(true);
+                void signOut();
+              }}
+              disabled={leaving}
+              className="inline-flex h-9 cursor-pointer items-center rounded-lg bg-[#e5484d] px-3.5 text-[14px] font-semibold text-white hover:bg-[#e5484d]/90 disabled:opacity-40"
+            >
+              Log out
+            </button>
+          </div>
+        </DialogContent>
+      </Dialog>
+    </>
   );
 }
 
@@ -457,11 +543,45 @@ function LogOutButton() {
 function AutoClockIn() {
   const clockIn = useMutation(api.attendance.autoClockIn);
   useEffect(() => {
+    // Not from a phone's browser: there the app is blocked until installed.
+    if (isPhone() && !isStandalone()) return;
     clockIn()
       .then((at) => {
         if (at) toast(`Clocked in at ${clockTime(at)}`);
       })
       .catch(() => {});
   }, [clockIn]);
+  return null;
+}
+
+/**
+ * Cmd/Ctrl+R and F5 refresh in place, like Meta Ads Manager: fresh data from
+ * the server and the page drawn again, without going blank. No note, no
+ * question. With a Pet or Money box (or any pop-up) open, only that box
+ * starts over. The browser's own reload button can't be caught, so it
+ * reloads the page as normal.
+ */
+function RefreshAsk({ onRefresh }: { onRefresh: () => void }) {
+  const refresh = useEffectEvent(onRefresh);
+  useEffect(() => {
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      const reload =
+        e.key === "F5" ||
+        ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "r");
+      if (!reload) return;
+      e.preventDefault();
+      if (
+        document.documentElement.dataset.quickOpen !== undefined ||
+        document.querySelector('[role="dialog"], [role="alertdialog"]')
+      ) {
+        window.dispatchEvent(new Event("quick-reload"));
+        return;
+      }
+      refresh();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
   return null;
 }

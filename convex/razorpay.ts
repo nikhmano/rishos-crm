@@ -12,6 +12,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { requireStaff } from "./lib/auth";
 import { todayIst } from "./lib/dates";
 import { billArgs, resolveBill } from "./payments";
+import { markPaid } from "./bookings";
 
 // How Razorpay is asked for money, and how we find out it arrived.
 //
@@ -254,6 +255,7 @@ export const settle = internalMutation({
       createdByName: r.createdByName,
     });
     await ctx.db.patch("payRequests", r._id, { status: "paid", paymentId });
+    if (r.bookingId) await markPaid(ctx, r.bookingId);
   },
 });
 

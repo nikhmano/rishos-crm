@@ -1,5 +1,6 @@
 "use client";
 
+import { DeleteHold } from "../delete-hold";
 import { usePhone } from "@/lib/use-phone";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery } from "convex/react";
@@ -27,7 +28,7 @@ import {
   SheetDescription,
   SheetTitle,
 } from "@/components/ui/sheet";
-import { errorText } from "@/lib/convex-error";
+import { errorCode, errorText } from "@/lib/convex-error";
 import { addDays, diffDays, stayLabel, today } from "@/lib/day";
 import { cn } from "@/lib/utils";
 import { Shimmer, StatusPill, formatPhone } from "../kit";
@@ -109,8 +110,16 @@ type Mode = (typeof MODES)[number]["value"];
 export function Bookings() {
   // The tab, view and date live in the address as plain paths, so a refresh
   // lands here again: /bookings, /bookings/kennel/day, /bookings/table.
-  const seg = (useParams<{ view?: string[] }>().view ?? []).map(
-    decodeURIComponent,
+  const params = useParams<{ view?: string[] }>().view ?? [];
+  // Read the address bar itself when there is one: the tab is written there
+  // without Next knowing, so after an in-place refresh (Cmd+R) Next's own
+  // params still say /bookings and the tab would fall back to Manage.
+  const [seg] = useState(() =>
+    (typeof window !== "undefined" &&
+    window.location.pathname.startsWith("/bookings")
+      ? window.location.pathname.split("/").slice(2).filter(Boolean)
+      : params
+    ).map(decodeURIComponent),
   );
   const isDate = (d?: string) => !!d && /^\d{4}-\d{2}-\d{2}$/.test(d);
   const isView = (v?: string): v is View =>
@@ -261,8 +270,14 @@ export function Bookings() {
             <PopoverContent
               align="end"
               sideOffset={8}
+              // Always drops straight down from the button, never jumps sideways.
+              collisionAvoidance={{
+                side: "none",
+                align: "shift",
+                fallbackAxisSide: "none",
+              }}
               className={cn(
-                "h-[min(820px,calc(100dvh-120px))] w-[min(560px,calc(100vw-24px))] gap-0 overflow-hidden rounded-2xl border border-line bg-app p-0 shadow-2xl",
+                "h-[min(820px,max(440px,calc(var(--available-height)-16px)))] w-[min(560px,calc(100vw-24px))] gap-0 overflow-hidden rounded-2xl border border-line bg-app p-0 shadow-2xl",
                 unroll,
                 "origin-top-right",
               )}
@@ -285,7 +300,7 @@ export function Bookings() {
         <BookingsTable
           data={list}
           onOpen={open}
-          statuses={["booked", "checked_in", "cancelled"]}
+          statuses={["booked", "checked_in"]}
         />
       ) : (
         <section aria-label="Kennel board" className="mt-10">
@@ -638,12 +653,15 @@ function Grid({
     setOver(null);
     if (!s || !fits(room)) return;
     const back = s.roomId as Id<"rooms"> | null;
-    try {
-      await assign({
+    const put = (friends?: boolean) =>
+      assign({
         bookingId: s.bookingId,
         petId: s.petId,
         roomId: room?._id ?? null,
+        friends,
       });
+    try {
+      await put();
       toast(
         room
           ? `${s.petName} moved to ${room.name}`
@@ -661,7 +679,19 @@ function Grid({
         },
       );
     } catch (err) {
-      toast.error(errorText(err));
+      // Another family's pet is in there: one tap puts them together.
+      if (errorCode(err) === "friends" && room)
+        toast(errorText(err), {
+          action: {
+            label: "They're friends",
+            onClick: () =>
+              void put(true).then(
+                () => toast(`${s.petName} is sharing ${room.name}`),
+                (e: unknown) => toast.error(errorText(e)),
+              ),
+          },
+        });
+      else toast.error(errorText(err));
     }
   };
 
@@ -983,13 +1013,32 @@ function StayPanel({
   const cancel = useMutation(api.bookings.cancel);
   const [sureCancel, setSureCancel] = useState(false);
 
-  const run = async (fn: () => Promise<unknown>, done?: string) => {
+  const run = async (
+    fn: () => Promise<unknown>,
+    done?: string,
+    // Tried when the kennel has another family's pet and they're friends.
+    asFriends?: () => Promise<unknown>,
+  ) => {
     try {
       await fn();
       if (done) toast(done);
       return true;
     } catch (err) {
-      toast.error(errorText(err));
+      if (errorCode(err) === "friends" && asFriends)
+        toast(errorText(err), {
+          action: {
+            label: "They're friends",
+            onClick: () =>
+              void asFriends().then(
+                () => {
+                  if (done) toast(done);
+                  onDone();
+                },
+                (e: unknown) => toast.error(errorText(e)),
+              ),
+          },
+        });
+      else toast.error(errorText(err));
       return false;
     }
   };
@@ -1082,6 +1131,15 @@ function StayPanel({
                 () =>
                   assign({ bookingId: s.bookingId, petId: s.petId, roomId }),
                 roomId ? `${s.petName} is in ${name}` : undefined,
+                roomId
+                  ? () =>
+                      assign({
+                        bookingId: s.bookingId,
+                        petId: s.petId,
+                        roomId,
+                        friends: true,
+                      })
+                  : undefined,
               ).then((ok) => {
                 // Kennel picked: the panel's job is done, so it closes.
                 if (ok && roomId) onDone();
@@ -1170,6 +1228,12 @@ function StayPanel({
             This booking was cancelled.
           </p>
         )}
+        <DeleteHold
+          bookingId={s.bookingId}
+          label={`${s.petName}'s booking`}
+          onDeleted={onDone}
+          className="mt-2 w-full"
+        />
       </div>
     </div>
   );

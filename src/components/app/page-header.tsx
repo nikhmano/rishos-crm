@@ -71,6 +71,7 @@ export function PageHeader({
         <Pinned.Provider value={pinned && pins}>
           <motion.div
             ref={box}
+            data-page-header
             initial={false}
             animate={{ y: pinned && pins ? (phone ? -14 : -20) : 0 }}
             transition={SLIDE}

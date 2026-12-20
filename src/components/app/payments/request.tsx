@@ -159,7 +159,7 @@ export function PayRequest({
         </p>
 
         {r.kind === "qr" ? (
-          <div className="mt-6 grid size-64 place-items-center overflow-hidden rounded-2xl bg-white">
+          <div className="mt-6 grid min-h-64 w-64 place-items-center overflow-hidden rounded-2xl bg-white">
             {waiting && r.url && r.qrFromLink ? (
               <LinkQr url={r.url} label={`QR code for ${amount}`} />
             ) : waiting && r.url ? (
@@ -169,10 +169,12 @@ export function PayRequest({
                 src={r.url}
                 alt={`UPI QR code for ${amount}`}
                 draggable={false}
-                className="size-full object-contain"
+                // Razorpay's live QR is a tall card with the code at the
+                // bottom: show all of it, never cropped.
+                className="block h-auto w-full"
               />
             ) : (
-              <LoaderCircle className="size-6 animate-spin text-[#8a93a6]" />
+              <LoaderCircle className="size-6 animate-spin text-[#8f8f96]" />
             )}
           </div>
         ) : (
@@ -290,14 +292,14 @@ function LinkQr({ url, label }: { url: string; label: string }) {
     };
   }, [url]);
   if (src?.url !== url)
-    return <LoaderCircle className="size-6 animate-spin text-[#8a93a6]" />;
+    return <LoaderCircle className="size-6 animate-spin text-[#8f8f96]" />;
   return (
     // eslint-disable-next-line @next/next/no-img-element
     <img
       src={src.data}
       alt={label}
       draggable={false}
-      className="size-full object-contain p-3"
+      className="block aspect-square w-full p-3"
     />
   );
 }

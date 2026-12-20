@@ -6,7 +6,7 @@ import { photoFor } from "@/lib/breed-photo";
 
 export const button = {
   primary:
-    "inline-flex h-10 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-xl whitespace-nowrap bg-pillar px-4 text-[14px] font-semibold text-white transition-colors hover:bg-[#3d61d0] active:translate-y-px disabled:cursor-default disabled:opacity-50 disabled:active:translate-y-0",
+    "inline-flex h-10 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-xl whitespace-nowrap bg-sunflower px-4 text-[14px] font-semibold text-black transition-colors hover:bg-[#e0b320] active:translate-y-px disabled:cursor-default disabled:opacity-50 disabled:active:translate-y-0",
   secondary:
     "inline-flex h-10 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-xl whitespace-nowrap border border-line bg-surface px-4 text-[14px] font-semibold text-ink transition-colors hover:bg-surface-2 active:translate-y-px disabled:cursor-default disabled:opacity-50",
   quiet:
@@ -17,7 +17,7 @@ export const button = {
 };
 
 export const field =
-  "h-11 w-full rounded-xl border border-line bg-surface px-3.5 text-[15px] text-ink outline-none transition-[border-color,box-shadow] placeholder:text-[#6b7590] focus:border-sunflower/70 focus:ring-3 focus:ring-sunflower/15 aria-invalid:border-terracotta";
+  "h-11 w-full rounded-xl border border-line bg-surface px-3.5 text-[15px] text-ink outline-none transition-[border-color,box-shadow] placeholder:text-[#6b6b73] focus:border-sunflower/70 focus:ring-3 focus:ring-sunflower/15 aria-invalid:border-terracotta";
 
 export function Page({
   children,

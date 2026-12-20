@@ -338,7 +338,8 @@ const ITEMS = new Map(
 
 export const isSized = (i: PriceItem) => typeof i.price !== "number";
 
-export type Picked = { id: string; qty: number };
+/** An item picked; with two or more dogs, a groom is one line per dog. */
+export type Picked = { id: string; qty: number; size?: Size; pet?: string };
 export type Line = {
   itemId: string;
   name: string;
@@ -374,8 +375,9 @@ export function priceLines(args: {
     const found = ITEMS.get(p.id);
     if (!found)
       throw new Error("Something on the list isn't on the price list.");
-    if (seen.has(p.id)) throw new Error("Something is on the list twice.");
-    seen.add(p.id);
+    const key = `${p.id}|${p.pet ?? ""}`;
+    if (seen.has(key)) throw new Error("Something is on the list twice.");
+    seen.add(key);
     const { item, group } = found;
     const min = item.minQty ?? 1;
     if (!Number.isInteger(p.qty) || p.qty < min || p.qty > 99) {
@@ -386,15 +388,18 @@ export function priceLines(args: {
     if (typeof item.price === "number") {
       rupees = item.price;
     } else {
-      if (!args.size) throw new Error("Pick the dog's size.");
-      size = args.size;
+      size = p.size ?? args.size;
+      if (!size)
+        throw new Error(
+          p.pet ? `Pick ${p.pet}'s size.` : "Pick the dog's size.",
+        );
       rupees = item.price[size];
     }
     const amountPaise = rupees * 100 * p.qty;
     if (group.grooming) groomingPaise += amountPaise;
     lines.push({
       itemId: item.id,
-      name: item.name,
+      name: p.pet ? `${item.name}, ${p.pet}` : item.name,
       qty: p.qty,
       size,
       amountPaise,

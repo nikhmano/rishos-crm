@@ -18,15 +18,28 @@ export const LONGEST_STAY = 120;
 
 type Ctx = QueryCtx | MutationCtx;
 
-/** Bookings that aren't cancelled and touch any day from `from` to `to`. */
-export async function touching(ctx: Ctx, from: string, to: string) {
+/**
+ * Bookings that aren't cancelled and touch any day from `from` to `to`.
+ * Unpaid ones are left out unless asked for: they still hold their kennel.
+ */
+export async function touching(
+  ctx: Ctx,
+  from: string,
+  to: string,
+  opts: { unpaid?: boolean } = {},
+) {
   const rows = await ctx.db
     .query("bookings")
     .withIndex("by_checkIn", (q) =>
       q.gte("checkIn", addDays(from, -LONGEST_STAY)).lte("checkIn", to),
     )
     .take(3000);
-  return rows.filter((b) => b.status !== "cancelled" && b.checkOut >= from);
+  return rows.filter(
+    (b) =>
+      b.status !== "cancelled" &&
+      b.checkOut >= from &&
+      (opts.unpaid || !b.unpaid),
+  );
 }
 
 /** Joins a booking with its owner, pets and service. Hides money from non-admins. */
@@ -163,6 +176,8 @@ export async function insertBooking(
     checkOut: string;
     notes?: string;
     unitPricePaise?: number;
+    // Money off, agreed by an admin. Saved as a minus line with the extras.
+    discountPaise?: number;
     // Boarding size per pet, when the screen asked for it.
     sizes?: Partial<Record<Id<"pets">, BoardSize>>;
     // Add-ons from the price list. petId left out means the whole booking.
@@ -202,7 +217,9 @@ export async function insertBooking(
 
   // Same pet, overlapping days: almost always a double entry.
   const days = new Set(stayDates(args.checkIn, args.checkOut, service.unit));
-  for (const other of await touching(ctx, args.checkIn, args.checkOut)) {
+  for (const other of await touching(ctx, args.checkIn, args.checkOut, {
+    unpaid: true,
+  })) {
     const shared = other.petIds.filter((id) =>
       petIds.includes(id as Id<"pets">),
     );
@@ -302,6 +319,28 @@ export async function insertBooking(
       };
     });
   }
+  if (args.discountPaise !== undefined && args.discountPaise !== 0) {
+    if (me.access !== "admin")
+      throw new ConvexError("Only admins can give a discount.");
+    const off = args.discountPaise;
+    if (!Number.isInteger(off) || off < 0)
+      throw new ConvexError("The discount looks wrong.");
+    if (stayPaise === undefined)
+      throw new ConvexError("Set a price before giving a discount.");
+    if (off > stayPaise + extrasPaise)
+      throw new ConvexError("The discount is more than the bill.");
+    extras = [
+      ...(extras ?? []),
+      {
+        itemId: "discount",
+        name: "Discount",
+        qty: 1,
+        date: args.checkIn,
+        amountPaise: -off,
+      },
+    ];
+    extrasPaise -= off;
+  }
   // Unknown if the stay itself has no price yet.
   const totalPaise =
     stayPaise === undefined ? undefined : stayPaise + extrasPaise;
@@ -399,3 +438,24 @@ export const cancel = mutation({
       "Only bookings that haven't started can be cancelled.",
     ),
 });
+
+/** Money came in for a booking held for payment: it goes on the Lounge now. */
+export async function markPaid(ctx: MutationCtx, bookingId: Id<"bookings">) {
+  const b = await ctx.db.get("bookings", bookingId);
+  if (!b?.unpaid) return;
+  await ctx.db.patch("bookings", bookingId, {
+    unpaid: undefined,
+    madeWith: undefined,
+  });
+  const kin = await ctx.db
+    .query("bookings")
+    .withIndex("by_customer", (q) => q.eq("customerId", b.customerId))
+    .order("desc")
+    .take(200);
+  for (const k of kin)
+    if (k.unpaid && k.payWith === bookingId)
+      await ctx.db.patch("bookings", k._id, {
+        unpaid: undefined,
+        payWith: undefined,
+      });
+}

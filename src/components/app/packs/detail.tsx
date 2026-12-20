@@ -57,8 +57,14 @@ export function SaleDetail({
   if (s === null)
     return (
       <div className="px-6 pt-7">
-        <SheetTitle className="text-[18px] font-semibold text-ink">This pack is gone</SheetTitle>
-        <button type="button" onClick={onGone} className={cn(quiet, "mt-4 -ml-4")}>
+        <SheetTitle className="text-[18px] font-semibold text-ink">
+          This pack is gone
+        </SheetTitle>
+        <button
+          type="button"
+          onClick={onGone}
+          className={cn(quiet, "mt-4 -ml-4")}
+        >
           Close
         </button>
       </div>
@@ -75,7 +81,9 @@ export function SaleDetail({
         </SheetTitle>
         <SheetDescription className="mt-1 text-[13.5px] text-ink-soft">
           {s.owner}
-          {s.phone && <span className="tabular-nums">, {formatPhone(s.phone)}</span>}
+          {s.phone && (
+            <span className="tabular-nums">, {formatPhone(s.phone)}</span>
+          )}
         </SheetDescription>
       </div>
 
@@ -84,7 +92,9 @@ export function SaleDetail({
           <div className="grid gap-3">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <Progress used={s.used} sessions={s.sessions} />
-              <span className={cn("text-[13.5px]", endsTone(s))}>{endsText(s)}</span>
+              <span className={cn("text-[13.5px]", endsTone(s))}>
+                {endsText(s)}
+              </span>
             </div>
             <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-6 gap-y-1.5 text-[13.5px]">
               <dt className="text-ink-soft">Service</dt>
@@ -117,7 +127,10 @@ export function SaleDetail({
 
           <div>
             <p className="mb-2 text-[13px] font-semibold text-ink">
-              Days used <span className="font-medium text-ink-soft tabular-nums">{s.used}</span>
+              Days used{" "}
+              <span className="font-medium text-ink-soft tabular-nums">
+                {s.used}
+              </span>
             </p>
             {s.uses.length === 0 ? (
               <p className="text-[13.5px] text-ink-soft">Not used yet.</p>
@@ -130,7 +143,9 @@ export function SaleDetail({
                   >
                     <span className="text-ink">
                       {relativeDay(u.date, today)}
-                      <span className="text-ink-soft">, session {s.used - i}</span>
+                      <span className="text-ink-soft">
+                        , session {s.used - i}
+                      </span>
                     </span>
                     <span className="truncate text-ink-soft">{u.byName}</span>
                   </li>
@@ -145,7 +160,12 @@ export function SaleDetail({
                 <button
                   type="button"
                   disabled={busy}
-                  onClick={() => run(() => cancel({ saleId: s._id, cancelled: false }), "Pack brought back")}
+                  onClick={() =>
+                    run(
+                      () => cancel({ saleId: s._id, cancelled: false }),
+                      "Pack brought back",
+                    )
+                  }
                   className="cursor-pointer font-medium text-ink-soft hover:text-ink"
                 >
                   Bring this pack back
@@ -160,7 +180,8 @@ export function SaleDetail({
                       toast("Pack cancelled", {
                         action: {
                           label: "Undo",
-                          onClick: () => void cancel({ saleId: s._id, cancelled: false }),
+                          onClick: () =>
+                            void cancel({ saleId: s._id, cancelled: false }),
                         },
                       });
                     })
@@ -175,10 +196,13 @@ export function SaleDetail({
                   type="button"
                   disabled={busy}
                   onClick={() =>
-                    run(async () => {
-                      await remove({ saleId: s._id });
-                      onGone();
-                    }, s.paid ? "Sale and its payment removed" : "Sale removed")
+                    run(
+                      async () => {
+                        await remove({ saleId: s._id });
+                        onGone();
+                      },
+                      s.paid ? "Sale and its payment removed" : "Sale removed",
+                    )
                   }
                   className="cursor-pointer font-medium text-ink-soft hover:text-terracotta"
                 >
@@ -195,7 +219,9 @@ export function SaleDetail({
           <button
             type="button"
             disabled={busy}
-            onClick={() => run(() => undo({ saleId: s._id }), "Last session taken back")}
+            onClick={() =>
+              run(() => undo({ saleId: s._id }), "Last session taken back")
+            }
             className={cn(quiet, "mr-auto px-2.5")}
           >
             Take back {last.date === today ? "today" : dayMonth(last.date)}
@@ -205,7 +231,9 @@ export function SaleDetail({
           <UseToday s={s} wide />
         ) : (
           <span className="text-[13.5px] text-ink-soft">
-            {s.status === "upcoming" ? `Can be used from ${dayMonth(s.startsOn)}` : endsText(s)}
+            {s.status === "upcoming"
+              ? `Can be used from ${dayMonth(s.startsOn)}`
+              : endsText(s)}
           </span>
         )}
       </div>

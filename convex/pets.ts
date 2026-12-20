@@ -136,7 +136,7 @@ export const profile = query({
     const services = new Map<string, Doc<"services"> | null>();
     const stays = [];
     for (const b of bookings) {
-      if (!b.petIds.includes(petId)) continue;
+      if (!b.petIds.includes(petId) || b.unpaid) continue;
       if (!services.has(b.serviceId)) {
         services.set(b.serviceId, await ctx.db.get("services", b.serviceId));
       }
@@ -172,5 +172,33 @@ export const profile = query({
       vaccinations,
       stays,
     };
+  },
+});
+
+/**
+ * For Add booking's vaccine add-ons: when each of these pets is next due
+ * for each vaccine on its record (the latest record per vaccine).
+ */
+export const nextShots = query({
+  args: { petIds: v.array(v.id("pets")) },
+  handler: async (ctx, { petIds }) => {
+    await requireStaff(ctx);
+    const out: { petId: string; vaccine: string; dueOn?: string }[] = [];
+    for (const petId of petIds.slice(0, 20)) {
+      const rows = await ctx.db
+        .query("vaccinations")
+        .withIndex("by_pet", (q) => q.eq("petId", petId))
+        .take(100);
+      const latest = new Map<string, (typeof rows)[number]>();
+      for (const r of rows) {
+        const key = r.vaccine.trim().toLowerCase();
+        const was = latest.get(key);
+        const at = r.givenOn ?? r.dueOn ?? "";
+        if (!was || at > (was.givenOn ?? was.dueOn ?? "")) latest.set(key, r);
+      }
+      for (const r of latest.values())
+        out.push({ petId, vaccine: r.vaccine, dueOn: r.dueOn });
+    }
+    return out;
   },
 });

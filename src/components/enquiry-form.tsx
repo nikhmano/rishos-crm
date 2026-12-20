@@ -104,7 +104,10 @@ export function EnquiryForm() {
   return (
     <main className="paper relative isolate min-h-[100dvh] w-full text-ink">
       {/* Pinned to the screen, so the card scrolls over it. */}
-      <div aria-hidden className="pointer-events-none fixed inset-0 -z-10 bg-[#0B1226]">
+      <div
+        aria-hidden
+        className="pointer-events-none fixed inset-0 -z-10 bg-black"
+      >
         <Image
           src={hero.src}
           alt=""
@@ -145,7 +148,8 @@ export function EnquiryForm() {
                   Come meet the pack.
                 </h1>
                 <p className="mt-3 max-w-[44ch] text-[16px] leading-relaxed text-ink-soft">
-                  Book a free visit. See the pool, the lawns and where your pet will sleep.
+                  Book a free visit. See the pool, the lawns and where your pet
+                  will sleep.
                 </p>
 
                 <PawTrail done={steps} reduce={reduce} />
@@ -190,14 +194,22 @@ export function EnquiryForm() {
                           autoComplete="tel"
                           maxLength={16}
                           required
-                          aria-invalid={f.phone !== "" && !phoneOk ? true : undefined}
+                          aria-invalid={
+                            f.phone !== "" && !phoneOk ? true : undefined
+                          }
                         />
                       </div>
                     </div>
                   </Section>
 
-                  <Section title={pet ? `Now, ${pet}` : "Now, the star of the show"}>
-                    <div role="radiogroup" aria-label="Dog or cat" className="grid grid-cols-2 gap-3">
+                  <Section
+                    title={pet ? `Now, ${pet}` : "Now, the star of the show"}
+                  >
+                    <div
+                      role="radiogroup"
+                      aria-label="Dog or cat"
+                      className="grid grid-cols-2 gap-3"
+                    >
                       {(
                         [
                           { value: "dog", label: "Dog", Icon: Dog },
@@ -229,18 +241,25 @@ export function EnquiryForm() {
                             <motion.span
                               animate={
                                 on && !reduce
-                                  ? { rotate: [0, -12, 10, 0], scale: [1, 1.15, 1] }
+                                  ? {
+                                      rotate: [0, -12, 10, 0],
+                                      scale: [1, 1.15, 1],
+                                    }
                                   : { rotate: 0, scale: 1 }
                               }
                               transition={{ duration: 0.45, ease }}
                               className={cn(
                                 "grid size-11 place-items-center rounded-full transition-colors sm:size-12",
-                                on ? "bg-sunflower text-black" : "bg-surface-2 text-ink-soft group-hover:text-ink",
+                                on
+                                  ? "bg-sunflower text-black"
+                                  : "bg-surface-2 text-ink-soft group-hover:text-ink",
                               )}
                             >
                               <Icon className="size-6" strokeWidth={2} />
                             </motion.span>
-                            <span className="text-[17px] font-semibold text-ink">{label}</span>
+                            <span className="text-[17px] font-semibold text-ink">
+                              {label}
+                            </span>
                           </button>
                         );
                       })}
@@ -292,10 +311,17 @@ export function EnquiryForm() {
                     <button
                       type="submit"
                       disabled={!ready || sending}
-                      className={cn(primary, "h-13 w-full rounded-2xl text-[16px] sm:w-fit sm:px-9")}
+                      className={cn(
+                        primary,
+                        "h-13 w-full rounded-2xl text-[16px] sm:w-fit sm:px-9",
+                      )}
                     >
                       <PawPrint className="size-4.5" />
-                      {sending ? "Booking..." : pet ? `Book ${pet}'s visit` : "Book my visit"}
+                      {sending
+                        ? "Booking..."
+                        : pet
+                          ? `Book ${pet}'s visit`
+                          : "Book my visit"}
                     </button>
                     <p className="text-[13px] text-ink-soft">
                       Free, no strings. We&rsquo;ll call to confirm.
@@ -322,20 +348,38 @@ function PawTrail({ done, reduce }: { done: boolean[]; reduce: boolean }) {
           aria-hidden
           animate={{ scale: d && !reduce ? [1, 1.35, 1] : 1 }}
           transition={{ duration: 0.4, ease }}
-          className={cn("transition-colors", d ? "text-[#e0a800]" : "text-[#cfcdc4]")}
-          style={{ rotate: i % 2 ? "14deg" : "-14deg", marginTop: i % 2 ? -8 : 0 }}
+          className={cn(
+            "transition-colors",
+            d ? "text-[#e0a800]" : "text-[#cfcdc4]",
+          )}
+          style={{
+            rotate: i % 2 ? "14deg" : "-14deg",
+            marginTop: i % 2 ? -8 : 0,
+          }}
         >
           <PawPrint className="size-5" strokeWidth={2.2} />
         </motion.span>
       ))}
       <span className="ml-1 text-[13px] text-ink-soft" aria-live="polite">
-        {count === 3 ? "All set" : count === 0 ? "Three quick bits" : `${3 - count} to go`}
+        {count === 3
+          ? "All set"
+          : count === 0
+            ? "Three quick bits"
+            : `${3 - count} to go`}
       </span>
     </div>
   );
 }
 
-function Done({ sent, reduce, onAgain }: { sent: Form; reduce: boolean; onAgain: () => void }) {
+function Done({
+  sent,
+  reduce,
+  onAgain,
+}: {
+  sent: Form;
+  reduce: boolean;
+  onAgain: () => void;
+}) {
   const who = sent.petName.trim();
   return (
     <motion.div
@@ -351,14 +395,20 @@ function Done({ sent, reduce, onAgain }: { sent: Form; reduce: boolean; onAgain:
             animate={{ opacity: 1, y: 0, scale: 1 }}
             transition={{ duration: 0.45, delay: 0.15 + i * 0.12, ease }}
             className="absolute text-[#e0a800]"
-            style={{ left: i * 30, top: i % 2 ? 0 : 22, rotate: i % 2 ? "18deg" : "-12deg" }}
+            style={{
+              left: i * 30,
+              top: i % 2 ? 0 : 22,
+              rotate: i % 2 ? "18deg" : "-12deg",
+            }}
           >
             <PawPrint className="size-6" strokeWidth={2.2} />
           </motion.span>
         ))}
       </div>
       <h1 className="mt-6 font-heading text-[32px] leading-[1.08] font-semibold tracking-[-0.03em] text-ink sm:text-[40px]">
-        {who ? `See you and ${who} soon!` : `See you soon, ${sent.name.trim().split(" ")[0]}!`}
+        {who
+          ? `See you and ${who} soon!`
+          : `See you soon, ${sent.name.trim().split(" ")[0]}!`}
       </h1>
       <p className="mt-3 max-w-[44ch] text-[16px] leading-relaxed text-ink-soft">
         {`${shortDay(sent.visitDate!)} at ${timeLabel(sent.visitTime!)}. We'll call you before then to confirm.`}
@@ -366,7 +416,13 @@ function Done({ sent, reduce, onAgain }: { sent: Form; reduce: boolean; onAgain:
 
       <div className="mt-9 flex items-center gap-4">
         <div className="relative size-16 shrink-0 overflow-hidden rounded-full border-4 border-white shadow-[0_6px_16px_-6px_rgb(11_25_60/0.35)]">
-          <Image src="/photos/team/poornima.jpg" alt="Dr. Poornima, our vet" fill sizes="64px" className="object-cover object-top" />
+          <Image
+            src="/photos/team/poornima.jpg"
+            alt="Dr. Poornima, our vet"
+            fill
+            sizes="64px"
+            className="object-cover object-top"
+          />
         </div>
         <p className="max-w-[40ch] text-[14.5px] leading-relaxed text-ink-soft">
           Dr. Poornima, our vet. Bring any health questions along to your visit.

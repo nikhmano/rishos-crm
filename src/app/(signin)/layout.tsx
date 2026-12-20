@@ -3,6 +3,7 @@ import Image from "next/image";
 import { Brand } from "@/components/brand";
 import { GlassCard } from "@/components/glass-card";
 import { StaffSignIn } from "@/components/staff-sign-in";
+import { PublicConvex } from "@/components/public-convex";
 import { NoKeyboard } from "@/components/no-keyboard";
 import { Still } from "@/components/still";
 import { photos } from "@/lib/photos";
@@ -16,7 +17,7 @@ import { PhoneInstall } from "@/components/phone-install";
 export default function SignInLayout({ children }: { children: ReactNode }) {
   const hero = photos.lawnPoolAerial;
   return (
-    <main className="relative isolate flex h-[100dvh] w-full flex-col overflow-hidden overscroll-none bg-[#0B1226]">
+    <main className="relative isolate flex h-[100dvh] w-full flex-col overflow-hidden overscroll-none bg-black">
       {/* Photo is pinned to the screen so it never stretches when the card grows. */}
       <div aria-hidden className="pointer-events-none fixed inset-0 -z-10">
         <Image
@@ -30,7 +31,7 @@ export default function SignInLayout({ children }: { children: ReactNode }) {
           className="object-cover object-[35%_80%] saturate-[0.82] brightness-[0.97] contrast-[0.97]"
         />
         {/* Scrim keeps the logo readable on the roof and gives the card some separation. */}
-        <div className="absolute inset-0 bg-[#0B1226]/10 bg-gradient-to-b from-black/35 via-transparent to-black/30 lg:bg-gradient-to-r lg:from-black/10 lg:via-transparent lg:to-black/30" />
+        <div className="absolute inset-0 bg-black/10 bg-gradient-to-b from-black/35 via-transparent to-black/30 lg:bg-gradient-to-r lg:from-black/10 lg:via-transparent lg:to-black/30" />
       </div>
 
       <header className="px-5 py-5 md:px-10 md:py-7">
@@ -49,7 +50,9 @@ export default function SignInLayout({ children }: { children: ReactNode }) {
         >
           <NoKeyboard />
           <Still>
-            <StaffSignIn />
+            <PublicConvex>
+              <StaffSignIn />
+            </PublicConvex>
           </Still>
         </GlassCard>
       </div>

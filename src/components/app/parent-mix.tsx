@@ -1,6 +1,7 @@
 "use client";
 
 import { useQuery } from "convex/react";
+import { Scribble } from "./scribble";
 import { api } from "@/convex/_generated/api";
 import { Shimmer } from "./kit";
 import { useMe } from "./me";
@@ -28,15 +29,12 @@ export function ParentMix({ date }: { date: string }) {
         : `${mix.repeatParents} of ${total} came back for more`;
 
   return (
-    <section
-      aria-labelledby="parent-mix"
-      className="mt-8 max-w-[360px] rounded-xl border border-line px-4 pt-4 pb-3"
-    >
-      <h2 id="parent-mix" className="text-[14px] font-medium text-ink-soft">
+    <section aria-labelledby="parent-mix" className="mt-14 max-w-[360px]">
+      <h2 id="parent-mix" className="text-[17px] text-ink-soft">
         Parents this month
       </h2>
 
-      <div className="mt-3 flex items-center gap-5">
+      <div className="mt-6 flex items-center gap-5">
         {/* The ring fills to the repeat rate. */}
         <div className="relative size-[104px] shrink-0">
           <svg
@@ -86,9 +84,11 @@ export function ParentMix({ date }: { date: string }) {
         </div>
       </div>
 
-      <p className="mt-2 -rotate-2 text-right font-hand text-[19px] text-ink-soft">
-        {note}
-      </p>
+      <div className="mt-3 text-right">
+        <Scribble tone="sun" className="text-[23px]" tilt={-3}>
+          {note}
+        </Scribble>
+      </div>
     </section>
   );
 }

@@ -1,5 +1,6 @@
 "use client";
 
+import { DeleteHold } from "../delete-hold";
 import { petCode } from "@/convex/lib/petId";
 import { useState, type ReactNode } from "react";
 import { useMutation, useQuery } from "convex/react";
@@ -196,6 +197,17 @@ export function PetProfile({
         <Stays stays={data.stays} />
         <History key={`hist${pet._id}`} petId={pet._id} />
         <Archive pet={pet} onDone={onClose} />
+        <div className="border-t border-line px-6 py-6">
+          <DeleteHold
+            customerId={owner._id}
+            label={owner.name}
+            onDeleted={onClose}
+          />
+          <p className="mt-2 text-[12.5px] text-ink-soft/70">
+            Deletes {owner.name}, every pet, stay, payment and invoice of
+            theirs.
+          </p>
+        </div>
       </div>
     </div>
   );

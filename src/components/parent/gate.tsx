@@ -35,7 +35,7 @@ const LOUNGE_PHONE = "9900006817";
 export function GateFrame({ children }: { children: ReactNode }) {
   const hero = photos.lawnPoolAerial;
   return (
-    <main className="dark fixed inset-0 z-50 isolate flex flex-col overflow-hidden overscroll-none bg-[#0B1226] text-white">
+    <main className="dark fixed inset-0 z-50 isolate flex flex-col overflow-hidden overscroll-none bg-black text-white">
       <div aria-hidden className="pointer-events-none fixed inset-0 -z-10">
         <Image
           src={hero.src}
@@ -47,7 +47,7 @@ export function GateFrame({ children }: { children: ReactNode }) {
           blurDataURL={hero.blur}
           className="object-cover object-[35%_80%] saturate-[0.82] brightness-[0.97] contrast-[0.97]"
         />
-        <div className="absolute inset-0 bg-[#0B1226]/10 bg-gradient-to-b from-black/35 via-transparent to-black/30" />
+        <div className="absolute inset-0 bg-black/10 bg-gradient-to-b from-black/35 via-transparent to-black/30" />
       </div>
       <header className="px-5 pt-[calc(env(safe-area-inset-top)+1.25rem)] pb-5">
         <Brand tone="light" />
@@ -98,7 +98,7 @@ function Problem({ text }: { text: string | null }) {
 }
 
 const whiteButton =
-  "inline-flex h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-white text-[15.5px] font-semibold text-[#0B1226] transition-[background-color,transform] hover:bg-white/90 active:scale-[0.98] disabled:cursor-default disabled:opacity-50";
+  "inline-flex h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-white text-[15.5px] font-semibold text-black transition-[background-color,transform] hover:bg-white/90 active:scale-[0.98] disabled:cursor-default disabled:opacity-50";
 
 /* ------------------------------------------------------------------ */
 /* Keypad                                                              */
@@ -185,14 +185,16 @@ type Step = "id" | "pass" | "new" | "again";
 export function ParentSignIn() {
   const signIn = useMutation(api.parentLogin.signIn);
   const [step, setStep] = useState<Step>("id");
-  const [digits, setDigits] = useState(""); // the number after RPL
+  const [digits, setDigits] = useState(""); // the number after RPL, typed in full (001)
   const [code, setCode] = useState(""); // what's being typed on this step
   const [pass, setPass] = useState(""); // the passcode they signed in with
   const [fresh, setFresh] = useState(""); // their new one, first time only
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const petId = `RPL${digits.padStart(3, "0")}`;
+  const petId = `RPL${digits}`;
+  // The ID is at least 3 digits (RPL001), up to 4 once past 999.
+  const idReady = digits.length >= 3;
 
   const finish = async (token: string) => {
     const res = await fetch("/api/parent-session", {
@@ -231,7 +233,7 @@ export function ParentSignIn() {
     if (busy) return;
     if (step === "id") {
       if (k === "del") setDigits((d) => d.slice(0, -1));
-      else if (digits.length < 4) setDigits((d) => (d + k).replace(/^0+/, ""));
+      else if (digits.length < 4) setDigits((d) => d + k);
       setError(null);
       return;
     }
@@ -294,9 +296,16 @@ export function ParentSignIn() {
             className="mx-auto flex h-14 w-52 items-center justify-center rounded-2xl border border-white/30 bg-white/10 font-heading text-[26px] font-semibold tracking-[0.06em] tabular-nums"
           >
             <span className="text-white/60">RPL</span>
-            <span className={digits ? "text-white" : "text-white/35"}>
-              {digits ? digits.padStart(3, "0") : "001"}
-            </span>
+            {digits ? (
+              <span className="text-white">
+                {digits}
+                <span className="text-white/35">
+                  {"001".slice(digits.length)}
+                </span>
+              </span>
+            ) : (
+              <span className="text-white/35">001</span>
+            )}
           </div>
         </>
       ) : (
@@ -329,7 +338,7 @@ export function ParentSignIn() {
       {step === "id" && (
         <button
           type="button"
-          disabled={!digits || busy}
+          disabled={!idReady || busy}
           onClick={() => {
             setError(null);
             setCode("");
