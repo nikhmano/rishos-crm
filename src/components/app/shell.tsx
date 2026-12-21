@@ -98,7 +98,7 @@ export function AppShell({ me, children }: { me: Me; children: ReactNode }) {
         <Sidebar me={me} admin={admin} date={date} />
 
         {/* Phones: who we are on the left, you on the right. */}
-        <header className="sticky top-0 z-20 border-b border-line bg-app/85 pt-[env(safe-area-inset-top)] backdrop-blur-md md:hidden print:hidden">
+        <header className="sticky top-0 z-20 border-b border-line bg-app pt-[env(safe-area-inset-top)] md:hidden print:hidden">
           <div className="flex h-16 items-center justify-between gap-4 px-5">
             <Link
               href={admin ? "/home" : "/bookings"}
@@ -340,7 +340,7 @@ function BottomTabs({ admin }: { admin: boolean }) {
   return (
     <nav
       aria-label="Main"
-      className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-app/90 pb-[env(safe-area-inset-bottom)] backdrop-blur-md md:hidden print:hidden"
+      className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-app pb-[env(safe-area-inset-bottom)] md:hidden print:hidden"
     >
       <div
         className="mx-auto grid h-15 max-w-[560px]"

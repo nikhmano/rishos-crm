@@ -18,19 +18,16 @@ export function NoZoom() {
       if ((e.ctrlKey || e.metaKey) && ["+", "=", "-", "_", "0"].includes(e.key))
         e.preventDefault();
     };
-    const pinch = (e: TouchEvent) => {
-      if (e.touches.length > 1) e.preventDefault();
-    };
     window.addEventListener("wheel", wheel, opts);
     window.addEventListener("keydown", keys, true);
-    window.addEventListener("touchmove", pinch, opts);
-    // Safari's own pinch events.
+    // Pinch on phones is stopped by touch-action in globals.css. No touchmove
+    // listener here: a blocking one makes the phone wait on every scroll.
+    // Safari's own pinch events (these fire only on a pinch, never a scroll).
     window.addEventListener("gesturestart", stop, opts);
     window.addEventListener("gesturechange", stop, opts);
     return () => {
       window.removeEventListener("wheel", wheel, opts);
       window.removeEventListener("keydown", keys, true);
-      window.removeEventListener("touchmove", pinch, opts);
       window.removeEventListener("gesturestart", stop, opts);
       window.removeEventListener("gesturechange", stop, opts);
     };

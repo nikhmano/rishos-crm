@@ -12,6 +12,7 @@ import {
 import { motion } from "motion/react";
 import { Moving } from "@/components/still";
 import { cn } from "@/lib/utils";
+import { usePhone } from "@/lib/use-phone";
 
 // The title tucks up and shrinks a little as the page scrolls.
 const SLIDE = { duration: 0.32, ease: [0.22, 1, 0.36, 1] } as const;
@@ -100,6 +101,7 @@ export function PageTitle({
   children: ReactNode;
 }) {
   const pinned = useContext(Pinned);
+  const phone = usePhone();
   const ref = useRef<HTMLHeadingElement>(null);
   const [width, setWidth] = useState(0);
   // Scaling doesn't change the space a title takes, so give back what it loses
@@ -122,7 +124,9 @@ export function PageTitle({
         scale: pinned ? SMALL : 1,
         marginRight: pinned ? -width * (1 - SMALL) : 0,
       }}
-      transition={SLIDE}
+      // Phones: the margin snaps (it moves the whole header row, which
+      // stutters mid-scroll); only the scale slides.
+      transition={phone ? { ...SLIDE, marginRight: { duration: 0 } } : SLIDE}
       className={cn(
         "origin-left font-heading text-[28px] leading-tight font-semibold tracking-[-0.025em] text-ink sm:text-[34px]",
         className,
