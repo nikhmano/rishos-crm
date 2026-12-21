@@ -2,12 +2,14 @@
 
 import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
-import { Cat, Dog } from "lucide-react";
+import { Camera, Cat, Dog, Package, Pill, Video } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
-import { SCHEDULE } from "@/convex/lib/schedule";
+import { SCHEDULE, mediaOf } from "@/convex/lib/schedule";
+import { MediaAskDialog, type MediaAsk } from "./media-ask";
+import { BelongingsDialog, type BelongingsFor } from "./belongings";
 import { cn } from "@/lib/utils";
 import { Moving } from "@/components/still";
 import { DrawnTick } from "../enquiries/decided";
@@ -39,6 +41,9 @@ export function Manage({
 }) {
   const checks = useQuery(api.checks.day, { date });
   const toggle = useMutation(api.checks.toggle);
+  // A slot that needs a photo or video, just ticked: ask for it.
+  const [ask, setAsk] = useState<MediaAsk | null>(null);
+  const [items, setItems] = useState<BelongingsFor | null>(null);
   // Boxes ticked on this visit: their tick draws itself; older ones sit still.
   const [fresh, setFresh] = useState<Set<string>>(() => new Set());
   // The clock, checked every half minute so the slot that's on moves by itself.
@@ -142,9 +147,28 @@ export function Manage({
       petId: s.petId as Id<"pets">,
       date,
       task,
-    }).catch((e: unknown) =>
-      toast.error(e instanceof Error ? e.message : "Couldn't save that."),
-    );
+    })
+      .then((on) => {
+        const kind = mediaOf(task);
+        if (!on || !kind) return;
+        setAsk({
+          bookingId: s.bookingId as Id<"bookings">,
+          petId: s.petId as Id<"pets">,
+          petName: s.petName,
+          date,
+          slot: SCHEDULE.find((t) => t.key === task)?.title ?? "This",
+          kind,
+          tag:
+            task === "breakfast" || task === "dinner"
+              ? "Meal"
+              : task === "play_pm"
+                ? "Playtime"
+                : "Walk",
+        });
+      })
+      .catch((e: unknown) =>
+        toast.error(e instanceof Error ? e.message : "Couldn't save that."),
+      );
   };
 
   if (pets.length === 0)
@@ -272,6 +296,16 @@ export function Manage({
                     >
                       {t.title}
                     </span>
+                    {mediaOf(t.key) && (
+                      <span className="mt-1.5 inline-flex items-center gap-1 rounded-full bg-sunflower/12 px-2 py-0.5 text-[11px] font-medium text-sunflower">
+                        {mediaOf(t.key) === "video" ? (
+                          <Video className="size-3" strokeWidth={2} />
+                        ) : (
+                          <Camera className="size-3" strokeWidth={2} />
+                        )}
+                        {mediaOf(t.key) === "video" ? "Video" : "Photo"}
+                      </span>
+                    )}
                   </th>
                 );
               })}
@@ -324,6 +358,16 @@ export function Manage({
                         </span>
                       </span>
                     </button>
+                    <PetNotes
+                      s={s}
+                      onItems={() =>
+                        setItems({
+                          bookingId: s.bookingId as Id<"bookings">,
+                          petId: s.petId as Id<"pets">,
+                          petName: s.petName,
+                        })
+                      }
+                    />
                   </th>
                   {SCHEDULE.map((t) => {
                     const c = done.get(`${s.petId}:${t.key}`);
@@ -419,6 +463,8 @@ export function Manage({
           </tfoot>
         </table>
       </div>
+      <MediaAskDialog ask={ask} onClose={() => setAsk(null)} />
+      <BelongingsDialog open={items} onClose={() => setItems(null)} />
     </section>
   );
 }
@@ -447,6 +493,58 @@ function Tally({ label, n, of }: { label: string; n: number; of: number }) {
           style={{ width: `${pct}%` }}
         />
       </span>
+    </div>
+  );
+}
+
+/**
+ * Always in view next to the pet: veg or non-veg (the Indian food mark),
+ * medicines, and what they came with.
+ */
+function PetNotes({ s, onItems }: { s: Stay; onItems: () => void }) {
+  return (
+    <div className="mt-2 flex flex-wrap items-center gap-1.5 pl-12">
+      {s.diet && (
+        <span
+          title={s.feeding ?? undefined}
+          className="inline-flex h-6 items-center gap-1.5 rounded-full bg-surface-2 px-2 text-[11.5px] font-medium text-ink"
+        >
+          <span
+            aria-hidden
+            className={cn(
+              "grid size-3 place-items-center rounded-[2px] border",
+              s.diet === "veg" ? "border-lawn" : "border-[#c0392b]",
+            )}
+          >
+            <span
+              className={cn(
+                "size-1.5 rounded-full",
+                s.diet === "veg" ? "bg-lawn" : "bg-[#c0392b]",
+              )}
+            />
+          </span>
+          {s.diet === "veg" ? "Veg" : "Non-veg"}
+        </span>
+      )}
+      {s.medication && (
+        <span
+          title={s.medication}
+          className="inline-flex h-6 max-w-[150px] items-center gap-1 rounded-full bg-terracotta/12 px-2 text-[11.5px] font-medium text-terracotta"
+        >
+          <Pill className="size-3 shrink-0" strokeWidth={2} />
+          <span className="truncate">{s.medication}</span>
+        </span>
+      )}
+      <button
+        type="button"
+        onClick={onItems}
+        className="inline-flex h-6 cursor-pointer items-center gap-1 rounded-full bg-surface-2 px-2 text-[11.5px] font-medium text-ink-soft hover:text-ink"
+      >
+        <Package className="size-3" strokeWidth={2} />
+        {s.belongings
+          ? `${s.belongings} ${s.belongings === 1 ? "item" : "items"}`
+          : "Items"}
+      </button>
     </div>
   );
 }

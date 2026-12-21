@@ -1,6 +1,8 @@
-import { redirect } from "next/navigation";
+import type { Metadata } from "next";
+import { Reminders } from "@/components/app/reminders/reminders";
 
-// Notifications was taken out of the app. Old links land on Home.
+export const metadata: Metadata = { title: "Reminders · Risho's Paw Lounge" };
+
 export default function RemindersPage() {
-  redirect("/home");
+  return <Reminders />;
 }

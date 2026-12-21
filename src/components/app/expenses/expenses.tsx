@@ -1,10 +1,12 @@
 "use client";
 
+import { SearchBox } from "../search-box";
+
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
-import { Plus, Search, X } from "lucide-react";
+import { CalendarDays, PieChart, Plus, Receipt, Wallet, X } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "@/convex/_generated/api";
 import { Sheet, SheetContent } from "@/components/ui/sheet";
@@ -13,6 +15,8 @@ import { dayMonth, relativeDay, today } from "@/lib/day";
 import { formatInr } from "@/lib/inr";
 import { cn } from "@/lib/utils";
 import { Shimmer } from "../kit";
+import { PillFilter } from "../pill-filter";
+import { Stats } from "../stats";
 import { useMe } from "../me";
 import { primary } from "../enquiries/shared";
 import { methodLabel } from "../payments/record";
@@ -98,6 +102,8 @@ export function Expenses() {
         </button>
       </PageHeader>
 
+      <ExpenseStats month={month} rows={rows} />
+
       <section aria-label="Money spent" className="mt-10">
         <div className="flex min-h-10 flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2">
@@ -108,39 +114,32 @@ export function Expenses() {
                 setCategory("all");
               }}
             />
-            {(["all", ...CATEGORIES.map((c) => c.value)] as const).map((c) => {
-              const on = category === c;
-              return (
-                <button
-                  key={c}
-                  type="button"
-                  aria-pressed={on}
-                  onClick={() => setCategory(c)}
-                  className={cn(
-                    "inline-flex h-8 cursor-pointer items-center gap-2 rounded-lg border px-3 text-[13px] font-medium transition-colors",
-                    on
-                      ? "border-line bg-surface-2 text-ink"
-                      : "border-transparent text-ink-soft hover:text-ink",
-                  )}
-                >
-                  {c === "all" ? "All" : categoryLabel(c)}
-                  <span className="text-ink-soft tabular-nums">
-                    {rows ? formatInr(sumOf(c)) : ""}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-          <label className="relative">
-            <span className="sr-only">Search</span>
-            <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-ink-soft" />
-            <input
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search expenses"
-              className="h-9 w-64 rounded-lg border border-line bg-surface pr-3 pl-9 text-[13.5px] text-ink outline-none placeholder:text-[#6b6b73] focus:border-sunflower/70"
+            <PillFilter
+              id="expense-category"
+              label="Category"
+              value={category}
+              onChange={setCategory}
+              items={(["all", ...CATEGORIES.map((c) => c.value)] as const)
+                .filter(
+                  (c) => c === "all" || !rows || sumOf(c) > 0 || category === c,
+                )
+                .map((c) => ({
+                  value: c,
+                  label: c === "all" ? "All" : categoryLabel(c),
+                  extra: rows ? formatInr(sumOf(c)) : "",
+                }))}
             />
-          </label>
+          </div>
+          {/* Its own line, from the left corner. */}
+          <div className="order-first w-full">
+            <SearchBox
+              left
+              value={search}
+              onChange={setSearch}
+              label="Search expenses"
+              hint="Search expenses"
+            />
+          </div>
         </div>
 
         <div className="mt-4 overflow-x-auto rounded-2xl border border-line">
@@ -261,5 +260,80 @@ function Row({ e }: { e: Expense }) {
         </button>
       </td>
     </tr>
+  );
+}
+
+const TONES = ["#f2c230", "#f59e5b", "#e2734f", "#8a8a90"];
+
+/** Where the month's money went, at a glance. */
+function ExpenseStats({ month, rows }: { month: string; rows?: Expense[] }) {
+  const all = rows ?? [];
+  const total = all.reduce((s, e) => s + e.amountPaise, 0);
+  const byCat = CATEGORIES.map((c) => ({
+    label: c.label,
+    n: all
+      .filter((e) => e.category === c.value)
+      .reduce((s, e) => s + e.amountPaise, 0),
+  }))
+    .filter((c) => c.n > 0)
+    .sort((a, b) => b.n - a.n);
+  const top = byCat[0];
+  const rest = byCat.slice(3).reduce((s, c) => s + c.n, 0);
+  const split = [
+    ...byCat.slice(0, 3),
+    ...(rest > 0 ? [{ label: "Rest", n: rest }] : []),
+  ].map((c, i) => ({ ...c, color: TONES[i] }));
+
+  // Spend per week of the month: days 1-7, 8-14 and so on.
+  const last = Number(monthEnd(month).slice(8));
+  const weeks = Array.from({ length: Math.ceil(last / 7) }, (_, i) => ({
+    label: `Days ${i * 7 + 1} to ${Math.min(last, i * 7 + 7)}`,
+    n: all
+      .filter((e) => Math.floor((Number(e.date.slice(8)) - 1) / 7) === i)
+      .reduce((s, e) => s + e.amountPaise, 0),
+  }));
+
+  const now = today();
+  const days = monthStart(now) === month ? Number(now.slice(8)) : last;
+  const biggest = all.reduce<Expense | undefined>(
+    (b, e) => (!b || e.amountPaise > b.amountPaise ? e : b),
+    undefined,
+  );
+
+  return (
+    <Stats
+      loading={rows === undefined}
+      stats={[
+        {
+          label: "Spent",
+          value: formatInr(total),
+          hint: `${all.length} ${all.length === 1 ? "expense" : "expenses"}`,
+          icon: Wallet,
+          bars: weeks,
+        },
+        {
+          label: "Most went on",
+          value: top?.label ?? "Nothing yet",
+          hint: top ? formatInr(top.n) : undefined,
+          icon: PieChart,
+          tone: "#f59e5b",
+          split: split.length > 1 ? split : undefined,
+          share: true,
+        },
+        {
+          label: "A day, on average",
+          value: formatInr(Math.round(total / Math.max(1, days))),
+          hint: `Over ${days} ${days === 1 ? "day" : "days"}`,
+          icon: CalendarDays,
+        },
+        {
+          label: "Biggest single spend",
+          value: biggest ? formatInr(biggest.amountPaise) : formatInr(0),
+          hint: biggest?.title,
+          icon: Receipt,
+          tone: "#e2734f",
+        },
+      ]}
+    />
   );
 }

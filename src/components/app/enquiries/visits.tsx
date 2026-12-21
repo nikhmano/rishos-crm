@@ -1,39 +1,31 @@
 "use client";
 
-import { usePhone } from "@/lib/use-phone";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useTapped } from "@/lib/use-tapped";
+
+import { useEffect, useState } from "react";
 import { useQuery } from "convex/react";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { AnimatePresence, motion } from "motion/react";
+import {
+  CalendarDays,
+  CalendarRange,
+  ChevronLeft,
+  ChevronRight,
+  CircleCheck,
+  CircleX,
+  Clock3,
+  Hourglass,
+} from "lucide-react";
+import { Stats, type Stat } from "../stats";
 import { api } from "@/convex/_generated/api";
 import { addDays, relativeDay, shortDay, today } from "@/lib/day";
 import { cn } from "@/lib/utils";
-import {
-  STAGE_COLOR,
-  outline,
-  timeLabel,
-  toDate,
-  useLeadPanel,
-  type Lead,
-} from "./shared";
+import { Moving } from "@/components/still";
+import { Shimmer } from "../kit";
+import { useMe } from "../me";
 import { DecideButtons, useVisitDecision } from "./approvals";
-
-/** The whole day, scrolled to where it matters, like Google Calendar. */
-const START = 0;
-const END = 24;
-const ROW = 96; // px per hour: a half-hour visit fits its name and time
-const VISIT_MIN = 30; // every visit is shown as half an hour
-
-type View = "list" | "week" | "day";
-const VIEWS: View[] = ["list", "day", "week"];
-/** How far ahead the list looks. */
-const LIST_DAYS = 90;
-
-const minutesOf = (hhmm: string) => {
-  const [h, m] = hhmm.split(":").map(Number);
-  return h * 60 + m;
-};
-const hhmm = (mins: number) =>
-  `${String(Math.floor(mins / 60)).padStart(2, "0")}:${String(mins % 60).padStart(2, "0")}`;
+import { DecidedMark, useDecided } from "./decided";
+import { RescheduleButton } from "./reschedule";
+import { timeLabel, toDate, useLeadPanel, type Lead } from "./shared";
 
 /** Monday of the week a day falls in. */
 function monday(iso: string): string {
@@ -41,586 +33,465 @@ function monday(iso: string): string {
   return addDays(iso, -((dow + 6) % 7));
 }
 
-/** Minutes since midnight in India, right now. */
-function nowMinutes(): number {
-  const [h, m] = new Intl.DateTimeFormat("en-GB", {
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: false,
-    timeZone: "Asia/Kolkata",
-  })
-    .format(new Date())
-    .split(":")
-    .map(Number);
-  return h * 60 + m;
-}
-
-function title(days: string[]): string {
-  const month = (iso: string) =>
-    toDate(iso).toLocaleDateString("en-IN", { month: "long", year: "numeric" });
-  const a = month(days[0]);
-  const b = month(days[days.length - 1]);
-  return a === b
-    ? a
-    : `${toDate(days[0]).toLocaleDateString("en-IN", { month: "short" })} – ${toDate(days[days.length - 1]).toLocaleDateString("en-IN", { month: "short", year: "numeric" })}`;
-}
-
-export function Visits() {
-  const { openNew } = useLeadPanel();
-  const [picked, setView] = useState<View>("week");
-  // A phone shows one day at a time and scrolls as a page, never sideways.
-  const phone = usePhone();
-  const view: View = phone && picked === "week" ? "day" : picked;
-  const list = view === "list";
-  const [anchor, setAnchor] = useState(today);
-  const [now, setNow] = useState(() => ({ day: today(), mins: nowMinutes() }));
-  useEffect(() => {
-    const t = setInterval(
-      () => setNow({ day: today(), mins: nowMinutes() }),
-      60_000,
-    );
-    return () => clearInterval(t);
-  }, []);
-
-  const days =
-    view === "week"
-      ? Array.from({ length: 7 }, (_, i) => addDays(monday(anchor), i))
-      : [anchor];
-  const visits = useQuery(
-    api.enquiries.visits,
-    list
-      ? { from: now.day, to: addDays(now.day, LIST_DAYS) }
-      : { from: days[0], to: days[days.length - 1] },
+const byTime = (a: Lead, b: Lead) =>
+  `${a.visitDate} ${a.visitTime}`.localeCompare(
+    `${b.visitDate} ${b.visitTime}`,
   );
-  const step = view === "week" ? 7 : 1;
-  const hours = Array.from({ length: END - START }, (_, i) => START + i);
-  const todayIndex = days.indexOf(now.day);
-  const nowTop = ((now.mins - START * 60) / 60) * ROW;
 
-  // Open scrolled to now when today is on screen, else to the start of the
-  // working day.
-  const body = useRef<HTMLDivElement>(null);
-  const showsToday = todayIndex !== -1;
+/**
+ * Visits: who is coming on the picked day, in the middle. Owners also get a
+ * small panel on the right with the website's requests to tick or cross.
+ */
+export function Visits() {
+  const admin = useMe().access === "admin";
+  const [day, setDay] = useState(today);
+  // Which way the list slides when the day changes.
+  const [dir, setDir] = useState(1);
+  const { slide, tap } = useTapped();
+  const pick = (d: string) => {
+    tap();
+    setDir(d > day ? 1 : -1);
+    setDay(d);
+  };
 
-  // The calendar takes exactly the room left in the window, so the page itself
-  // never scrolls. Only the hours scroll, inside the card.
-  useLayoutEffect(() => {
-    const el = body.current;
-    if (!el) return;
-    const fit = () => {
-      if (window.matchMedia("(max-width: 767px)").matches) {
-        el.style.height = "";
-        return;
-      }
-      const top = el.getBoundingClientRect().top + window.scrollY;
-      const below =
-        document.documentElement.scrollHeight -
-        (el.getBoundingClientRect().bottom + window.scrollY);
-      el.style.height = `${Math.max(320, window.innerHeight - top - below)}px`;
-    };
-    fit();
-    window.addEventListener("resize", fit);
-    return () => window.removeEventListener("resize", fit);
-  }, [view, phone]);
+  const week = Array.from({ length: 7 }, (_, i) => addDays(monday(day), i));
+  const visits = useQuery(api.enquiries.visits, {
+    from: week[0],
+    to: week[6],
+  });
+  const now = today();
+  const onDay = (visits ?? [])
+    .filter((e) => e.visitDate === day && e.visitTime)
+    .sort(byTime);
+  const count = (d: string) =>
+    (visits ?? []).filter((e) => e.visitDate === d && e.stage !== "lost")
+      .length;
 
-  useLayoutEffect(() => {
-    const el = body.current;
-    if (!el) return;
-    const target = showsToday
-      ? nowTop - el.clientHeight / 3
-      : (8 - START) * ROW;
-    el.scrollTop = Math.max(0, target);
-    // Only when the view or week changes, not every minute.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [showsToday, view, phone, days[0]]);
+  const requests = useQuery(api.enquiries.approvals, admin ? {} : "skip");
+  const live = (visits ?? []).filter((e) => e.stage !== "lost");
+  const stats: Stat[] = [
+    {
+      label: "Today",
+      value: live.filter((e) => e.visitDate === now).length,
+      hint: "Visits booked",
+      icon: CalendarDays,
+    },
+    {
+      label: "This week",
+      value: live.length,
+      hint: `${shortDay(week[0]).split(", ").pop()} to ${shortDay(week[6]).split(", ").pop()}`,
+      icon: CalendarRange,
+      tone: "#6cc4d8",
+      bars: week.map((d) => ({
+        label: shortDay(d),
+        n: live.filter((e) => e.visitDate === d).length,
+      })),
+    },
+    {
+      label: "Confirmed",
+      value: live.filter((e) => e.visitStatus !== "pending").length,
+      hint: "This week",
+      icon: CircleCheck,
+      tone: "#4fae4a",
+    },
+    admin
+      ? {
+          label: "To approve",
+          value: requests?.length ?? 0,
+          hint: "From the website",
+          icon: Hourglass,
+          tone: "#f59e5b",
+        }
+      : {
+          label: "Called off",
+          value: (visits ?? []).length - live.length,
+          hint: "This week",
+          icon: CircleX,
+          tone: "#a1a1aa",
+        },
+  ];
+
+  const heading = relativeDay(day, now);
+  const full = toDate(day).toLocaleDateString("en-IN", {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+  });
 
   return (
-    <section aria-label="Visits" className="mt-10">
-      {/* Toolbar: same height as the Leads one, so switching doesn't jump. */}
-      <div className="flex min-h-10 flex-wrap items-center justify-between gap-3">
-        {list ? (
-          <h2 className="text-[18px] font-semibold tracking-[-0.01em] text-ink">
-            Coming up
-          </h2>
-        ) : (
+    <Moving>
+      <Stats stats={stats} loading={visits === undefined} />
+      <div className="mt-8 grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_340px]">
+        <section aria-label="Visits on the day" className="min-w-0">
+          {/* Week strip: tap a day, or step a week either way. */}
           <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={() => setAnchor(today())}
-              className={outline}
-            >
-              Today
-            </button>
-            <button
-              type="button"
-              aria-label={view === "week" ? "Previous week" : "Previous day"}
-              onClick={() => setAnchor((d) => addDays(d, -step))}
-              className="grid size-9 cursor-pointer place-items-center rounded-lg text-ink-soft transition-colors hover:bg-surface-2 hover:text-ink"
+              aria-label="Previous week"
+              onClick={() => pick(addDays(day, -7))}
+              className="grid size-9 shrink-0 cursor-pointer place-items-center rounded-full text-ink-soft hover:bg-surface-2 hover:text-ink"
             >
               <ChevronLeft className="size-[18px]" />
             </button>
-            <button
-              type="button"
-              aria-label={view === "week" ? "Next week" : "Next day"}
-              onClick={() => setAnchor((d) => addDays(d, step))}
-              className="grid size-9 cursor-pointer place-items-center rounded-lg text-ink-soft transition-colors hover:bg-surface-2 hover:text-ink"
-            >
-              <ChevronRight className="size-[18px]" />
-            </button>
-            <h2 className="ml-1 text-[18px] font-semibold tracking-[-0.01em] text-ink">
-              {title(days)}
-            </h2>
-          </div>
-        )}
-        <div
-          role="radiogroup"
-          aria-label="View"
-          className="flex rounded-xl border border-line p-1"
-        >
-          {VIEWS.filter((v) => !(phone && v === "week")).map((v) => (
-            <button
-              key={v}
-              type="button"
-              role="radio"
-              aria-checked={view === v}
-              onClick={() => setView(v)}
-              className={cn(
-                "h-8 cursor-pointer rounded-lg px-3.5 text-[13.5px] font-medium capitalize transition-colors",
-                view === v
-                  ? "bg-surface-2 text-ink"
-                  : "text-ink-soft hover:text-ink",
-              )}
-            >
-              {v}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {list ? (
-        <VisitList visits={visits} today={now.day} nowMins={now.mins} />
-      ) : (
-        <>
-          {/* Calendar */}
-          <div className="isolate mt-5 rounded-2xl border border-line md:overflow-x-auto">
-            <div className={cn(view === "week" && "min-w-[820px]")}>
-              {/* Day headers */}
-              {/* Same gutter as the scrolling body below, so the columns line up. */}
-              <div
-                className="grid overflow-y-hidden border-b border-line [scrollbar-gutter:stable]"
-                style={{
-                  gridTemplateColumns: `64px repeat(${days.length}, minmax(0, 1fr))`,
-                }}
-              >
-                <div />
-                {days.map((d) => {
-                  const isToday = d === now.day;
-                  const date = toDate(d);
-                  return (
-                    <button
-                      key={d}
-                      type="button"
-                      onClick={() => {
-                        setAnchor(d);
-                        setView("day");
-                      }}
-                      className="flex cursor-pointer flex-col items-center gap-1 border-l border-line py-3 transition-colors hover:bg-surface"
-                    >
-                      <span
-                        className={cn(
-                          "text-[11.5px] font-medium tracking-[0.06em] uppercase",
-                          isToday ? "text-sunflower" : "text-ink-soft",
-                        )}
-                      >
-                        {date.toLocaleDateString("en-IN", { weekday: "short" })}
-                      </span>
-                      <span
-                        className={cn(
-                          "grid size-9 place-items-center rounded-full font-heading text-[20px] font-semibold tabular-nums",
-                          isToday ? "bg-sunflower text-black" : "text-ink",
-                        )}
-                      >
-                        {date.getDate()}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-
-              {/* Time grid, scrolling inside the card */}
-              <div
-                ref={body}
-                className="md:overflow-y-auto md:[scrollbar-gutter:stable]"
-              >
-                <div
-                  className="relative grid"
-                  style={{
-                    gridTemplateColumns: `64px repeat(${days.length}, minmax(0, 1fr))`,
-                    height: (END - START) * ROW,
-                  }}
-                >
-                  {/* Hour labels */}
-                  <div className="relative">
-                    {hours.map((h, i) =>
-                      i === 0 ? null : (
-                        <span
-                          key={h}
-                          className="absolute right-3 -translate-y-1/2 text-[11.5px] text-ink-soft tabular-nums"
-                          style={{ top: i * ROW }}
-                        >
-                          {timeLabel(hhmm(h * 60))}
-                        </span>
-                      ),
-                    )}
-                  </div>
-                  {/* Hour lines across every day */}
-                  <div className="pointer-events-none absolute inset-y-0 right-0 left-16">
-                    {hours.map((h, i) =>
-                      i === 0 ? null : (
-                        <div
-                          key={h}
-                          className="absolute inset-x-0 border-t border-line"
-                          style={{ top: i * ROW }}
-                        />
-                      ),
-                    )}
-                  </div>
-
-                  {days.map((d) => (
-                    <DayColumn
-                      key={d}
-                      day={d}
-                      visits={(visits ?? []).filter((v) => v.visitDate === d)}
-                      nowMins={d === now.day ? now.mins : undefined}
-                      isPast={d < now.day}
-                      onEmpty={(mins) =>
-                        openNew({ visitDate: d, visitTime: hhmm(mins) })
-                      }
-                    />
-                  ))}
-
-                  {/* Now: one line across the week, the time in the gutter, a dot on today. */}
-                  {showsToday && (
-                    <div
-                      aria-hidden
-                      className="pointer-events-none absolute inset-x-0 z-20"
-                      style={{ top: nowTop }}
-                    >
-                      <span className="absolute right-[calc(100%-60px)] -translate-y-1/2 rounded-full bg-terracotta px-1.5 py-px text-[10.5px] font-semibold text-white tabular-nums">
-                        {timeLabel(hhmm(now.mins))}
-                      </span>
-                      {/* Only across today's column, like Google Calendar. */}
-                      <div
-                        className="absolute h-0.5 -translate-y-1/2 bg-terracotta"
-                        style={{
-                          left: `calc(64px + (100% - 64px) * ${todayIndex} / ${days.length})`,
-                          width: `calc((100% - 64px) / ${days.length})`,
-                        }}
-                      />
-                      <div
-                        className="absolute size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-terracotta"
-                        style={{
-                          left: `calc(64px + (100% - 64px) * ${todayIndex} / ${days.length})`,
-                        }}
-                      />
-                    </div>
-                  )}
-                </div>
-              </div>
-            </div>
-          </div>
-          <p className="mt-3 text-[13px] text-ink-soft">
-            Click an empty slot to book a visit there.
-          </p>
-        </>
-      )}
-    </section>
-  );
-}
-
-type Placed = { e: Lead; start: number; lane: number; lanes: number };
-
-/** Puts overlapping visits side by side, like a calendar app does. */
-function place(visits: Lead[]): Placed[] {
-  const sorted = visits
-    .filter((e) => e.visitTime)
-    .map((e) => ({ e, start: minutesOf(e.visitTime!) }))
-    .sort((a, b) => a.start - b.start);
-  const out: Placed[] = [];
-  let cluster: Placed[] = [];
-  let laneEnds: number[] = [];
-  let clusterEnd = -1;
-  const flush = () => {
-    for (const p of cluster) p.lanes = laneEnds.length;
-    out.push(...cluster);
-    cluster = [];
-    laneEnds = [];
-  };
-  for (const { e, start } of sorted) {
-    if (start >= clusterEnd) flush();
-    let lane = laneEnds.findIndex((end) => end <= start);
-    if (lane === -1) {
-      lane = laneEnds.length;
-      laneEnds.push(0);
-    }
-    laneEnds[lane] = start + VISIT_MIN;
-    clusterEnd = Math.max(clusterEnd, start + VISIT_MIN);
-    cluster.push({ e, start, lane, lanes: 1 });
-  }
-  flush();
-  return out;
-}
-
-function DayColumn({
-  day,
-  visits,
-  nowMins,
-  isPast,
-  onEmpty,
-}: {
-  day: string;
-  visits: Lead[];
-  nowMins?: number;
-  isPast: boolean;
-  onEmpty: (mins: number) => void;
-}) {
-  const { openLead } = useLeadPanel();
-  const decide = useVisitDecision();
-  const placed = place(visits);
-  const top = (mins: number) => ((mins - START * 60) / 60) * ROW;
-  const blockH = (VISIT_MIN / 60) * ROW - 2;
-
-  // Hovering a request waiting for approval shows a tick and a cross under it.
-  // A short delay lets the pointer travel from the block to the card.
-  const [hover, setHover] = useState<string | null>(null);
-  const leave = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const show = (id: string) => {
-    clearTimeout(leave.current);
-    setHover(id);
-  };
-  const hide = () => {
-    clearTimeout(leave.current);
-    leave.current = setTimeout(() => setHover(null), 160);
-  };
-  useEffect(() => () => clearTimeout(leave.current), []);
-  // Gone the moment it's approved anywhere, even on another screen.
-  const hovered = placed.find(
-    (p) => p.e._id === hover && p.e.visitStatus === "pending",
-  );
-
-  return (
-    <div
-      role="presentation"
-      aria-label={day}
-      onClick={(ev) => {
-        if (ev.target !== ev.currentTarget) return;
-        const y = ev.clientY - ev.currentTarget.getBoundingClientRect().top;
-        const mins = START * 60 + Math.floor(((y / ROW) * 60) / 15) * 15;
-        onEmpty(Math.min(mins, END * 60 - 15));
-      }}
-      className={cn(
-        "relative cursor-pointer border-l border-line transition-colors hover:bg-white/[0.015]",
-        isPast && "bg-white/[0.01]",
-      )}
-    >
-      {placed.map(({ e, start, lane, lanes }) => {
-        const color = STAGE_COLOR[e.stage];
-        // Like Google Calendar: waiting for a tick is an outline, approved is filled.
-        const pending = e.visitStatus === "pending";
-        // Dark text on the light stage colours, light text on grey.
-        const onFill = e.stage === "lost" ? "#f2f2f4" : "#0b0b0c";
-        const missed =
-          e.stage === "new" &&
-          (isPast || (nowMins !== undefined && start + VISIT_MIN < nowMins));
-        return (
-          <button
-            key={e._id}
-            type="button"
-            onClick={() => openLead(e._id)}
-            onMouseEnter={pending ? () => show(e._id) : undefined}
-            onMouseLeave={pending ? hide : undefined}
-            onFocus={pending ? () => show(e._id) : undefined}
-            className={cn(
-              "absolute z-10 flex cursor-pointer flex-col justify-center gap-0.5 overflow-hidden rounded-md px-2.5 text-left leading-[1.25] transition-[filter] hover:brightness-125",
-              e.stage === "lost" && "line-through opacity-60",
-              missed && "opacity-60",
-            )}
-            style={{
-              top: top(start) + 1,
-              height: (VISIT_MIN / 60) * ROW - 2,
-              left: `calc(${(lane / lanes) * 100}% + 3px)`,
-              width: `calc(${100 / lanes}% - 6px)`,
-              // Pending sits on the page colour so the grid lines don't show through.
-              backgroundColor: pending ? "#000" : color,
-              boxShadow: pending ? `inset 0 0 0 1.5px ${color}` : undefined,
-              color: pending ? color : onFill,
-            }}
-          >
-            <span className="truncate text-[12.5px] font-semibold">
-              {e.name}
-            </span>
-            <span className="truncate text-[11.5px] opacity-75">
-              {[timeLabel(e.visitTime!), e.petName].filter(Boolean).join(", ")}
-            </span>
-          </button>
-        );
-      })}
-
-      {hovered && (
-        <div
-          role="dialog"
-          aria-label={`Approve ${hovered.e.name}'s visit`}
-          onMouseEnter={() => show(hovered.e._id)}
-          onMouseLeave={hide}
-          className="animate-in fade-in zoom-in-95 absolute inset-x-1 z-30 flex cursor-default flex-col gap-2.5 rounded-xl border border-line bg-surface-2 p-3 shadow-[0_12px_32px_rgba(0,0,0,0.6)] duration-150"
-          style={
-            // Opens above the block near the bottom of the day, else below it.
-            top(hovered.start) > (END - START) * ROW - 140
-              ? { bottom: (END - START) * ROW - top(hovered.start) + 4 }
-              : { top: top(hovered.start) + blockH + 5 }
-          }
-        >
-          <div className="min-w-0 leading-tight">
-            <p className="truncate text-[13px] font-semibold text-ink">
-              {hovered.e.petName || hovered.e.name}
-            </p>
-            <p className="truncate text-[12px] text-ink-soft">
-              {timeLabel(hovered.e.visitTime!)}
-              {hovered.e.petName ? `, ${hovered.e.name}` : ""}
-            </p>
-          </div>
-          <DecideButtons
-            small
-            label={hovered.e.petName || hovered.e.name}
-            onDecide={(yes) => {
-              setHover(null);
-              void decide(hovered.e, yes);
-            }}
-          />
-        </div>
-      )}
-    </div>
-  );
-}
-
-/** Every visit from today on, a day at a time, soonest first. */
-function VisitList({
-  visits,
-  today,
-  nowMins,
-}: {
-  visits: Lead[] | undefined;
-  today: string;
-  nowMins: number;
-}) {
-  const { openLead } = useLeadPanel();
-  const decide = useVisitDecision();
-
-  if (visits === undefined)
-    return (
-      <div className="mt-5 grid gap-3">
-        {[0, 1, 2].map((i) => (
-          <div key={i} className="h-16 rounded-xl bg-surface" />
-        ))}
-      </div>
-    );
-
-  const sorted = visits
-    .filter((e) => e.visitDate && e.visitTime)
-    .sort((a, b) =>
-      `${a.visitDate} ${a.visitTime}`.localeCompare(
-        `${b.visitDate} ${b.visitTime}`,
-      ),
-    );
-  if (sorted.length === 0)
-    return (
-      <p className="mt-8 text-[14px] text-ink-soft">
-        No visits booked from today on.
-      </p>
-    );
-
-  const days: { date: string; rows: Lead[] }[] = [];
-  for (const e of sorted) {
-    const last = days[days.length - 1];
-    if (last && last.date === e.visitDate) last.rows.push(e);
-    else days.push({ date: e.visitDate!, rows: [e] });
-  }
-
-  return (
-    <div className="mt-6 grid gap-8">
-      {days.map((d) => (
-        <section key={d.date} aria-label={shortDay(d.date)}>
-          <h3 className="pb-1 text-[13px] font-medium text-ink-soft">
-            {relativeDay(d.date, today) === shortDay(d.date)
-              ? shortDay(d.date)
-              : `${relativeDay(d.date, today)}, ${shortDay(d.date)}`}
-          </h3>
-          <ul>
-            {d.rows.map((e) => {
-              const pending = e.visitStatus === "pending";
-              const gone =
-                d.date === today &&
-                minutesOf(e.visitTime!) + VISIT_MIN < nowMins;
-              return (
-                <li
-                  key={e._id}
-                  className={cn(
-                    "flex items-center gap-4 border-b border-line py-3.5 last:border-b-0",
-                    (gone || e.stage === "lost") && "opacity-60",
-                  )}
-                >
+            <div className="grid flex-1 grid-cols-7 gap-1.5">
+              {week.map((d) => {
+                const on = d === day;
+                const n = count(d);
+                const date = toDate(d);
+                return (
                   <button
+                    key={d}
                     type="button"
-                    onClick={() => openLead(e._id)}
-                    className="flex min-w-0 flex-1 cursor-pointer items-center gap-4 text-left sm:gap-6"
+                    onClick={() => pick(d)}
+                    aria-pressed={on}
+                    aria-label={`${shortDay(d)}, ${n} ${n === 1 ? "visit" : "visits"}`}
+                    className={cn(
+                      "relative grid h-16 cursor-pointer place-items-center content-center gap-0.5 rounded-2xl",
+                      !on && "hover:bg-surface",
+                    )}
                   >
-                    <span className="w-16 shrink-0 text-[14.5px] font-semibold text-ink tabular-nums">
-                      {timeLabel(e.visitTime!)}
+                    {on && (
+                      <motion.span
+                        layoutId="visit-day"
+                        transition={slide}
+                        className="absolute inset-0 rounded-2xl bg-sunflower"
+                      />
+                    )}
+                    <span
+                      className={cn(
+                        "relative text-[11.5px] font-medium",
+                        on ? "text-black/70" : "text-ink-soft",
+                      )}
+                    >
+                      {date.toLocaleDateString("en-IN", { weekday: "short" })}
+                    </span>
+                    <span
+                      className={cn(
+                        "relative text-[17px] font-semibold tabular-nums",
+                        on ? "text-black" : "text-ink",
+                        d === now && !on && "text-sunflower",
+                      )}
+                    >
+                      {date.getUTCDate()}
                     </span>
                     <span
                       aria-hidden
-                      className="size-2 shrink-0 rounded-full"
-                      style={{ backgroundColor: STAGE_COLOR[e.stage] }}
+                      className={cn(
+                        "relative h-1.5 w-1.5 rounded-full",
+                        n === 0
+                          ? "bg-transparent"
+                          : on
+                            ? "bg-black/60"
+                            : "bg-sunflower",
+                      )}
                     />
-                    <span className="min-w-0">
-                      <span
-                        className={cn(
-                          "block text-[15px] font-medium text-ink",
-                          e.stage === "lost" && "line-through",
-                        )}
-                      >
-                        {e.name}
-                      </span>
-                      <span className="block text-[13.5px] text-ink-soft">
-                        {[e.petName, e.breed].filter(Boolean).join(", ") ||
-                          "Pet not given"}
-                      </span>
-                    </span>
                   </button>
-                  {pending ? (
-                    <>
-                      <span className="text-[13px] text-sunflower max-sm:hidden">
-                        {e.visitMovedAt
-                          ? "Waiting on their reply"
-                          : "Waiting for a tick"}
-                      </span>
-                      <DecideButtons
-                        small
-                        label={e.petName || e.name}
-                        onDecide={(yes) => void decide(e, yes)}
-                      />
-                    </>
-                  ) : (
-                    <span className="shrink-0 text-[13px] text-ink-soft">
-                      {e.stage === "lost" ? "Called off" : "Confirmed"}
+                );
+              })}
+            </div>
+            <button
+              type="button"
+              aria-label="Next week"
+              onClick={() => pick(addDays(day, 7))}
+              className="grid size-9 shrink-0 cursor-pointer place-items-center rounded-full text-ink-soft hover:bg-surface-2 hover:text-ink"
+            >
+              <ChevronRight className="size-[18px]" />
+            </button>
+          </div>
+
+          <div className="mt-7 flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <h2 className="font-heading text-[24px] font-semibold tracking-[-0.02em] text-ink">
+                {heading === shortDay(day) ? full : heading}
+              </h2>
+              <p className="mt-0.5 text-[13.5px] text-ink-soft">
+                {heading === shortDay(day) ? "" : `${full}, `}
+                {visits === undefined
+                  ? "loading"
+                  : onDay.length === 0
+                    ? "nobody booked"
+                    : `${onDay.length} ${onDay.length === 1 ? "visit" : "visits"}`}
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              <AnimatePresence initial={false}>
+                {day !== now && (
+                  <motion.button
+                    key="today"
+                    type="button"
+                    onClick={() => pick(now)}
+                    initial={{ opacity: 0, scale: 0.85 }}
+                    animate={{ opacity: 1, scale: 1 }}
+                    exit={{ opacity: 0, scale: 0.85 }}
+                    transition={{ type: "spring", stiffness: 420, damping: 30 }}
+                    className="flex h-9 cursor-pointer items-center gap-1.5 rounded-full bg-sunflower px-4 text-[13.5px] font-semibold text-black hover:brightness-110"
+                  >
+                    {day > now ? (
+                      <ChevronLeft className="size-4" strokeWidth={2.4} />
+                    ) : null}
+                    Today
+                    {day < now ? (
+                      <ChevronRight className="size-4" strokeWidth={2.4} />
+                    ) : null}
+                  </motion.button>
+                )}
+              </AnimatePresence>
+              <label className="relative flex h-9 cursor-pointer items-center gap-2 rounded-full border border-line px-3.5 text-[13.5px] text-ink-soft hover:text-ink">
+                <CalendarDays className="size-4" />
+                Pick a date
+                <input
+                  type="date"
+                  value={day}
+                  onChange={(e) => e.target.value && pick(e.target.value)}
+                  aria-label="Pick a date"
+                  className="absolute inset-0 cursor-pointer opacity-0"
+                />
+              </label>
+            </div>
+          </div>
+
+          <div className="relative mt-4 overflow-hidden">
+            <AnimatePresence mode="popLayout" initial={false} custom={dir}>
+              <motion.div
+                key={day}
+                custom={dir}
+                initial={{ opacity: 0, x: dir * 40 }}
+                animate={{ opacity: 1, x: 0 }}
+                exit={{ opacity: 0, x: dir * -40 }}
+                transition={{ type: "spring", stiffness: 380, damping: 36 }}
+              >
+                {visits === undefined ? (
+                  <div className="grid gap-2">
+                    {[0, 1, 2].map((i) => (
+                      <Shimmer key={i} className="h-[72px] rounded-2xl" />
+                    ))}
+                  </div>
+                ) : onDay.length === 0 ? (
+                  <div className="grid place-items-center rounded-2xl border border-dashed border-line px-6 py-16 text-center">
+                    <span className="mb-3 grid size-12 place-items-center rounded-full bg-sunflower/10 text-sunflower">
+                      <CalendarDays className="size-5" strokeWidth={1.6} />
                     </span>
-                  )}
-                </li>
+                    <p className="text-[15px] font-medium text-ink">
+                      No visits {day === now ? "today" : "this day"}
+                    </p>
+                    <p className="mt-1 text-[13.5px] text-ink-soft">
+                      Pick another day from the strip above.
+                    </p>
+                  </div>
+                ) : (
+                  <ul className="grid gap-2">
+                    {onDay.map((e, i) => (
+                      <VisitRow key={e._id} e={e} i={i} now={now} />
+                    ))}
+                  </ul>
+                )}
+              </motion.div>
+            </AnimatePresence>
+          </div>
+        </section>
+
+        {admin && <Requests onPick={pick} />}
+      </div>
+    </Moving>
+  );
+}
+
+/** One visit on the day: time, pet, parent, and whether it's on. */
+function VisitRow({ e, i, now }: { e: Lead; i: number; now: string }) {
+  const { openLead } = useLeadPanel();
+  const waiting = e.visitStatus === "pending";
+  const off = e.stage === "lost";
+  const [h, m] = e.visitTime!.split(":").map(Number);
+  // Grey out visits whose half hour is over.
+  const [gone, setGone] = useState(false);
+  useEffect(() => {
+    const check = () => {
+      if (e.visitDate !== now) return setGone(e.visitDate! < now);
+      const t = new Intl.DateTimeFormat("en-GB", {
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: false,
+        timeZone: "Asia/Kolkata",
+      })
+        .format(new Date())
+        .split(":")
+        .map(Number);
+      setGone(t[0] * 60 + t[1] > h * 60 + m + 30);
+    };
+    check();
+    const id = setInterval(check, 60_000);
+    return () => clearInterval(id);
+  }, [e.visitDate, now, h, m]);
+
+  return (
+    <motion.li
+      initial={{ opacity: 0, y: 8 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{
+        delay: i * 0.04,
+        type: "spring",
+        stiffness: 380,
+        damping: 30,
+      }}
+    >
+      <button
+        type="button"
+        onClick={() => openLead(e._id)}
+        className={cn(
+          "flex w-full cursor-pointer items-center gap-4 rounded-2xl bg-surface px-5 py-4 text-left transition-colors hover:bg-surface-2",
+          (gone || off) && "opacity-55",
+        )}
+      >
+        <span className="w-[68px] shrink-0">
+          <span className="block text-[16px] font-semibold text-ink tabular-nums">
+            {timeLabel(e.visitTime!)}
+          </span>
+        </span>
+        <span
+          aria-hidden
+          className={cn(
+            "h-10 w-[3px] shrink-0 rounded-full",
+            off ? "bg-line" : waiting ? "bg-sunflower/50" : "bg-sunflower",
+          )}
+        />
+        <span className="min-w-0 flex-1">
+          <span
+            className={cn(
+              "block truncate text-[15.5px] font-semibold text-ink",
+              off && "line-through",
+            )}
+          >
+            {e.petName ||
+              (e.species === "dog"
+                ? "Dog"
+                : e.species === "cat"
+                  ? "Cat"
+                  : "Pet")}
+            {e.breed && (
+              <span className="font-normal text-ink-soft">, {e.breed}</span>
+            )}
+          </span>
+          <span className="block truncate text-[13.5px] text-ink-soft">
+            {e.name}
+          </span>
+        </span>
+        <span
+          className={cn(
+            "shrink-0 rounded-full px-2.5 py-1 text-[12px] font-medium",
+            off
+              ? "bg-surface-2 text-ink-soft"
+              : waiting
+                ? "bg-sunflower/10 text-sunflower"
+                : "bg-lawn/15 text-[#6fd16a]",
+          )}
+        >
+          {off
+            ? "Called off"
+            : waiting
+              ? "Waiting"
+              : gone
+                ? "Done"
+                : "Confirmed"}
+        </span>
+      </button>
+    </motion.li>
+  );
+}
+
+/** The website's visit requests, waiting for a tick or a cross. Owners only. */
+function Requests({ onPick }: { onPick: (day: string) => void }) {
+  const rows = useQuery(api.enquiries.approvals);
+  const decideVisit = useVisitDecision();
+  const { openLead } = useLeadPanel();
+  // The tick or cross draws itself first, then the decision is saved.
+  const { going, decide } = useDecided((id, yes) => {
+    const e = rows?.find((r) => r._id === id);
+    if (e) void decideVisit(e, yes);
+  });
+  const sorted = (rows ?? []).toSorted(byTime);
+  const now = today();
+
+  return (
+    <aside
+      aria-labelledby="visit-requests"
+      className="rounded-3xl border border-line lg:sticky lg:top-6"
+    >
+      <div className="flex items-center gap-2 px-5 pt-5 pb-3">
+        <h2 id="visit-requests" className="text-[15px] font-semibold text-ink">
+          To approve
+        </h2>
+        {sorted.length > 0 && (
+          <span className="grid h-5 min-w-5 place-items-center rounded-full bg-sunflower px-1.5 text-[11.5px] font-semibold text-black tabular-nums">
+            {sorted.length}
+          </span>
+        )}
+      </div>
+      {rows === undefined ? (
+        <div className="grid gap-2 px-5 pb-5">
+          <Shimmer className="h-14 rounded-xl" />
+          <Shimmer className="h-14 rounded-xl" />
+        </div>
+      ) : sorted.length === 0 ? (
+        <p className="px-5 pb-6 text-[13.5px] text-ink-soft">
+          All caught up. New requests from the website land here.
+        </p>
+      ) : (
+        <ul className="max-h-[calc(100dvh-14rem)] overflow-y-auto px-2 pb-2">
+          <AnimatePresence initial={false}>
+            {sorted.map((e) => {
+              const date = e.visitDate!;
+              const rel = relativeDay(date, now);
+              return (
+                <motion.li
+                  key={e._id}
+                  layout="position"
+                  exit={{ opacity: 0, height: 0 }}
+                  transition={{ duration: 0.28, ease: [0.4, 0, 0.2, 1] }}
+                  className="relative overflow-hidden rounded-2xl"
+                >
+                  {e._id in going && <DecidedMark yes={going[e._id]} />}
+                  <div className="flex items-center gap-3 px-3 py-3 hover:bg-surface">
+                    <button
+                      type="button"
+                      onClick={() => openLead(e._id)}
+                      className="min-w-0 flex-1 cursor-pointer text-left"
+                    >
+                      <span className="block truncate text-[14.5px] font-semibold text-ink">
+                        {e.petName || e.name}
+                      </span>
+                      <span className="block truncate text-[12.5px] text-ink-soft">
+                        {e.petName ? `${e.name}, ` : ""}
+                        {e.visitMovedAt ? "waiting on their reply" : ""}
+                      </span>
+                    </button>
+                    <DecideButtons
+                      small
+                      label={e.petName || e.name}
+                      onDecide={(yes) => decide(e._id, yes)}
+                    />
+                  </div>
+                  <div className="-mt-1.5 flex items-center gap-1 px-3 pb-3">
+                    <button
+                      type="button"
+                      onClick={() => onPick(date)}
+                      title="Show this day"
+                      className={cn(
+                        "flex h-7 cursor-pointer items-center gap-1.5 rounded-full bg-surface-2 px-2.5 text-[12px] text-ink hover:brightness-125",
+                        date < now && "text-terracotta",
+                      )}
+                    >
+                      <Clock3 className="size-3.5" />
+                      {rel === shortDay(date) ? shortDay(date) : rel},{" "}
+                      {timeLabel(e.visitTime!)}
+                    </button>
+                    <RescheduleButton e={e} />
+                  </div>
+                </motion.li>
               );
             })}
-          </ul>
-        </section>
-      ))}
-    </div>
+          </AnimatePresence>
+        </ul>
+      )}
+    </aside>
   );
 }

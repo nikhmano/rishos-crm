@@ -1,8 +1,10 @@
 "use client";
 
+import { SearchBox } from "../search-box";
+
 import { useState } from "react";
 import { useMutation, useQuery } from "convex/react";
-import { Plus, Search, Tags } from "lucide-react";
+import { Plus, Tags } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
@@ -151,16 +153,12 @@ export function Packs() {
                 </button>
               ))}
             </div>
-            <label className="relative w-full sm:w-64">
-              <span className="sr-only">Search</span>
-              <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-ink-soft" />
-              <input
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search pet, owner or phone"
-                className="h-9 w-full rounded-lg border border-line bg-surface pr-3 pl-9 text-[13.5px] text-ink outline-none placeholder:text-[#6b6b73] focus:border-sunflower/70"
-              />
-            </label>
+            <SearchBox
+              value={search}
+              onChange={setSearch}
+              label="Search pet, owner or phone"
+              hint="Search pet, owner or phone"
+            />
           </div>
 
           <div className="mt-4 overflow-x-auto rounded-2xl border border-line">
@@ -272,6 +270,11 @@ function SaleRow({ s, onOpen }: { s: Sale; onOpen: () => void }) {
       <td className={cn(cell, "text-ink")}>
         {s.name}
         <span className="text-ink-soft">, {s.service}</span>
+        {s.planId && (
+          <span className="ml-2 inline-flex h-5 items-center rounded-full bg-sunflower/15 px-2 align-middle text-[11px] font-semibold text-sunflower">
+            Monthly
+          </span>
+        )}
       </td>
       <td className={cell}>
         <Progress used={s.used} sessions={s.sessions} />

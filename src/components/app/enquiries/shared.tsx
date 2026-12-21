@@ -54,17 +54,18 @@ export type Source = Lead["source"];
 export const STAGES: { value: Stage; label: string }[] = [
   { value: "new", label: "New" },
   { value: "visited", label: "Visited" },
-  { value: "booked", label: "Booked" },
+  { value: "follow_up", label: "Follow up" },
   { value: "lost", label: "Lost" },
 ];
+// Old leads saved as Booked read as New.
 export const stageLabel = (s: Stage) =>
-  STAGES.find((x) => x.value === s)?.label ?? s;
+  STAGES.find((x) => x.value === s)?.label ?? "New";
 
 /** One colour per stage, used for dots, chips and calendar blocks. */
 export const STAGE_COLOR: Record<Stage, string> = {
   new: "#f2c230",
   visited: "#4fae4a",
-  booked: "#e6e6ea",
+  follow_up: "#f59e5b",
   lost: "#6b6b73",
 };
 

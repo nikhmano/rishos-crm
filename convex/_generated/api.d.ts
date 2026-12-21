@@ -9,6 +9,7 @@
  */
 
 import type * as attendance from "../attendance.js";
+import type * as belongings from "../belongings.js";
 import type * as bookings from "../bookings.js";
 import type * as broadcasts from "../broadcasts.js";
 import type * as care from "../care.js";
@@ -28,10 +29,13 @@ import type * as lib_appStatus from "../lib/appStatus.js";
 import type * as lib_auth from "../lib/auth.js";
 import type * as lib_clean from "../lib/clean.js";
 import type * as lib_dates from "../lib/dates.js";
+import type * as lib_discount from "../lib/discount.js";
 import type * as lib_exam from "../lib/exam.js";
+import type * as lib_leadLink from "../lib/leadLink.js";
 import type * as lib_money from "../lib/money.js";
 import type * as lib_offers from "../lib/offers.js";
 import type * as lib_parentAuth from "../lib/parentAuth.js";
+import type * as lib_paymentRef from "../lib/paymentRef.js";
 import type * as lib_petId from "../lib/petId.js";
 import type * as lib_prices from "../lib/prices.js";
 import type * as lib_schedule from "../lib/schedule.js";
@@ -39,6 +43,7 @@ import type * as lib_shotDue from "../lib/shotDue.js";
 import type * as lib_staffToken from "../lib/staffToken.js";
 import type * as lib_tags from "../lib/tags.js";
 import type * as lib_vaccines from "../lib/vaccines.js";
+import type * as lib_whatsapp from "../lib/whatsapp.js";
 import type * as media from "../media.js";
 import type * as meds from "../meds.js";
 import type * as newBooking from "../newBooking.js";
@@ -65,6 +70,7 @@ import type * as settings from "../settings.js";
 import type * as sheets from "../sheets.js";
 import type * as staffInfo from "../staffInfo.js";
 import type * as staffPins from "../staffPins.js";
+import type * as stayAlerts from "../stayAlerts.js";
 import type * as tasks from "../tasks.js";
 import type * as team from "../team.js";
 import type * as today from "../today.js";
@@ -82,6 +88,7 @@ import type {
 
 declare const fullApi: ApiFromModules<{
   attendance: typeof attendance;
+  belongings: typeof belongings;
   bookings: typeof bookings;
   broadcasts: typeof broadcasts;
   care: typeof care;
@@ -101,10 +108,13 @@ declare const fullApi: ApiFromModules<{
   "lib/auth": typeof lib_auth;
   "lib/clean": typeof lib_clean;
   "lib/dates": typeof lib_dates;
+  "lib/discount": typeof lib_discount;
   "lib/exam": typeof lib_exam;
+  "lib/leadLink": typeof lib_leadLink;
   "lib/money": typeof lib_money;
   "lib/offers": typeof lib_offers;
   "lib/parentAuth": typeof lib_parentAuth;
+  "lib/paymentRef": typeof lib_paymentRef;
   "lib/petId": typeof lib_petId;
   "lib/prices": typeof lib_prices;
   "lib/schedule": typeof lib_schedule;
@@ -112,6 +122,7 @@ declare const fullApi: ApiFromModules<{
   "lib/staffToken": typeof lib_staffToken;
   "lib/tags": typeof lib_tags;
   "lib/vaccines": typeof lib_vaccines;
+  "lib/whatsapp": typeof lib_whatsapp;
   media: typeof media;
   meds: typeof meds;
   newBooking: typeof newBooking;
@@ -138,6 +149,7 @@ declare const fullApi: ApiFromModules<{
   sheets: typeof sheets;
   staffInfo: typeof staffInfo;
   staffPins: typeof staffPins;
+  stayAlerts: typeof stayAlerts;
   tasks: typeof tasks;
   team: typeof team;
   today: typeof today;

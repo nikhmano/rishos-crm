@@ -37,6 +37,8 @@ import { NewBooking, type NewBookingPrefill } from "./new-booking";
 import { Manage } from "./manage";
 import { RoomRack } from "./rack";
 import { BookingsTable } from "./table";
+import { Stats } from "../stats";
+import { BedDouble, CalendarClock, House, PawPrint } from "lucide-react";
 import { useSendForm } from "../../sheet/use-send-form";
 import { PetLink } from "@/components/app/pet-link";
 import { PageHeader, PageTitle } from "@/components/app/page-header";
@@ -192,7 +194,8 @@ export function Bookings() {
 
   const t = today();
   const todays = useQuery(api.rooms.board, { from: t, to: t });
-  const list = useQuery(api.rooms.table, mode === "table" ? {} : "skip");
+  // Also feeds the numbers at the top, so it loads in every view.
+  const list = useQuery(api.rooms.table);
 
   const step = (dir: 1 | -1) =>
     setAnchor((a) => {
@@ -293,6 +296,8 @@ export function Bookings() {
           </Popover>
         </div>
       </PageHeader>
+
+      <LoungeStats data={list} today={t} />
 
       {mode === "manage" ? (
         <Manage data={todays} date={t} onOpen={open} />
@@ -1304,5 +1309,93 @@ function AdmissionRow({
         )}
       </div>
     </div>
+  );
+}
+
+/** Who is here, who is coming, who goes home today, and how full we are. */
+function LoungeStats({
+  data,
+  today: t,
+}: {
+  data: FunctionReturnType<typeof api.rooms.table> | undefined;
+  today: string;
+}) {
+  const stays = data?.stays ?? [];
+  const here = stays.filter((s) => s.status === "checked_in");
+  const week = Array.from({ length: 7 }, (_, i) => addDays(t, i));
+  const coming = stays.filter(
+    (s) => s.status === "booked" && s.checkIn >= t && s.checkIn <= week[6],
+  );
+  const leaving = here.filter((s) => s.checkOut <= t);
+  const kennels = data?.rooms.length ?? 0;
+  const used = new Set(here.map((s) => s.roomId).filter(Boolean)).size;
+  const day = (d: string) =>
+    new Date(`${d}T00:00:00Z`).toLocaleDateString("en-IN", {
+      weekday: "short",
+      timeZone: "UTC",
+    });
+  return (
+    <Stats
+      loading={data === undefined}
+      stats={[
+        {
+          label: "In the lounge",
+          value: here.length,
+          icon: PawPrint,
+          split: [
+            {
+              label: "Dogs",
+              n: here.filter((s) => s.species === "dog").length,
+              color: "#f2c230",
+            },
+            {
+              label: "Cats",
+              n: here.filter((s) => s.species === "cat").length,
+              color: "#6cc4d8",
+            },
+          ],
+        },
+        {
+          label: "Arriving this week",
+          value: coming.length,
+          hint: `${coming.filter((s) => s.checkIn === t).length} today`,
+          icon: CalendarClock,
+          tone: "#4fae4a",
+          bars: week.map((d) => ({
+            label: day(d),
+            n: coming.filter((s) => s.checkIn === d).length,
+          })),
+        },
+        {
+          label: "Going home today",
+          value: leaving.length,
+          hint: leaving.length
+            ? leaving
+                .slice(0, 3)
+                .map((s) => s.petName)
+                .join(", ")
+            : "Nobody today",
+          icon: House,
+          tone: "#f59e5b",
+        },
+        {
+          label: "Kennels in use",
+          value: kennels ? `${used} of ${kennels}` : used,
+          hint: kennels ? `${Math.max(0, kennels - used)} free` : undefined,
+          icon: BedDouble,
+          tone: "#6cc4d8",
+          split: kennels
+            ? [
+                { label: "Used", n: used, color: "#6cc4d8" },
+                {
+                  label: "Free",
+                  n: Math.max(0, kennels - used),
+                  color: "#3a3a40",
+                },
+              ]
+            : undefined,
+        },
+      ]}
+    />
   );
 }

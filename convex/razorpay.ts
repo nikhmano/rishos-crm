@@ -13,6 +13,7 @@ import { requireStaff } from "./lib/auth";
 import { todayIst } from "./lib/dates";
 import { billArgs, resolveBill } from "./payments";
 import { markPaid } from "./bookings";
+import { newPaymentRef } from "./lib/paymentRef";
 
 // How Razorpay is asked for money, and how we find out it arrived.
 //
@@ -68,6 +69,8 @@ export const start = mutation({
   },
   handler: async (ctx, args) => {
     const me = await requireStaff(ctx);
+    if (args.bill.discount && me.access !== "admin")
+      throw new ConvexError("Only admins can give a discount.");
     if (!keys())
       throw new ConvexError(
         "Razorpay isn't connected yet. Add the Razorpay keys first.",
@@ -240,6 +243,8 @@ export const settle = internalMutation({
     const via =
       args.method in METHOD || args.method === "" ? "" : ` (${args.method})`;
     const paymentId: Id<"payments"> = await ctx.db.insert("payments", {
+      ref: await newPaymentRef(ctx),
+      transId: args.razorpayPaymentId,
       bookingId: r.bookingId,
       enquiryId: r.enquiryId,
       customerId: r.bookingId

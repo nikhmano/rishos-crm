@@ -1,8 +1,6 @@
-import type { Metadata } from "next";
-import { Approvals } from "@/components/app/enquiries/approvals";
+import { redirect } from "next/navigation";
 
-export const metadata: Metadata = { title: "Approvals · Risho's Paw Lounge" };
-
+// Approvals now sit beside the day's visits.
 export default function ApprovalsPage() {
-  return <Approvals />;
+  redirect("/enquiries/visits");
 }

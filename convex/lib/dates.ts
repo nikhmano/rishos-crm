@@ -18,6 +18,15 @@ export function addDays(s: string, n: number): string {
   return new Date(toUtc(s) + n * DAY_MS).toISOString().slice(0, 10);
 }
 
+/** Same day next month; the 31st becomes the month's last day. */
+export function addMonths(s: string, n: number): string {
+  const [y, m, d] = s.split("-").map(Number);
+  const last = new Date(Date.UTC(y, m - 1 + n + 1, 0)).getUTCDate();
+  return new Date(Date.UTC(y, m - 1 + n, Math.min(d, last)))
+    .toISOString()
+    .slice(0, 10);
+}
+
 export function diffDays(from: string, to: string): number {
   return Math.round((toUtc(to) - toUtc(from)) / DAY_MS);
 }

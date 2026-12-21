@@ -8,6 +8,7 @@ import {
   Bone,
   CalendarCheck,
   ClipboardCheck,
+  Clock3,
   Footprints,
   Image as ImageIcon,
   IndianRupee,
@@ -86,7 +87,7 @@ export function History({ petId }: { petId: Id<"pets"> }) {
   }
 
   return (
-    <Section title="History">
+    <Section title="History" icon={Clock3} tone="bg-surface-2 text-ink-soft">
       {items === undefined ? (
         <div className="grid gap-3">
           <Shimmer className="h-9 rounded-lg" />

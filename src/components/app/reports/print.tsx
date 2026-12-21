@@ -65,7 +65,13 @@ export function ReportPrint() {
 
   return (
     <main className="mx-auto w-full max-w-[860px] px-4 pt-8 pb-16 sm:px-8 print:max-w-none print:p-0">
-      <style>{"@page { size: A4; margin: 14mm; }"}</style>
+      <style>{`@media print {
+        @page { size: A4; margin: 14mm; }
+        html, body, *:has([data-print-sheet]) {
+          background: #fff !important;
+          box-shadow: none !important;
+        }
+      }`}</style>
 
       <div className="mb-6 flex flex-wrap items-center justify-between gap-3 print:hidden">
         <Link href="/reports" className={cn(outline, "gap-2")}>
@@ -83,7 +89,10 @@ export function ReportPrint() {
         </button>
       </div>
 
-      <article className="rounded-2xl bg-white px-5 py-8 text-[#1d1d1f] shadow-[0_20px_60px_-30px_rgb(0_0_0/0.6)] [print-color-adjust:exact] sm:px-12 sm:py-12 print:rounded-none print:p-0 print:shadow-none">
+      <article
+        data-print-sheet
+        className="rounded-2xl bg-white px-5 py-8 text-[#1d1d1f] shadow-[0_20px_60px_-30px_rgb(0_0_0/0.6)] [print-color-adjust:exact] sm:px-12 sm:py-12 print:rounded-none print:p-0 print:shadow-none"
+      >
         <header className="flex flex-wrap items-start justify-between gap-4 border-b border-[#dddddd] pb-6">
           <div>
             <p className="font-heading text-[22px] font-semibold tracking-[-0.02em] text-[#111111]">

@@ -15,16 +15,51 @@ import { requireAdmin, requireStaff } from "./lib/auth";
 import { requireName, requirePhone, tidy } from "./lib/clean";
 import { isIsoDate, todayIst } from "./lib/dates";
 
-const STAGES = ["new", "visited", "booked", "lost"] as const;
+const STAGES = ["new", "visited", "follow_up", "lost"] as const;
 
-/** Adds the service's name, so screens don't need a second lookup. */
+type Shown = Exclude<Doc<"enquiries">["stage"], "booked">;
+
+/**
+ * Adds the service's name, so screens don't need a second lookup. Booked is
+ * no longer a stage: old leads saved as booked read as New. The saved stage
+ * is left alone.
+ */
 async function named(ctx: QueryCtx, rows: Doc<"enquiries">[]) {
   const services = await ctx.db.query("services").take(20);
   const name = new Map(services.map((s) => [s._id, s.name]));
   return rows.map((e) => ({
     ...e,
+    stage: (e.stage === "booked" ? "new" : e.stage) as Shown,
     serviceName: e.serviceId ? name.get(e.serviceId) : undefined,
   }));
+}
+
+/**
+ * Whether this lead has paid: money taken against the enquiry, or the parent
+ * (same phone) has a paid stay or any payment. Paid leads are customers and
+ * leave the Leads list.
+ */
+async function hasPaid(ctx: QueryCtx, e: Doc<"enquiries">) {
+  const advance = await ctx.db
+    .query("payments")
+    .withIndex("by_enquiry", (q) => q.eq("enquiryId", e._id))
+    .first();
+  if (advance) return true;
+  const customer = await ctx.db
+    .query("customers")
+    .withIndex("by_phone", (q) => q.eq("phone", e.phone))
+    .first();
+  if (!customer) return false;
+  const paid = await ctx.db
+    .query("payments")
+    .withIndex("by_customer", (q) => q.eq("customerId", customer._id))
+    .first();
+  if (paid) return true;
+  const stays = await ctx.db
+    .query("bookings")
+    .withIndex("by_customer", (q) => q.eq("customerId", customer._id))
+    .take(50);
+  return stays.some((b) => b.status !== "cancelled" && !b.unpaid);
 }
 
 /** Every enquiry, newest first, grouped by stage. */
@@ -33,7 +68,7 @@ export const board = query({
   handler: async (ctx) => {
     await requireStaff(ctx);
     const groups = await Promise.all(
-      STAGES.map((stage) =>
+      [...STAGES, "booked" as const].map((stage) =>
         ctx.db
           .query("enquiries")
           .withIndex("by_stage", (q) => q.eq("stage", stage))
@@ -41,8 +76,20 @@ export const board = query({
           .take(300),
       ),
     );
-    const [n, vis, b, l] = await Promise.all(groups.map((g) => named(ctx, g)));
-    return { new: n, visited: vis, booked: b, lost: l };
+    // Leads who have paid are customers now, so they leave this list.
+    const unpaid = await Promise.all(
+      groups.map(async (g) => {
+        const paid = await Promise.all(g.map((e) => hasPaid(ctx, e)));
+        return g.filter((_, i) => !paid[i]);
+      }),
+    );
+    const [n, vis, f, l, b] = await Promise.all(
+      unpaid.map((g) => named(ctx, g)),
+    );
+    const fresh = [...n, ...b].sort(
+      (x, y) => y._creationTime - x._creationTime,
+    );
+    return { new: fresh, visited: vis, follow_up: f, lost: l };
   },
 });
 
@@ -261,6 +308,131 @@ export const update = mutation({
     await ctx.db.patch("enquiries", id, {
       ...fields,
       // An admin setting a new time is the approval. Untouched, it keeps its status.
+      visitStatus: !fields.visitDate
+        ? undefined
+        : sameVisit
+          ? old.visitStatus
+          : "confirmed",
+    });
+  },
+});
+
+/**
+ * One cell edited straight in the Leads sheet. The rest of the lead is kept
+ * as it is and checked the same way as the full form.
+ */
+export const editCell = mutation({
+  args: {
+    id: v.id("enquiries"),
+    field: v.union(
+      v.literal("name"),
+      v.literal("phone"),
+      v.literal("email"),
+      v.literal("petName"),
+      v.literal("species"),
+      v.literal("breed"),
+      v.literal("serviceId"),
+      v.literal("from"),
+      v.literal("to"),
+      v.literal("visitDate"),
+      v.literal("visitTime"),
+      v.literal("source"),
+      v.literal("note"),
+      v.literal("lostReason"),
+    ),
+    value: v.string(),
+  },
+  handler: async (ctx, { id, field, value }) => {
+    await requireStaff(ctx);
+    const old = await ctx.db.get("enquiries", id);
+    if (!old) throw new ConvexError("That lead is gone.");
+    const text = value.trim();
+
+    if (field === "email") {
+      if (text && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(text)) {
+        throw new ConvexError("That email doesn't look right.");
+      }
+      if (text.length > 200) throw new ConvexError("That email is too long.");
+      await ctx.db.patch("enquiries", id, { email: text || undefined });
+      return;
+    }
+    if (field === "lostReason") {
+      if (text.length > 300) throw new ConvexError("That's too long.");
+      await ctx.db.patch("enquiries", id, { lostReason: text || undefined });
+      return;
+    }
+
+    const next: Fields = {
+      name: old.name,
+      phone: old.phone,
+      petName: old.petName,
+      species: old.species,
+      breed: old.breed,
+      serviceId: old.serviceId,
+      from: old.from,
+      to: old.to,
+      visitDate: old.visitDate,
+      visitTime: old.visitTime,
+      source: old.source,
+      note: old.note,
+    };
+    switch (field) {
+      case "species":
+        if (text && text !== "dog" && text !== "cat" && text !== "other") {
+          throw new ConvexError("Pick dog, cat or other.");
+        }
+        next.species = (text || undefined) as Fields["species"];
+        break;
+      case "serviceId": {
+        const sid = text ? ctx.db.normalizeId("services", text) : null;
+        if (text && !sid) throw new ConvexError("Pick a service.");
+        next.serviceId = sid ?? undefined;
+        break;
+      }
+      case "source": {
+        const ok = [
+          "google_search",
+          "meta_ads",
+          "instagram_bio",
+          "google_business",
+          "call",
+          "walk_in",
+          "whatsapp",
+          "instagram",
+          "google",
+          "referral",
+          "website",
+          "other",
+        ];
+        if (!ok.includes(text))
+          throw new ConvexError("Pick where they came from.");
+        next.source = text as Fields["source"];
+        break;
+      }
+      case "visitDate":
+        next.visitDate = text || undefined;
+        // No day means no time either.
+        if (!text) next.visitTime = undefined;
+        break;
+      case "to":
+        next.to = text || undefined;
+        break;
+      case "name":
+      case "phone":
+        next[field] = text;
+        break;
+      default:
+        next[field] = text || undefined;
+    }
+    if (field === "name" && !text) throw new ConvexError("Give a name.");
+    if (field === "phone" && !text)
+      throw new ConvexError("Give a phone number.");
+
+    const fields = prepare(next);
+    const sameVisit =
+      fields.visitDate === old.visitDate && fields.visitTime === old.visitTime;
+    await ctx.db.patch("enquiries", id, {
+      ...fields,
       visitStatus: !fields.visitDate
         ? undefined
         : sameVisit

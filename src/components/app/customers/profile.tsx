@@ -7,7 +7,18 @@ import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { ConvexError } from "convex/values";
 import Link from "next/link";
-import { MessageCircle, Phone, Plus } from "lucide-react";
+import {
+  CalendarDays,
+  Cat,
+  Dog,
+  HeartHandshake,
+  MessageCircle,
+  PawPrint,
+  Phone,
+  Plus,
+  Syringe,
+  UserRound,
+} from "lucide-react";
 import { toast } from "sonner";
 import { api } from "@/convex/_generated/api";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
@@ -38,6 +49,7 @@ import {
   small,
   smallPrimary,
   speciesWord,
+  vaccineSummary,
 } from "./shared";
 import { AppLink } from "./app-link";
 import { History } from "./history";
@@ -60,6 +72,7 @@ function petArgs(p: Pet) {
     vaccinated: p.vaccinated,
     vaccinationNotes: p.vaccinationNotes,
     feeding: p.feeding,
+    diet: p.diet,
     medication: p.medication,
     medicalNotes: p.medicalNotes,
     allergies: p.allergies,
@@ -156,28 +169,163 @@ export function PetProfile({
     pet.sex && (pet.sex === "male" ? "Male" : "Female"),
   ]
     .filter(Boolean)
-    .join(" · ");
+    .join(", ");
+  const base = today();
+  const kept = data.stays.filter((s) => s.status !== "cancelled");
+  const here = kept.find((s) => s.status === "checked_in");
+  const coming = kept
+    .filter((s) => s.status === "booked" && s.checkIn >= base)
+    .at(-1);
+  const last = kept.find(
+    (s) => s.status === "checked_out" || s.status === "checked_in",
+  );
+  // Days spent with us, counting each night (or a single day visit).
+  const days = kept
+    .filter((s) => s.status !== "booked")
+    .reduce(
+      (n, s) =>
+        n +
+        Math.max(
+          1,
+          Math.round((+new Date(s.checkOut) - +new Date(s.checkIn)) / 864e5),
+        ),
+      0,
+    );
+  const shots = vaccineSummary(
+    data.vaccinations.map((v) => ({ vaccine: v.vaccine, dueOn: v.dueOn })),
+    base,
+  );
+  const cat = pet.species === "cat";
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="flex items-center gap-4 px-6 pt-7 pb-6">
-        <PetMark
-          name={pet.name}
-          species={pet.species}
-          breed={pet.breed}
-          size={72}
+      {/* A warm glow behind the pet, its tags as pills, and the numbers
+          that matter at a glance. */}
+      <div className="relative overflow-hidden px-6 pt-8 pb-6">
+        <div
+          aria-hidden
+          className={cn(
+            "pointer-events-none absolute -top-24 -left-16 size-72 rounded-full blur-3xl",
+            cat ? "bg-[#6cc4d8]/20" : "bg-sunflower/20",
+          )}
         />
-        <div className="min-w-0">
-          <p className="text-[13px] font-semibold tracking-[0.02em] text-sunflower tabular-nums">
-            {pet.num ? petCode(pet.num) : "No Pet ID"}
-          </p>
-          <SheetTitle className="truncate font-heading text-[24px] font-semibold tracking-[-0.02em] text-ink">
-            {pet.name}
-          </SheetTitle>
-          <SheetDescription className="mt-0.5 text-[13.5px] text-ink-soft">
-            {line}
-          </SheetDescription>
+        <div
+          aria-hidden
+          className="pointer-events-none absolute -top-20 right-0 size-56 rounded-full bg-terracotta/10 blur-3xl"
+        />
+        <div className="relative flex items-center gap-5">
+          <span
+            className={cn(
+              "shrink-0 rounded-full p-[3px]",
+              cat
+                ? "bg-gradient-to-br from-[#6cc4d8] to-[#6cc4d8]/30"
+                : "bg-gradient-to-br from-sunflower to-terracotta",
+            )}
+          >
+            <span className="block rounded-full bg-app p-[3px]">
+              <PetMark
+                name={pet.name}
+                species={pet.species}
+                breed={pet.breed}
+                size={84}
+              />
+            </span>
+          </span>
+          <div className="min-w-0">
+            <span className="inline-flex h-6 items-center rounded-full bg-sunflower/14 px-2.5 text-[12px] font-semibold tracking-[0.04em] text-sunflower tabular-nums">
+              {pet.num ? petCode(pet.num) : "No Pet ID"}
+            </span>
+            <SheetTitle className="mt-1.5 truncate font-heading text-[27px] leading-tight font-semibold tracking-[-0.02em] text-ink">
+              {pet.name}
+            </SheetTitle>
+            <SheetDescription className="sr-only">{line}</SheetDescription>
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              <span
+                className={cn(
+                  "inline-flex h-6 items-center gap-1 rounded-full px-2.5 text-[12px] font-medium",
+                  cat
+                    ? "bg-[#6cc4d8]/14 text-[#6cc4d8]"
+                    : "bg-sunflower/12 text-sunflower",
+                )}
+              >
+                {cat ? (
+                  <Cat className="size-3.5" strokeWidth={1.75} />
+                ) : (
+                  <Dog className="size-3.5" strokeWidth={1.75} />
+                )}
+                {speciesWord(pet.species)}
+              </span>
+              {[
+                pet.breed,
+                pet.birthDate && ageText(pet.birthDate),
+                pet.sex && (pet.sex === "male" ? "Male" : "Female"),
+              ]
+                .filter(Boolean)
+                .map((t) => (
+                  <span
+                    key={String(t)}
+                    className="inline-flex h-6 items-center rounded-full bg-surface-2 px-2.5 text-[12px] text-ink"
+                  >
+                    {t}
+                  </span>
+                ))}
+              {here && (
+                <span className="inline-flex h-6 items-center gap-1.5 rounded-full bg-lawn/14 px-2.5 text-[12px] font-medium text-lawn">
+                  <span className="size-1.5 rounded-full bg-lawn" />
+                  With us now
+                </span>
+              )}
+              {!here && coming && (
+                <span className="inline-flex h-6 items-center rounded-full bg-sunflower/12 px-2.5 text-[12px] font-medium text-sunflower">
+                  Coming {dateText(coming.checkIn)}
+                </span>
+              )}
+            </div>
+          </div>
         </div>
+
+        {/* Four numbers, no boxes, thin dividers between. */}
+        <dl className="relative mt-6 grid grid-cols-4 divide-x divide-line rounded-2xl border border-line bg-surface/60 py-3.5">
+          {[
+            { label: "Stays", value: String(kept.length) },
+            { label: "Days with us", value: String(days) },
+            {
+              label: "Last visit",
+              value: last ? dateText(last.checkIn) : "None yet",
+            },
+            {
+              label: "Vaccines",
+              value:
+                shots.tone === "valid"
+                  ? "Up to date"
+                  : shots.tone === "none"
+                    ? "None saved"
+                    : shots.tone === "soon"
+                      ? "Due soon"
+                      : "Overdue",
+              tone:
+                shots.tone === "valid"
+                  ? "text-lawn"
+                  : shots.tone === "soon"
+                    ? "text-sunflower"
+                    : shots.tone === "overdue"
+                      ? "text-terracotta"
+                      : "text-ink-soft",
+            },
+          ].map((x) => (
+            <div key={x.label} className="min-w-0 px-3 text-center">
+              <dt className="text-[11.5px] text-ink-soft">{x.label}</dt>
+              <dd
+                className={cn(
+                  "mt-1 truncate text-[15px] font-semibold tabular-nums",
+                  x.tone ?? "text-ink",
+                )}
+              >
+                {x.value}
+              </dd>
+            </div>
+          ))}
+        </dl>
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto">
@@ -253,7 +401,7 @@ function Owner({
   const d = ed.draft;
 
   return (
-    <Section title="Owner" action={ed.action}>
+    <Section title="Parent" icon={UserRound} action={ed.action}>
       {d ? (
         <div className="grid gap-4 sm:grid-cols-2">
           <Input
@@ -423,7 +571,7 @@ function Details({ pet }: { pet: Pet }) {
   const d = ed.draft;
 
   return (
-    <Section title="Details" action={ed.action}>
+    <Section title="Details" icon={PawPrint} action={ed.action}>
       {d ? (
         <div className="grid gap-4 sm:grid-cols-2">
           <Input
@@ -547,7 +695,12 @@ function Health({ pet, shots }: { pet: Pet; shots: Doc<"vaccinations">[] }) {
   const d = ed.draft;
 
   return (
-    <Section title="Health" action={ed.action}>
+    <Section
+      title="Health"
+      icon={Syringe}
+      tone="bg-lawn/12 text-lawn"
+      action={ed.action}
+    >
       <Vaccines petId={pet._id} species={pet.species} shots={shots} />
       <div className="mt-7 border-t border-line pt-6">
         {d ? (
@@ -620,6 +773,7 @@ function Care({ pet }: { pet: Pet }) {
       feeding: pet.feeding ?? "",
       medication: pet.medication ?? "",
       behaviourNotes: pet.behaviourNotes ?? "",
+      diet: pet.diet,
     }),
     async (d) => {
       await update({ ...petArgs(pet), ...d });
@@ -638,8 +792,35 @@ function Care({ pet }: { pet: Pet }) {
   ] as const;
 
   return (
-    <Section title="Care" action={ed.action}>
+    <Section
+      title="Care"
+      icon={HeartHandshake}
+      tone="bg-terracotta/12 text-terracotta"
+      action={ed.action}
+    >
       <div className="grid gap-5">
+        {d ? (
+          <div>
+            <Label htmlFor="pet-diet">Food type</Label>
+            <Choice
+              label="Food type"
+              value={d.diet}
+              options={[
+                { value: "veg", label: "Veg" },
+                { value: "nonveg", label: "Non-veg" },
+              ]}
+              onChange={(diet) => ed.set({ diet })}
+            />
+          </div>
+        ) : (
+          <Fact label="Food type">
+            {pet.diet === "veg"
+              ? "Veg"
+              : pet.diet === "nonveg"
+                ? "Non-veg"
+                : undefined}
+          </Fact>
+        )}
         {fields.map((f) =>
           d ? (
             <div key={f.key}>
@@ -674,7 +855,11 @@ function Stays({ stays }: { stays: Stay[] }) {
   const me = useMe();
   const isAdmin = me.access === "admin";
   return (
-    <Section title="Stays">
+    <Section
+      title="Stays"
+      icon={CalendarDays}
+      tone="bg-[#6cc4d8]/14 text-[#6cc4d8]"
+    >
       {stays.length === 0 ? (
         <p className="text-[14px] text-ink-soft/60">No stays yet.</p>
       ) : (

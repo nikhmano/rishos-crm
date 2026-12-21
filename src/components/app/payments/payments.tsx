@@ -1,9 +1,20 @@
 "use client";
 
+import { SearchBox as Glow } from "../search-box";
+
 import { useState } from "react";
 import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
-import { ChevronLeft, ChevronRight, Plus, Search, X } from "lucide-react";
+import {
+  ChevronLeft,
+  ChevronRight,
+  Clock,
+  CreditCard,
+  IndianRupee,
+  Plus,
+  Receipt,
+  X,
+} from "lucide-react";
 import { toast } from "sonner";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
@@ -13,6 +24,8 @@ import { dayMonth, relativeDay, stayLabel, today } from "@/lib/day";
 import { formatInr } from "@/lib/inr";
 import { cn } from "@/lib/utils";
 import { Shimmer } from "../kit";
+import { PillFilter } from "../pill-filter";
+import { Stats } from "../stats";
 import { outline, primary } from "../enquiries/shared";
 import {
   METHODS,
@@ -80,20 +93,24 @@ export function Payments() {
         <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
           <PageTitle>Payments</PageTitle>
         </div>
-        <div className="flex flex-wrap items-center gap-x-8 gap-y-4">
-          <div className="flex items-baseline gap-6 pb-1">
-            <Figure
-              value={monthTotal}
-              label={`in ${monthName(month, false)}`}
-            />
-            <Figure value={dueTotal} label="due" />
-          </div>
-          <button type="button" onClick={() => open()} className={primary}>
-            <Plus className="size-4" strokeWidth={2.4} />
-            Record payment
-          </button>
-        </div>
+        <button type="button" onClick={() => open()} className={primary}>
+          <Plus className="size-4" strokeWidth={2.4} />
+          Record payment
+        </button>
       </PageHeader>
+
+      <PaymentStats
+        month={month}
+        rows={received}
+        monthTotal={monthTotal}
+        dueTotal={dueTotal}
+        dueCount={
+          balances && openBills
+            ? balances.filter((b) => (b.duePaise ?? 0) > 0).length +
+              openBills.length
+            : undefined
+        }
+      />
 
       <ReceivedView month={month} setMonth={setMonth} rows={received} />
 
@@ -113,17 +130,6 @@ export function Payments() {
   );
 }
 
-function Figure({ value, label }: { value?: number; label: string }) {
-  return (
-    <span className="flex items-baseline gap-1.5">
-      <span className="font-heading text-[20px] font-semibold text-ink tabular-nums">
-        {value === undefined ? "–" : formatInr(value)}
-      </span>
-      <span className="text-[13.5px] text-ink-soft">{label}</span>
-    </span>
-  );
-}
-
 function SearchBox({
   value,
   onChange,
@@ -132,16 +138,13 @@ function SearchBox({
   onChange: (v: string) => void;
 }) {
   return (
-    <label className="relative">
-      <span className="sr-only">Search</span>
-      <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-ink-soft" />
-      <input
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        placeholder="Search owner, pet or phone"
-        className="h-9 w-64 rounded-lg border border-line bg-surface pr-3 pl-9 text-[13.5px] text-ink outline-none placeholder:text-[#6b6b73] focus:border-sunflower/70"
-      />
-    </label>
+    <Glow
+      left
+      value={value}
+      onChange={onChange}
+      label="Search owner, pet, phone or payment ID"
+      hint="Owner, pet, phone, payment or trans ID"
+    />
   );
 }
 
@@ -173,7 +176,7 @@ function TableShell({
 }) {
   return (
     <div className="mt-4 overflow-x-auto rounded-2xl border border-line">
-      <table className="stack-table w-full min-w-[1000px] table-fixed border-collapse text-left">
+      <table className="stack-table w-full min-w-[1120px] table-fixed border-collapse text-left">
         <thead>
           <tr className="border-b border-line">
             {heads.map((h) => (
@@ -227,7 +230,14 @@ function ReceivedView({
   const all = rows ?? [];
   const shown = all
     .filter((p) => method === "all" || p.method === method)
-    .filter((p) => matches(search, p.booking ?? p.enquiry ?? p.other));
+    .filter(
+      (p) =>
+        (search.trim().length >= 3 &&
+          [p.ref ?? "", p.transId ?? ""].some((id) =>
+            id.toLowerCase().includes(search.trim().toLowerCase()),
+          )) ||
+        matches(search, p.booking ?? p.enquiry ?? p.other),
+    );
   const sumOf = (m: Method | "credit" | "all") =>
     all
       // Paying from credit moves no new money, so "All" leaves it out.
@@ -266,46 +276,40 @@ function ReceivedView({
           <h2 className="mr-3 ml-1 text-[18px] font-semibold tracking-[-0.01em] text-ink">
             {monthName(month)}
           </h2>
-          {(
-            [
-              "all",
-              ...METHODS.map((m) => m.value),
-              ...(usedCredit ? (["credit"] as const) : []),
-            ] as const
-          ).map((m) => {
-            const on = method === m;
-            return (
-              <button
-                key={m}
-                type="button"
-                aria-pressed={on}
-                onClick={() => setMethod(m)}
-                className={cn(
-                  "inline-flex h-8 cursor-pointer items-center gap-2 rounded-lg border px-3 text-[13px] font-medium transition-colors",
-                  on
-                    ? "border-line bg-surface-2 text-ink"
-                    : "border-transparent text-ink-soft hover:text-ink",
-                )}
-              >
-                {m === "all" ? "All" : methodLabel(m)}
-                <span className="text-ink-soft tabular-nums">
-                  {rows ? formatInr(sumOf(m)) : ""}
-                </span>
-              </button>
-            );
-          })}
+          <PillFilter
+            id="payment-method"
+            label="Paid by"
+            value={method}
+            onChange={setMethod}
+            items={(
+              [
+                "all",
+                ...METHODS.map((m) => m.value),
+                ...(usedCredit ? (["credit"] as const) : []),
+              ] as const
+            ).map((m) => ({
+              value: m,
+              label: m === "all" ? "All" : methodLabel(m),
+              extra: rows ? formatInr(sumOf(m)) : "",
+            }))}
+          />
         </div>
-        <SearchBox value={search} onChange={setSearch} />
+        {/* Its own line, from the left corner. */}
+        <div className="order-first w-full">
+          <SearchBox value={search} onChange={setSearch} />
+        </div>
       </div>
 
       <TableShell
         heads={[
-          { label: "Paid on", className: "w-[11%]" },
-          { label: "Owner", className: "w-[16%]" },
-          { label: "For", className: "w-[27%]" },
-          { label: "Method", className: "w-[12%]" },
-          { label: "Amount", className: "w-[12%] text-right" },
-          { label: "Noted by", className: "w-[16%]" },
+          { label: "Paid on", className: "w-[9%]" },
+          { label: "Payment ID", className: "w-[11%]" },
+          { label: "Trans ID", className: "w-[12%]" },
+          { label: "Owner", className: "w-[13%]" },
+          { label: "For", className: "w-[20%]" },
+          { label: "Method", className: "w-[9%]" },
+          { label: "Amount", className: "w-[10%] text-right" },
+          { label: "Noted by", className: "w-[10%]" },
           { label: "", className: "w-[6%]" },
         ]}
         loading={rows === undefined}
@@ -355,6 +359,15 @@ function ReceivedRow({ p }: { p: Received }) {
     <tr className="group border-b border-line last:border-0 hover:bg-surface">
       <td className={cn(cell, "text-ink tabular-nums")}>
         {relativeDay(p.paidOn) === "Today" ? "Today" : dayMonth(p.paidOn)}
+      </td>
+      <td className={cn(cell, "font-mono text-[12.5px] text-ink-soft")}>
+        {p.ref ?? ""}
+      </td>
+      <td
+        className={cn(cell, "font-mono text-[12.5px] text-ink-soft")}
+        title={p.transId}
+      >
+        {p.transId ?? ""}
       </td>
       <td className={cn(cell, "font-semibold text-ink")}>
         {b?.owner ?? p.enquiry?.owner ?? p.other?.owner ?? "Removed"}
@@ -409,5 +422,87 @@ function ReceivedRow({ p }: { p: Received }) {
         </button>
       </td>
     </tr>
+  );
+}
+
+const METHOD_TONES = ["#f2c230", "#f59e5b", "#e2734f", "#8a8a90"];
+
+/** The month's money in, what's still owed, and how people pay. */
+function PaymentStats({
+  month,
+  rows,
+  monthTotal,
+  dueTotal,
+  dueCount,
+}: {
+  month: string;
+  rows?: Received[];
+  monthTotal?: number;
+  dueTotal?: number;
+  dueCount?: number;
+}) {
+  // Paying from credit moves no new money, so it stays out of these.
+  const all = (rows ?? []).filter((p) => p.method !== "credit");
+  const last = Number(monthEnd(month).slice(8));
+  const weeks = Array.from({ length: Math.ceil(last / 7) }, (_, i) => ({
+    label: `Days ${i * 7 + 1} to ${Math.min(last, i * 7 + 7)}`,
+    n: all
+      .filter((p) => Math.floor((Number(p.paidOn.slice(8)) - 1) / 7) === i)
+      .reduce((s, p) => s + p.amountPaise, 0),
+  }));
+  const byMethod = METHODS.map((m, i) => ({
+    label: m.label,
+    n: all
+      .filter((p) => p.method === m.value)
+      .reduce((s, p) => s + p.amountPaise, 0),
+    color: METHOD_TONES[i],
+  }))
+    .filter((m) => m.n > 0)
+    .sort((a, b) => b.n - a.n);
+  const total = all.reduce((s, p) => s + p.amountPaise, 0);
+  const top = byMethod[0];
+
+  return (
+    <Stats
+      loading={rows === undefined}
+      stats={[
+        {
+          label: `Came in, ${monthName(month, false)}`,
+          value: formatInr(monthTotal ?? 0),
+          hint: `${all.length} ${all.length === 1 ? "payment" : "payments"}`,
+          icon: IndianRupee,
+          bars: weeks,
+        },
+        {
+          label: "Still due",
+          value: dueTotal === undefined ? "–" : formatInr(dueTotal),
+          hint:
+            dueCount === undefined
+              ? undefined
+              : dueCount === 0
+                ? "All settled"
+                : `From ${dueCount} ${dueCount === 1 ? "bill" : "bills"}`,
+          icon: Clock,
+          tone: "#e2734f",
+        },
+        {
+          label: "Most paid by",
+          value: top?.label ?? "Nothing yet",
+          hint: top
+            ? `${Math.round((top.n / Math.max(1, total)) * 100)}% of the money`
+            : undefined,
+          icon: CreditCard,
+          tone: "#f59e5b",
+          split: byMethod.length > 1 ? byMethod : undefined,
+          share: true,
+        },
+        {
+          label: "Average payment",
+          value: formatInr(Math.round(total / Math.max(1, all.length))),
+          hint: "Per payment this month",
+          icon: Receipt,
+        },
+      ]}
+    />
   );
 }

@@ -141,3 +141,62 @@ export const remove = mutation({
     await ctx.db.delete("petUpdates", id);
   },
 });
+
+/**
+ * Every pet parent who isn't staying right now, for the "Not in house" list
+ * on Updates: their pets, app status, unread messages and last stay.
+ */
+export const others = query({
+  args: {},
+  handler: async (ctx) => {
+    await requireStaff(ctx);
+    const here = new Set(
+      (
+        await ctx.db
+          .query("bookings")
+          .withIndex("by_status_checkIn", (q) => q.eq("status", "checked_in"))
+          .take(300)
+      ).map((b) => b.customerId as string),
+    );
+    const customers = await ctx.db.query("customers").take(2000);
+    const out = [];
+    for (const c of customers) {
+      if (here.has(c._id)) continue;
+      const pets = (
+        await ctx.db
+          .query("pets")
+          .withIndex("by_customer", (q) => q.eq("customerId", c._id))
+          .take(20)
+      )
+        .filter((p) => !p.archived)
+        .map((p) => ({
+          _id: p._id,
+          name: p.name,
+          species: p.species,
+          breed: p.breed,
+        }));
+      if (pets.length === 0) continue;
+      const last = (
+        await ctx.db
+          .query("bookings")
+          .withIndex("by_customer", (q) => q.eq("customerId", c._id))
+          .order("desc")
+          .take(10)
+      ).find((b) => b.status === "checked_out");
+      out.push({
+        customer: { _id: c._id, name: c.name, phone: c.phone },
+        pets,
+        unread: await unreadFor(ctx, c._id),
+        app: await appStatus(ctx, c._id),
+        lastOut: last?.checkOut,
+      });
+    }
+    // Unread first, then the most recent visitors.
+    return out.sort(
+      (a, b) =>
+        Number(b.unread > 0) - Number(a.unread > 0) ||
+        (b.lastOut ?? "").localeCompare(a.lastOut ?? "") ||
+        a.customer.name.localeCompare(b.customer.name),
+    );
+  },
+});

@@ -54,11 +54,12 @@ export function NewInvoice({
     if (!ready || !customer) return;
     setSaving(true);
     try {
-      const { items, size, offer, offerId, customPaise } = total.args;
+      const { items, size, offer, offerId, customPaise, discount } =
+        total.args;
       const id = await create({
         customerId: customer._id,
         petIds,
-        bill: { items, size, offer, offerId, customPaise },
+        bill: { items, size, offer, offerId, customPaise, discount },
         note: note.trim() || undefined,
       });
       toast(`Draft invoice for ${customer.name} saved`);

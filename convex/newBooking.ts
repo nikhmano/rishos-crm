@@ -2,6 +2,7 @@ import { ConvexError, v } from "convex/values";
 import { mutation } from "./_generated/server";
 import { internal } from "./_generated/api";
 import { nextPetNum } from "./lib/petId";
+import { linkLeadHistory } from "./lib/leadLink";
 import type { Id } from "./_generated/dataModel";
 import { requireStaff } from "./lib/auth";
 import { normalizePhone, requireName, requirePhone, tidy } from "./lib/clean";
@@ -130,6 +131,7 @@ export const save = mutation({
       });
       petIds.push(newId);
       madePets.push(newId);
+      await linkLeadHistory(ctx, newId, me.id);
     }
 
     if (args.stays.length === 0 || args.stays.length > 2) {

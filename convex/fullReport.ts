@@ -256,7 +256,7 @@ export const extras = query({
       const t = e.askedAt ?? e._creationTime;
       return t >= start && t < end;
     });
-    const stages = { new: 0, visited: 0, booked: 0, lost: 0 };
+    const stages = { new: 0, visited: 0, follow_up: 0, booked: 0, lost: 0 };
     const reasons = new Map<string, number>();
     for (const e of leadRows) {
       stages[e.stage] += 1;

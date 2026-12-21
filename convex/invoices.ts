@@ -6,6 +6,7 @@ import { requireStaff } from "./lib/auth";
 import { todayIst } from "./lib/dates";
 import { OFFERS, PRICE_LIST, priceLines, type Line } from "./lib/prices";
 import { offerLine } from "./lib/offers";
+import { discountLine, discountValidator } from "./lib/discount";
 import { refundedForBooking, refundedForInvoice } from "./refunds";
 
 const MAX_PAISE = 10_00_000 * 100;
@@ -28,6 +29,7 @@ const invoiceBill = v.object({
   offer: v.optional(v.union(...OFFERS.map((o) => v.literal(o.id)))),
   offerId: v.optional(v.id("offers")),
   customPaise: v.optional(v.number()),
+  discount: v.optional(discountValidator),
 });
 type InvoiceBill = typeof invoiceBill.type;
 
@@ -91,7 +93,10 @@ async function billLines(
   customer: Doc<"customers">,
   pets: Doc<"pets">[],
   bill: InvoiceBill,
+  isAdmin: boolean,
 ) {
+  if (bill.discount && !isAdmin)
+    throw new ConvexError("Only admins can give a discount.");
   const species = new Set(pets.map((p) => p.species));
   for (const i of bill.items) {
     const only = SPECIES_OF.get(i.id);
@@ -125,6 +130,19 @@ async function billLines(
       };
     } catch (err) {
       throw new ConvexError(err instanceof Error ? err.message : "Bad offer.");
+    }
+  }
+  if (bill.discount) {
+    try {
+      const line = discountLine(bill.discount, result.totalPaise);
+      result = {
+        lines: [...result.lines, line],
+        totalPaise: result.totalPaise + line.amountPaise,
+      };
+    } catch (err) {
+      throw new ConvexError(
+        err instanceof Error ? err.message : "Bad discount.",
+      );
     }
   }
   if (result.totalPaise <= 0)
@@ -290,6 +308,8 @@ export const get = query({
           paidOn: p.paidOn,
           method: p.method,
           amountPaise: p.amountPaise,
+          ref: p.ref,
+          transId: p.transId,
         })),
       refunds: refunds.map((r) => ({
         _id: r._id,
@@ -391,6 +411,7 @@ export const create = mutation({
       customer,
       pets,
       args.bill,
+      me.access === "admin",
     );
     return ctx.db.insert("invoices", {
       number: await nextNumber(ctx),
@@ -415,7 +436,7 @@ export const update = mutation({
     note: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
-    await requireStaff(ctx);
+    const me = await requireStaff(ctx);
     const inv = await ctx.db.get("invoices", args.id);
     if (!inv) throw new ConvexError("That invoice is gone.");
     if (inv.status !== "draft")
@@ -437,6 +458,7 @@ export const update = mutation({
         customer,
         pets ?? (await checkPets(ctx, inv.customerId, petIds)),
         args.bill,
+        me.access === "admin",
       );
       patch.lines = lines;
       patch.totalPaise = totalPaise;

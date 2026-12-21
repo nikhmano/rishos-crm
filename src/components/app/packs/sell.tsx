@@ -49,6 +49,7 @@ export function SellPack({
   const [startsOn, setStartsOn] = useState(today);
   const [dayOpen, setDayOpen] = useState(false);
   const [pay, setPay] = useState<PayChoice>("upi");
+  const [every, setEvery] = useState<"once" | "month">("once");
   const [saving, setSaving] = useState(false);
 
   const results = useQuery(api.customers.search, owner ? "skip" : { q });
@@ -78,14 +79,22 @@ export function SellPack({
         petId: pet._id,
         startsOn,
         pay: pay === "later" ? undefined : { method: pay },
+        monthly: every === "month" || undefined,
       });
-      toast(`${pack.name} sold for ${pet.name}`, {
-        action: {
-          label: "Undo",
-          onClick: () =>
-            void remove({ saleId }).catch((err) => toast.error(errorText(err))),
+      toast(
+        every === "month"
+          ? `${pet.name} is on a monthly ${pack.name}`
+          : `${pack.name} sold for ${pet.name}`,
+        {
+          action: {
+            label: "Undo",
+            onClick: () =>
+              void remove({ saleId }).catch((err) =>
+                toast.error(errorText(err)),
+              ),
+          },
         },
-      });
+      );
       onDone();
     } catch (err) {
       toast.error(errorText(err));
@@ -93,7 +102,12 @@ export function SellPack({
     }
   };
 
-  const ends = pack ? addDays(startsOn, pack.validDays - 1) : undefined;
+  const nextMonth = addMonthsIso(startsOn, 1);
+  const ends = pack
+    ? every === "month"
+      ? addDays(nextMonth, -1)
+      : addDays(startsOn, pack.validDays - 1)
+    : undefined;
 
   return (
     <form onSubmit={submit} className="flex h-full min-h-0 flex-col">
@@ -263,6 +277,28 @@ export function SellPack({
           </div>
 
           <div>
+            <p className="mb-2.5 text-[13px] font-semibold text-ink">
+              How often
+            </p>
+            <Choice
+              label="How often"
+              value={every}
+              options={[
+                { value: "once", label: "One time" },
+                { value: "month", label: "Every month" },
+              ]}
+              onChange={setEvery}
+            />
+            {every === "month" && pack && (
+              <p className="mt-2 text-[13px] text-ink-soft">
+                {pack.sessions} days of {pack.service.toLowerCase()} each month.
+                A new month starts on the {ordinal(startsOn)}, to be paid then.
+                Stop it any time.
+              </p>
+            )}
+          </div>
+
+          <div>
             <p className="mb-2.5 text-[13px] font-semibold text-ink">Starts</p>
             <Popover open={dayOpen} onOpenChange={setDayOpen}>
               <PopoverTrigger
@@ -338,10 +374,37 @@ export function SellPack({
             disabled={!ready || saving}
             className={cn(primary, "min-w-32")}
           >
-            {saving ? "Saving" : "Sell pack"}
+            {saving
+              ? "Saving"
+              : every === "month"
+                ? "Start monthly plan"
+                : "Sell pack"}
           </button>
         </div>
       </div>
     </form>
   );
+}
+
+/** Same day next month; the 31st becomes the month's last day. */
+function addMonthsIso(iso: string, n: number): string {
+  const [y, m, d] = iso.split("-").map(Number);
+  const last = new Date(Date.UTC(y, m - 1 + n + 1, 0)).getUTCDate();
+  return new Date(Date.UTC(y, m - 1 + n, Math.min(d, last)))
+    .toISOString()
+    .slice(0, 10);
+}
+
+/** "2026-12-03" -> "3rd". */
+function ordinal(iso: string): string {
+  const d = Number(iso.slice(8, 10));
+  const tail =
+    d % 10 === 1 && d !== 11
+      ? "st"
+      : d % 10 === 2 && d !== 12
+        ? "nd"
+        : d % 10 === 3 && d !== 13
+          ? "rd"
+          : "th";
+  return `${d}${tail}`;
 }

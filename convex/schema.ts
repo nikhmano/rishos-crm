@@ -26,6 +26,8 @@ export const careKindValidator = v.union(
 export const enquiryStageValidator = v.union(
   v.literal("new"), // just asked, nobody has come yet
   v.literal("visited"), // came to see the place
+  v.literal("follow_up"), // needs a call back
+  // No longer offered. Old leads saved as booked show under Visited.
   v.literal("booked"),
   v.literal("lost"),
 );
@@ -196,6 +198,8 @@ export default defineSchema({
     vaccinationNotes: v.optional(v.string()),
     // What, how much and when. Shown on the feeding checklist.
     feeding: v.optional(v.string()),
+    // Veg or non-veg, shown next to the pet on the day's sheet.
+    diet: v.optional(v.union(v.literal("veg"), v.literal("nonveg"))),
     // Medicines to give during a stay. Filling this adds a meds task to Today.
     medication: v.optional(v.string()),
     medicalNotes: v.optional(v.string()),
@@ -265,7 +269,22 @@ export default defineSchema({
     ),
     createdBy: v.string(),
     checkedInAt: v.optional(v.number()),
+    // What the pet came with (bed, toys, food, leash), with a photo each,
+    // so it all goes home again.
+    belongings: v.optional(
+      v.array(
+        v.object({
+          id: v.string(),
+          petId: v.optional(v.id("pets")),
+          name: v.string(),
+          photoId: v.optional(v.id("_storage")),
+          addedBy: v.string(),
+        }),
+      ),
+    ),
     checkedInBy: v.optional(v.string()),
+    // The 45-minute "settled in" photo: sent, or skipped with Not now.
+    settleDone: v.optional(v.boolean()),
     checkedOutAt: v.optional(v.number()),
     checkedOutBy: v.optional(v.string()),
     cancelledAt: v.optional(v.number()),
@@ -304,10 +323,15 @@ export default defineSchema({
     razorpayPaymentId: v.optional(v.string()),
     // Set when this money was taken against a stand-alone invoice.
     invoiceId: v.optional(v.id("invoices")),
+    // Payment ID shown to staff and parents, e.g. PAY48271936.
+    ref: v.optional(v.string()),
+    // The bank's or UPI app's transaction ID, from the parent's receipt.
+    transId: v.optional(v.string()),
     createdBy: v.string(),
     createdByName: v.string(),
   })
     .index("by_paidOn", ["paidOn"])
+    .index("by_ref", ["ref"])
     .index("by_booking", ["bookingId"])
     .index("by_enquiry", ["enquiryId"])
     .index("by_invoice", ["invoiceId"])
@@ -476,7 +500,9 @@ export default defineSchema({
     note: v.optional(v.string()),
     shotId: v.optional(v.id("vaccinations")), // the record made when given
     createdBy: v.string(),
-  }).index("by_date", ["date", "time"]),
+  })
+    .index("by_date", ["date", "time"])
+    .index("by_enquiry", ["enquiryId"]),
 
   // A reminder someone dealt with. Reminders themselves are worked out from
   // vaccines, birthdays and money owed; this only remembers which are done.
@@ -486,6 +512,9 @@ export default defineSchema({
     key: v.string(),
     doneBy: v.string(),
     doneByName: v.string(),
+    // Where it sits on the Reminders board. Unset (older rows) means done.
+    stage: v.optional(v.union(v.literal("doing"), v.literal("done"))),
+    at: v.optional(v.number()),
   }).index("by_key", ["key"]),
 
   // The day's to-do board: pet care jobs and facility jobs.
@@ -557,7 +586,8 @@ export default defineSchema({
     title: v.string(),
     body: v.string(),
     audience: v.union(v.literal("all"), v.literal("staying"), v.literal("one")),
-    customerId: v.optional(v.id("customers")),
+    customerId: v.optional(v.id("customers")), // older single picks
+    customerIds: v.optional(v.array(v.id("customers"))), // parents picked by hand
     parents: v.number(), // parents it was meant for
     phones: v.optional(v.number()), // phones it reached, once sent
     sentBy: v.string(),
@@ -685,12 +715,31 @@ export default defineSchema({
     expiresOn: v.string(), // YYYY-MM-DD, last day it can be used
     paymentId: v.optional(v.id("payments")),
     cancelled: v.optional(v.boolean()),
+    // Set when this month came from a monthly plan.
+    planId: v.optional(v.id("monthlyPlans")),
     createdBy: v.string(),
     createdByName: v.string(),
   })
     .index("by_customer", ["customerId"])
     .index("by_pet", ["petId"])
-    .index("by_expiresOn", ["expiresOn"]),
+    .index("by_expiresOn", ["expiresOn"])
+    .index("by_plan", ["planId"]),
+
+  // A pack that renews itself every month for one pet (a monthly day care
+  // plan). Each month is a fresh packSale, to be paid.
+  monthlyPlans: defineTable({
+    packId: v.id("packs"),
+    customerId: v.id("customers"),
+    petId: v.id("pets"),
+    startsOn: v.string(), // YYYY-MM-DD, the first month's first day
+    nextOn: v.string(), // YYYY-MM-DD, when the next month starts
+    stopped: v.optional(v.boolean()),
+    stoppedByName: v.optional(v.string()),
+    createdBy: v.string(),
+    createdByName: v.string(),
+  })
+    .index("by_next", ["stopped", "nextOn"])
+    .index("by_pet", ["petId"]),
 
   packUses: defineTable({
     saleId: v.id("packSales"),

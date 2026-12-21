@@ -1,15 +1,18 @@
 "use client";
 
+import { SearchBox } from "../search-box";
+
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { AnimatePresence, motion } from "motion/react";
+import { AnimatePresence, animate, motion, useMotionValue } from "motion/react";
 import { Moving } from "@/components/still";
 import { useConvex, useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import {
+  Check,
   ChevronLeft,
+  MessageCircle,
   ImagePlus,
-  Search,
   Send,
   Smartphone,
   X,
@@ -36,6 +39,7 @@ import { PageHeader, PageTitle } from "@/components/app/page-header";
 import { useSendAppLink } from "../customers/app-link";
 
 type Stay = FunctionReturnType<typeof api.updates.lounge>[number];
+type Other = FunctionReturnType<typeof api.updates.others>[number];
 
 const chip = (on: boolean) =>
   cn(
@@ -73,6 +77,8 @@ export function Updates() {
     if (asked) setOpen(asked);
   }
   const [q, setQ] = useState("");
+  // Wide list: pets in the lounge now, or every other pet parent.
+  const [only, setOnly] = useState<"in" | "out">("in");
   const convex = useConvex();
   // Two panes from tablet width up.
   const [wide, setWide] = useState(false);
@@ -101,8 +107,12 @@ export function Updates() {
   }, [open]);
 
   const stay = open ? stays?.find((s) => s.customer._id === open) : undefined;
+  const others = useQuery(api.updates.others, wide ? {} : "skip");
+  const other =
+    open && !stay ? others?.find((o) => o.customer._id === open) : undefined;
 
   const needle = q.trim().toLowerCase();
+  const todo = (stays ?? []).filter((s) => s.updates.length === 0).length;
   const shown = (stays ?? [])
     .filter(
       (s) =>
@@ -127,16 +137,13 @@ export function Updates() {
             Tap a pet to chat with their parent.
           </p>
         </div>
-        <label className="relative w-full sm:w-64">
-          <Search className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-ink-soft" />
-          <input
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            placeholder="Pet or owner"
-            aria-label="Search pets"
-            className={cn(field, "h-10 pl-10 text-[14px]")}
-          />
-        </label>
+        <SearchBox
+          value={q}
+          onChange={setQ}
+          label="Search pets"
+          hint="Pet or owner"
+          className="max-sm:w-full"
+        />
       </PageHeader>
 
       {stays === undefined ? (
@@ -176,21 +183,62 @@ export function Updates() {
     return (
       <div className="fixed inset-x-0 top-[calc(4rem+1px+env(safe-area-inset-top))] bottom-0 flex md:top-0 md:left-(--side-bar)">
         <aside className="flex w-[340px] shrink-0 flex-col border-r border-line lg:w-[380px]">
-          <div className="shrink-0 px-5 pt-7 pb-4">
+          <div className="shrink-0 px-5 pt-7 pb-3">
             <PageTitle>Updates</PageTitle>
-            <label className="relative mt-4 block">
-              <Search className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-ink-soft" />
-              <input
-                value={q}
-                onChange={(e) => setQ(e.target.value)}
-                placeholder="Pet or parent"
-                aria-label="Search parents"
-                className={cn(field, "h-10 pl-10 text-[14px]")}
-              />
-            </label>
+            {stays && stays.length > 0 && (
+              <p className="mt-1 text-[13px] text-ink-soft tabular-nums">
+                {stays.length} {stays.length === 1 ? "family" : "families"} in
+                the lounge, {todo} still to hear from you today
+              </p>
+            )}
+            <SearchBox
+              full
+              className="mt-4"
+              value={q}
+              onChange={setQ}
+              label="Search parents"
+              hint="Pet or parent"
+            />
+            <HouseSwitch
+              value={only}
+              onChange={setOnly}
+              inCount={stays?.length}
+              outCount={others?.length}
+            />
           </div>
           <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pb-4">
-            {stays === undefined ? (
+            {only === "out" ? (
+              others === undefined ? (
+                <div className="grid gap-2 px-3">
+                  {[0, 1, 2, 3].map((i) => (
+                    <Shimmer key={i} className="h-16 rounded-xl" />
+                  ))}
+                </div>
+              ) : (
+                <ul className="grid grid-cols-[minmax(0,1fr)] gap-0.5">
+                  {others
+                    .filter(
+                      (o) =>
+                        !needle ||
+                        o.customer.name.toLowerCase().includes(needle) ||
+                        o.pets.some((p) =>
+                          p.name.toLowerCase().includes(needle),
+                        ),
+                    )
+                    .map((o) => (
+                      <li key={o.customer._id}>
+                        <OtherRow
+                          other={o}
+                          on={open === o.customer._id}
+                          today={today}
+                          onWarm={() => warm(o.customer._id)}
+                          onOpen={() => openChat(o.customer._id)}
+                        />
+                      </li>
+                    ))}
+                </ul>
+              )
+            ) : stays === undefined ? (
               <div className="grid gap-2 px-3">
                 {[0, 1, 2, 3].map((i) => (
                   <Shimmer key={i} className="h-16 rounded-xl" />
@@ -205,7 +253,7 @@ export function Updates() {
                 No one by that name.
               </p>
             ) : (
-              <ul className="grid gap-0.5">
+              <ul className="grid grid-cols-[minmax(0,1fr)] gap-0.5">
                 {shown.map((s) => (
                   <li key={s._id}>
                     <ChatRow
@@ -223,9 +271,14 @@ export function Updates() {
         <section className="min-w-0 flex-1">
           {stay ? (
             <ChatScreen key={stay._id} stay={stay} date={today} />
+          ) : other ? (
+            <ParentChat key={other.customer._id} other={other} date={today} />
           ) : (
             <div className="grid h-full place-items-center px-8 text-center">
-              <div>
+              <div className="grid justify-items-center">
+                <span className="mb-4 grid size-16 place-items-center rounded-full bg-sunflower/10 text-sunflower">
+                  <MessageCircle className="size-7" strokeWidth={1.5} />
+                </span>
                 <p className="font-heading text-[20px] font-semibold tracking-[-0.02em] text-ink">
                   Pick a parent
                 </p>
@@ -273,7 +326,13 @@ export function Updates() {
 }
 
 /** A photo of the pet's breed, or their initial when the breed has none. */
-function Face({ stay, size }: { stay: Stay; size: number }) {
+function Face({
+  stay,
+  size,
+}: {
+  stay: { pets: Pick<Stay["pets"][number], "name" | "species" | "breed">[] };
+  size: number;
+}) {
   const pet = stay.pets[0];
   const photo = pet.breed
     ? photoFor(pet.breed, pet.species === "other" ? undefined : pet.species)
@@ -386,53 +445,363 @@ function ChatRow({
       )}
     >
       <span className="relative">
-        <Face stay={stay} size={46} />
-        <span
-          aria-hidden
-          className={cn(
-            "absolute right-0 bottom-0 z-20 size-3 rounded-full ring-2",
-            on ? "ring-surface-2" : "ring-app",
-            stay.app === "installed"
-              ? "bg-lawn"
-              : stay.app === "deleted"
-                ? "bg-[#ff6369]"
-                : "bg-[#4a4a52]",
-          )}
-        />
+        <Face stay={stay} size={44} />
+        {/* Green: they have the app. Red: they deleted it. No dot otherwise. */}
+        {stay.app !== "none" && stay.app !== undefined && (
+          <span
+            aria-hidden
+            className={cn(
+              "absolute right-0 bottom-0 z-20 size-3 rounded-full ring-2",
+              on ? "ring-surface-2" : "ring-app",
+              stay.app === "installed" ? "bg-lawn" : "bg-[#ff6369]",
+            )}
+          />
+        )}
       </span>
       <span className="min-w-0 flex-1">
-        <span className="flex items-baseline justify-between gap-2">
-          <span className="truncate text-[14.5px] font-semibold text-ink">
-            {stay.customer.name}
-          </span>
-          {last && (
-            <span className="shrink-0 text-[11.5px] text-ink-soft tabular-nums">
-              {clockTime(last._creationTime)}
-            </span>
-          )}
+        <span className="block truncate text-[14.5px] font-semibold text-ink">
+          {stay.customer.name}
         </span>
-        <span className="mt-0.5 flex items-center justify-between gap-2">
-          <span
-            className={cn(
-              "truncate text-[13px]",
-              stay.unread > 0 ? "font-medium text-ink" : "text-ink-soft",
-            )}
-          >
-            {joinAnd(stay.pets.map((p) => p.name))}
-            {stay.unread > 0
-              ? ", new message"
-              : last
-                ? ", update sent"
-                : ", nothing sent today"}
-          </span>
-          {stay.unread > 0 && (
-            <span className="grid h-5 min-w-5 shrink-0 place-items-center rounded-full bg-sunflower px-1.5 text-[11px] font-semibold text-black tabular-nums">
-              {stay.unread}
-            </span>
+        <span
+          className={cn(
+            "mt-0.5 block truncate text-[13px]",
+            stay.unread > 0 ? "font-medium text-ink" : "text-ink-soft",
           )}
+        >
+          {joinAnd(stay.pets.map((p) => p.name))}
         </span>
       </span>
+      {/* One thing on the right: new messages, when the last update went,
+          or a quiet nudge that nothing has gone today. */}
+      {stay.unread > 0 ? (
+        <span className="grid h-5 min-w-5 shrink-0 place-items-center rounded-full bg-sunflower px-1.5 text-[11px] font-semibold text-black tabular-nums">
+          {stay.unread}
+        </span>
+      ) : last ? (
+        <span className="flex shrink-0 items-center gap-1 text-[12px] text-lawn tabular-nums">
+          <Check className="size-3.5" />
+          {clockTime(last._creationTime)}
+        </span>
+      ) : (
+        <span className="shrink-0 rounded-full bg-sunflower/10 px-2 py-0.5 text-[11.5px] font-medium text-sunflower">
+          To update
+        </span>
+      )}
     </button>
+  );
+}
+
+/**
+ * In house / Not in house. A yellow thumb slides between the two: tap a side,
+ * or grab the thumb and drag it across.
+ */
+export function HouseSwitch({
+  value,
+  onChange,
+  inCount,
+  outCount,
+}: {
+  value: "in" | "out";
+  onChange: (v: "in" | "out") => void;
+  inCount?: number;
+  outCount?: number;
+}) {
+  const box = useRef<HTMLDivElement>(null);
+  const [half, setHalf] = useState(0);
+  const x = useMotionValue(0);
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => {
+      const h = (el.clientWidth - 8) / 2;
+      setHalf(h);
+      x.set(value === "out" ? h : 0);
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+    // Only on size changes; moves are animated below.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const go = (v: "in" | "out") => {
+    void animate(x, v === "out" ? half : 0, {
+      type: "spring",
+      stiffness: 420,
+      damping: 34,
+    });
+    if (v !== value) onChange(v);
+  };
+  const side = [
+    { v: "in" as const, label: "In house", n: inCount },
+    { v: "out" as const, label: "Not in house", n: outCount },
+  ];
+  return (
+    <Moving>
+      <div
+        ref={box}
+        role="radiogroup"
+        aria-label="Show"
+        className="relative mt-3 grid h-10 grid-cols-2 rounded-full border border-line bg-surface p-1"
+      >
+        {half > 0 && (
+          <motion.span
+            aria-hidden
+            drag="x"
+            dragConstraints={{ left: 0, right: half }}
+            dragElastic={0.08}
+            dragMomentum={false}
+            onDragEnd={() => go(x.get() > half / 2 ? "out" : "in")}
+            whileDrag={{ scale: 1.04 }}
+            style={{ x, width: half }}
+            className="absolute top-1 bottom-1 left-1 z-10 cursor-grab rounded-full bg-sunflower shadow-[0_4px_16px_-4px_rgba(242,194,48,0.6)] active:cursor-grabbing"
+          />
+        )}
+        {side.map((o) => (
+          <button
+            key={o.v}
+            type="button"
+            role="radio"
+            aria-checked={value === o.v}
+            onClick={() => go(o.v)}
+            className={cn(
+              "pointer-events-auto relative z-20 flex cursor-pointer items-center justify-center gap-1.5 rounded-full text-[13px] font-semibold",
+              value === o.v ? "text-black" : "text-ink-soft hover:text-ink",
+            )}
+            // The thumb sits under the label it's on; let drags reach it.
+            style={value === o.v ? { pointerEvents: "none" } : undefined}
+          >
+            {o.label}
+            <span
+              className={cn(
+                "tabular-nums",
+                value === o.v ? "text-black/60" : "text-ink-soft",
+              )}
+            >
+              {o.n ?? ""}
+            </span>
+          </button>
+        ))}
+      </div>
+    </Moving>
+  );
+}
+
+/** A parent with no pet in the lounge now, in the "Not in house" list. */
+function OtherRow({
+  other,
+  on,
+  today,
+  onOpen,
+  onWarm,
+}: {
+  other: Other;
+  on: boolean;
+  today: string;
+  onOpen: () => void;
+  onWarm: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      onPointerEnter={onWarm}
+      aria-current={on || undefined}
+      className={cn(
+        "group flex w-full cursor-pointer items-center gap-3 rounded-xl px-3 py-2.5 text-left transition-colors",
+        on ? "bg-surface-2" : "hover:bg-surface",
+      )}
+    >
+      <span className="relative">
+        <Face stay={other} size={44} />
+        {other.app !== "none" && (
+          <span
+            aria-hidden
+            className={cn(
+              "absolute right-0 bottom-0 z-20 size-3 rounded-full ring-2",
+              on ? "ring-surface-2" : "ring-app",
+              other.app === "installed" ? "bg-lawn" : "bg-[#ff6369]",
+            )}
+          />
+        )}
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-[14.5px] font-semibold text-ink">
+          {other.customer.name}
+        </span>
+        <span
+          className={cn(
+            "mt-0.5 block truncate text-[13px]",
+            other.unread > 0 ? "font-medium text-ink" : "text-ink-soft",
+          )}
+        >
+          {joinAnd(other.pets.map((p) => p.name))}
+        </span>
+      </span>
+      {other.unread > 0 ? (
+        <span className="grid h-5 min-w-5 shrink-0 place-items-center rounded-full bg-sunflower px-1.5 text-[11px] font-semibold text-black tabular-nums">
+          {other.unread}
+        </span>
+      ) : (
+        <span className="shrink-0 text-[12px] text-ink-soft tabular-nums">
+          {other.lastOut ? relativeDay(other.lastOut, today) : "New"}
+        </span>
+      )}
+    </button>
+  );
+}
+
+/**
+ * The chat with a parent who has no pet staying. Their whole thread shows;
+ * a reply goes by WhatsApp, since in-app updates belong to a stay.
+ */
+function ParentChat({ other, date }: { other: Other; date: string }) {
+  const sendLink = useSendAppLink();
+  const [linking, setLinking] = useState(false);
+  const [text, setText] = useState("");
+  const thread = useQuery(api.chat.thread, {
+    customerId: other.customer._id,
+    limit: STEP,
+  });
+  const markRead = useMutation(api.chat.markRead);
+  const box = useRef<HTMLDivElement>(null);
+  const phone = other.customer.phone;
+  const first = other.customer.name.split(" ")[0];
+
+  useEffect(() => {
+    if (other.unread > 0)
+      markRead({ customerId: other.customer._id }).catch(() => {});
+  }, [other.unread, other.customer._id, markRead]);
+  const lastAt = thread?.items.at(-1)?.at ?? 0;
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (el && lastAt) el.scrollTop = el.scrollHeight;
+  }, [lastAt]);
+
+  const reply = () => {
+    const message = text.trim();
+    if (!message || !phone) return;
+    window.open(
+      `https://wa.me/91${phone}?text=${encodeURIComponent(message)}`,
+      "_blank",
+      "noreferrer",
+    );
+    setText("");
+  };
+
+  return (
+    <main className="flex h-full w-full flex-col px-4 pt-4 pb-3 sm:px-8 md:pt-6 md:pb-6">
+      <header className="flex shrink-0 items-center gap-3 border-b border-line pb-4">
+        <Face stay={other} size={48} />
+        <div className="min-w-0">
+          <h2 className="truncate font-heading text-[20px] leading-tight font-semibold tracking-[-0.02em] text-ink">
+            {joinAnd(other.pets.map((p) => p.name))}
+          </h2>
+          <p className="truncate text-[13px] text-ink-soft">
+            {other.customer.name}
+            {phone && (
+              <span className="tabular-nums">, {formatPhone(phone)}</span>
+            )}
+            {other.lastOut
+              ? `, last here ${relativeDay(other.lastOut, date)}`
+              : ", no stay yet"}
+          </p>
+          <AppTag app={other.app} className="mt-0.5 justify-start" />
+        </div>
+        {other.app !== "installed" && phone && (
+          <button
+            type="button"
+            disabled={linking}
+            onClick={async () => {
+              setLinking(true);
+              try {
+                await sendLink({
+                  customerId: other.customer._id,
+                  name: other.customer.name,
+                  phone,
+                  pets: other.pets.map((p) => p.name),
+                });
+              } catch (err) {
+                toast.error(errorText(err));
+              } finally {
+                setLinking(false);
+              }
+            }}
+            className="ml-auto flex h-10 shrink-0 cursor-pointer items-center gap-2 rounded-full bg-sunflower px-4 text-[13.5px] font-semibold text-black hover:brightness-110 disabled:opacity-60"
+          >
+            <Smartphone className="size-4" strokeWidth={2} />
+            Send app link
+          </button>
+        )}
+      </header>
+      <p className="shrink-0 pt-3 text-[12.5px] text-ink-soft">
+        {first} has no pet with us right now, so replies open in WhatsApp, ready
+        to send.
+      </p>
+
+      <div
+        ref={box}
+        className="min-h-0 flex-1 overflow-y-auto overscroll-contain py-4 [scrollbar-gutter:stable]"
+      >
+        {thread === undefined ? (
+          <div className="grid gap-3">
+            <Shimmer className="ml-auto h-14 w-2/3 rounded-2xl" />
+            <Shimmer className="h-12 w-1/2 rounded-2xl" />
+          </div>
+        ) : thread.items.length === 0 ? (
+          <p className="py-10 text-center text-[14px] text-ink-soft">
+            No messages with {first} yet.
+          </p>
+        ) : (
+          <ol className="grid gap-2">
+            {thread.items.map((m, i) => (
+              <Bubble
+                key={m._id}
+                m={m}
+                prev={thread.items[i - 1]}
+                today={date}
+                owner={first}
+                canTakeBack={false}
+                sure={false}
+                onTakeBack={() => {}}
+              />
+            ))}
+          </ol>
+        )}
+      </div>
+
+      <div className="flex shrink-0 items-end gap-2 border-t border-line pt-3">
+        <textarea
+          onKeyDown={(e) => {
+            if (
+              e.key === "Enter" &&
+              !e.shiftKey &&
+              !e.nativeEvent.isComposing
+            ) {
+              e.preventDefault();
+              reply();
+            }
+          }}
+          rows={1}
+          maxLength={1500}
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          placeholder={`WhatsApp ${first}`}
+          aria-label="Message"
+          className={cn(
+            field,
+            "max-h-32 min-h-11 flex-1 resize-none py-2.5 leading-relaxed [field-sizing:content]",
+          )}
+        />
+        <button
+          type="button"
+          onClick={reply}
+          disabled={!text.trim() || !phone}
+          aria-label="Open in WhatsApp"
+          className={cn(primary, "size-11 shrink-0 px-0")}
+        >
+          <Send className="size-4" />
+        </button>
+      </div>
+    </main>
   );
 }
 

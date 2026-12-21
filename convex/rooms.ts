@@ -48,6 +48,12 @@ function staysOf(bookings: Enriched[]) {
       petName: p.name,
       species: p.species,
       breed: p.breed ?? null,
+      diet: p.diet ?? null,
+      medication: p.medication ?? null,
+      feeding: p.feeding ?? null,
+      belongings: (b.belongings ?? []).filter(
+        (x) => !x.petId || x.petId === p._id,
+      ).length,
       owner: b.customer.name,
       phone: b.customer.phone,
       service: b.service.name,

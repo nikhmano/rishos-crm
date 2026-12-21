@@ -206,8 +206,16 @@ export const list = query({
           .first(),
       ),
     );
+    // Every reminder comes back with where it sits on the board.
     return out
-      .filter((_, i) => done[i] === null)
+      .map((r, i) => {
+        const d = done[i];
+        return {
+          ...r,
+          stage: !d ? ("pending" as const) : (d.stage ?? ("done" as const)),
+          by: d?.doneByName,
+        };
+      })
       .sort(
         (a, b) =>
           a.date.localeCompare(b.date) || a.title.localeCompare(b.title),
@@ -239,6 +247,30 @@ export const done = mutation({
       doneBy: me.id,
       doneByName: me.name,
     });
+  },
+});
+
+/** Move a reminder on the board: Pending, Doing or Done. */
+export const move = mutation({
+  args: {
+    key: v.string(),
+    stage: v.union(v.literal("pending"), v.literal("doing"), v.literal("done")),
+  },
+  handler: async (ctx, { key, stage }) => {
+    const me = await checkKey(ctx, key);
+    const rows = await ctx.db
+      .query("reminderDone")
+      .withIndex("by_key", (q) => q.eq("key", key))
+      .take(10);
+    if (stage === "pending") {
+      for (const r of rows) await ctx.db.delete("reminderDone", r._id);
+      return;
+    }
+    const [first, ...extra] = rows;
+    for (const r of extra) await ctx.db.delete("reminderDone", r._id);
+    const row = { stage, doneBy: me.id, doneByName: me.name, at: Date.now() };
+    if (first) await ctx.db.patch("reminderDone", first._id, row);
+    else await ctx.db.insert("reminderDone", { key, ...row });
   },
 });
 

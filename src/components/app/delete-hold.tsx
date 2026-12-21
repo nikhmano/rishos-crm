@@ -3,6 +3,8 @@
 import { useRef, useState } from "react";
 import { useMutation, useQuery } from "convex/react";
 import { Trash2 } from "lucide-react";
+import { motion } from "motion/react";
+import { Moving } from "@/components/still";
 import { toast } from "sonner";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
@@ -112,16 +114,23 @@ export function DeleteHold({
           className,
         )}
       >
-        <span
-          aria-hidden
-          className="absolute inset-y-0 left-0 bg-terracotta/25 ease-linear"
-          style={{
-            width: holding ? "100%" : "0%",
-            transition: holding ? `width ${HOLD_MS}ms linear` : "none",
-          }}
-        />
-        <Trash2 className="relative size-4" />
-        <span className="relative">
+        {/* Red fills the box from the left while it's held. Runs through
+            Motion, since staff screens switch CSS transitions off. */}
+        <Moving>
+          <motion.span
+            aria-hidden
+            className="absolute inset-y-0 left-0 bg-terracotta"
+            initial={false}
+            animate={{ width: holding ? "100%" : "0%" }}
+            transition={
+              holding
+                ? { duration: HOLD_MS / 1000, ease: "linear" }
+                : { duration: 0.15 }
+            }
+          />
+        </Moving>
+        <Trash2 className={cn("relative size-4", holding && "text-white")} />
+        <span className={cn("relative", holding && "text-white")}>
           {holding ? "Keep holding" : "Hold to delete"}
         </span>
       </button>

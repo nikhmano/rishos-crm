@@ -9,6 +9,7 @@ import {
 import { env, internalAction, type ActionCtx } from "./_generated/server";
 import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
+import { sendTemplate } from "./lib/whatsapp";
 
 // Web push to pet parents' phones. Called by updates.send and care.toggle.
 
@@ -246,6 +247,82 @@ export const salaryPaid = internalAction({
       body: job.body,
       tag: job.tag,
       url: "/attendance",
+    });
+  },
+});
+
+/** A pet was checked in or went home: every team phone hears it. */
+export const teamMove = internalAction({
+  args: {
+    bookingId: v.id("bookings"),
+    kind: v.union(v.literal("in"), v.literal("out")),
+    by: v.string(),
+  },
+  handler: async (ctx, args): Promise<Result> => {
+    const job = await ctx.runQuery(internal.stayAlerts.moveJob, args);
+    if (!job) return null;
+    return deliver(ctx, job.subs, {
+      title: job.title,
+      body: job.body,
+      tag: job.tag,
+      url: "/bookings",
+    });
+  },
+});
+
+/** Each morning: who's coming in and who's going home today. */
+export const teamDay = internalAction({
+  args: {},
+  handler: async (ctx): Promise<Result> => {
+    const job = await ctx.runQuery(internal.stayAlerts.dayJob, {});
+    if (!job) return null;
+    return deliver(ctx, job.subs, {
+      title: job.title,
+      body: job.body,
+      tag: job.tag,
+      url: "/bookings",
+    });
+  },
+});
+
+/**
+ * Ten minutes after drop-off: a welcome on WhatsApp (template
+ * "welcome_drop_off": {{1}} parent, {{2}} pets), and on the app too.
+ */
+export const welcome = internalAction({
+  args: { bookingId: v.id("bookings") },
+  handler: async (ctx, { bookingId }): Promise<Result> => {
+    const job = await ctx.runQuery(internal.stayAlerts.welcomeJob, {
+      bookingId,
+    });
+    if (!job) return null;
+    await sendTemplate(env, job.phone, "welcome_drop_off", [
+      job.parent,
+      job.pets,
+    ]);
+    if (job.subs.length === 0) return null;
+    return deliver(ctx, job.subs, {
+      title: job.title,
+      body: job.body,
+      tag: job.tag,
+      url: "/pet",
+    });
+  },
+});
+
+/** 45 minutes after drop-off: ask for a settled-in photo. */
+export const settleNudge = internalAction({
+  args: { bookingId: v.id("bookings") },
+  handler: async (ctx, { bookingId }): Promise<Result> => {
+    const job = await ctx.runQuery(internal.stayAlerts.settleJob, {
+      bookingId,
+    });
+    if (!job) return null;
+    return deliver(ctx, job.subs, {
+      title: job.title,
+      body: job.body,
+      tag: job.tag,
+      url: "/bookings",
     });
   },
 });

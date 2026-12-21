@@ -8,8 +8,8 @@ export const SCHEDULE = [
     key: "headcount",
     time: "6:30 AM",
     at: 390,
-    title: "Headcount, potty walk",
-    detail: "Headcount, morning potty walk",
+    title: "Morning potty walk",
+    detail: "Morning potty walk",
   },
   {
     key: "health",
@@ -30,28 +30,15 @@ export const SCHEDULE = [
     time: "8:00 AM",
     at: 480,
     title: "Breakfast + meds",
-    detail: "Breakfast and morning meds (log it)",
+    detail: "Breakfast and morning meds",
+    media: "video",
   },
   {
     key: "play_am",
-    time: "9:00 AM",
+    time: "9 AM – 12 PM",
     at: 540,
     title: "Group play",
-    detail: "Group play, finished by 9:45",
-  },
-  {
-    key: "desk",
-    time: "10 AM – 12 PM",
-    at: 600,
-    title: "Check-outs & ins",
-    detail: "Checkouts and check-ins. Desk staff stay at reception",
-  },
-  {
-    key: "extras",
-    time: "11:00 AM",
-    at: 660,
-    title: "Swim, groom, train",
-    detail: "Swims, grooming, training; deep clean vacated kennels",
+    detail: "Group play",
   },
   {
     key: "midday",
@@ -68,18 +55,12 @@ export const SCHEDULE = [
     detail: "Lights dim, no group play",
   },
   {
-    key: "update",
-    time: "2:00 PM",
-    at: 840,
-    title: "Parent update",
-    detail: "Parent photo / video updates",
-  },
-  {
     key: "play_pm",
     time: "4:00 PM",
     at: 960,
     title: "Play or walk",
     detail: "Play session or walk",
+    media: "video",
   },
   {
     key: "dinner",
@@ -87,6 +68,7 @@ export const SCHEDULE = [
     at: 1080,
     title: "Dinner + meds",
     detail: "Dinner and evening meds (log it)",
+    media: "video",
   },
   {
     key: "clean_pm",
@@ -94,22 +76,44 @@ export const SCHEDULE = [
     at: 1170,
     title: "Potty, clean",
     detail: "Potty walk, spot clean",
+    media: "photo",
   },
   {
     key: "lights_out",
     time: "9:30 PM",
     at: 1290,
-    title: "Lights out",
-    detail: "Last potty, lights out, checks every 2 hours",
+    title: "Night checks",
+    detail: "Checks every 2 hours",
   },
-] as const;
+] as const satisfies readonly {
+  key: string;
+  time: string;
+  at: number;
+  title: string;
+  detail: string;
+  /** Ticking it asks the person for a photo or video for the parent. */
+  media?: "photo" | "video";
+}[];
+
+/** Slots taken off the day, kept so old ticks still read well in history. */
+export const OLD_TASK_TITLES: Record<string, string> = {
+  desk: "Check-outs & ins",
+  extras: "Swim, groom, train",
+  update: "Parent update",
+};
+
+/** The photo or video a slot asks for, if any. */
+export function mediaOf(key: string): "photo" | "video" | undefined {
+  const slot = SCHEDULE.find((t) => t.key === key) as
+    { media?: "photo" | "video" } | undefined;
+  return slot?.media;
+}
 
 export type TaskKey = (typeof SCHEDULE)[number]["key"];
 export const TASK_KEYS: readonly string[] = SCHEDULE.map((t) => t.key);
 
 /**
- * What the parent's phone says when a slot is ticked for their pet. Desk
- * work and the photo update send nothing.
+ * What the parent's phone says when a slot is ticked for their pet.
  */
 export const PARENT_LINE: Record<TaskKey, ((pet: string) => string) | null> = {
   headcount: (p) => `${p} is up and out for the morning potty walk`,
@@ -117,11 +121,8 @@ export const PARENT_LINE: Record<TaskKey, ((pet: string) => string) | null> = {
   clean_am: (p) => `${p}'s kennel is clean, with fresh water`,
   breakfast: (p) => `${p} has eaten the breakfast`,
   play_am: (p) => `${p} had group play time`,
-  desk: null,
-  extras: (p) => `${p} had a swim, groom or training session`,
   midday: (p) => `${p} had a potty break and fresh water`,
   quiet: (p) => `${p} is resting for quiet time`,
-  update: null,
   play_pm: (p) => `${p} had an evening play session`,
   dinner: (p) => `${p} has eaten the dinner`,
   clean_pm: (p) => `${p} had the evening potty walk`,

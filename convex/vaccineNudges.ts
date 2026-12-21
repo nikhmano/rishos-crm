@@ -47,7 +47,8 @@ export const plan = internalQuery({
         .query("reminderDone")
         .withIndex("by_key", (q) => q.eq("key", `vax:${s._id}:${s.dueOn}`))
         .first();
-      if (done) continue;
+      // Only a finished one is skipped; "Doing" still gets its nudge.
+      if (done && done.stage !== "doing") continue;
       const history: Doc<"vaccinations">[] = await ctx.db
         .query("vaccinations")
         .withIndex("by_pet", (q) => q.eq("petId", s.petId))

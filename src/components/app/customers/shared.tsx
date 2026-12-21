@@ -8,6 +8,7 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { dayMonth, diffDays, today } from "@/lib/day";
+import type { LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { field } from "../kit";
 import { toDate, toIso, unroll } from "../enquiries/shared";
@@ -134,16 +135,31 @@ export const speciesWord = (s: "dog" | "cat" | "other") =>
 export function Section({
   title,
   action,
+  icon: Icon,
+  tone = "bg-sunflower/12 text-sunflower",
   children,
 }: {
   title: string;
   action?: ReactNode;
+  /** A line icon in a small tinted circle beside the title. */
+  icon?: LucideIcon;
+  tone?: string;
   children: ReactNode;
 }) {
   return (
     <section className="border-t border-line px-6 py-7">
       <div className="mb-5 flex h-8 items-center justify-between gap-3">
-        <h3 className="text-[15px] font-semibold tracking-[-0.01em] text-ink">
+        <h3 className="flex items-center gap-2.5 text-[15px] font-semibold tracking-[-0.01em] text-ink">
+          {Icon && (
+            <span
+              className={cn(
+                "grid size-8 place-items-center rounded-full",
+                tone,
+              )}
+            >
+              <Icon className="size-4" strokeWidth={1.75} />
+            </span>
+          )}
           {title}
         </h3>
         {action && <div className="flex items-center gap-1">{action}</div>}

@@ -33,6 +33,7 @@ export function SaleDetail({
   const undo = useMutation(api.packs.undoUse);
   const cancel = useMutation(api.packs.cancel);
   const remove = useMutation(api.packs.remove);
+  const stopPlan = useMutation(api.packs.stopPlan);
   const [busy, setBusy] = useState(false);
 
   const run = async (fn: () => Promise<unknown>, done?: string) => {
@@ -120,6 +121,16 @@ export function SaleDetail({
                   </dd>
                 </>
               )}
+              {s.plan && (
+                <>
+                  <dt className="text-ink-soft">Monthly</dt>
+                  <dd className="text-ink">
+                    {s.plan.stopped
+                      ? "Stopped, won't renew"
+                      : `Renews on ${dayMonth(s.plan.nextOn)}`}
+                  </dd>
+                </>
+              )}
               <dt className="text-ink-soft">Sold by</dt>
               <dd className="text-ink">{s.soldBy}</dd>
             </dl>
@@ -156,6 +167,30 @@ export function SaleDetail({
 
           {isAdmin && (
             <div className="flex flex-wrap gap-x-4 gap-y-2 text-[13.5px]">
+              {s.plan && (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => {
+                    const plan = s.plan!;
+                    void run(
+                      () =>
+                        stopPlan({ planId: plan.id, stopped: !plan.stopped }),
+                      plan.stopped
+                        ? "Monthly plan on again"
+                        : "Monthly plan stopped. This month stays.",
+                    );
+                  }}
+                  className={cn(
+                    "cursor-pointer font-medium hover:underline",
+                    s.plan.stopped ? "text-ink-soft" : "text-terracotta",
+                  )}
+                >
+                  {s.plan.stopped
+                    ? "Start monthly plan again"
+                    : "Stop monthly plan"}
+                </button>
+              )}
               {s.status === "cancelled" ? (
                 <button
                   type="button"

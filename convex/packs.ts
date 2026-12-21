@@ -1,10 +1,12 @@
 import { ConvexError, v } from "convex/values";
-import { mutation, query } from "./_generated/server";
+import { internalMutation, mutation, query } from "./_generated/server";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import { requireAdmin, requireStaff } from "./lib/auth";
-import { addDays, diffDays, isIsoDate, todayIst } from "./lib/dates";
+import { internal } from "./_generated/api";
+import { addDays, addMonths, diffDays, isIsoDate, todayIst } from "./lib/dates";
 import { MAX_PAISE } from "./payments";
+import { newPaymentRef } from "./lib/paymentRef";
 
 // Prepaid day packs: a catalog of packs on sale, packs sold to one pet, and
 // one row per session used. See packs, packSales and packUses in schema.ts.
@@ -193,6 +195,7 @@ async function describe(
     owner: owner?.name ?? "Removed owner",
     phone: owner?.phone ?? "",
     used,
+    planId: sale.planId ?? null,
     left: Math.max(sale.sessions - used, 0),
     daysLeft: diffDays(today, sale.expiresOn),
     lastUse: uses.at(-1)?.date,
@@ -281,6 +284,13 @@ export const sale = query({
       uses: uses
         .map((u) => ({ _id: u._id, date: u.date, byName: u.byName }))
         .reverse(),
+      plan: sale.planId
+        ? await ctx.db
+            .get("monthlyPlans", sale.planId)
+            .then((p) =>
+              p ? { id: p._id, nextOn: p.nextOn, stopped: !!p.stopped } : null,
+            )
+        : null,
       payment: payment
         ? {
             amountPaise: payment.amountPaise,
@@ -321,6 +331,8 @@ export const sell = mutation({
     petId: v.id("pets"),
     startsOn: v.optional(v.string()),
     pay: v.optional(v.object({ method: methodArg })),
+    /** Renew it every month, as a monthly day care plan. */
+    monthly: v.optional(v.boolean()),
   },
   handler: async (ctx, args) => {
     const me = await requireAdmin(ctx);
@@ -342,11 +354,26 @@ export const sell = mutation({
     if (!isIsoDate(startsOn)) throw new ConvexError("Pick a start day.");
     if (Math.abs(diffDays(today, startsOn)) > 365)
       throw new ConvexError("The start day is too far off.");
-    const expiresOn = addDays(startsOn, pack.validDays - 1);
+    const nextOn = addMonths(startsOn, 1);
+    const expiresOn = args.monthly
+      ? addDays(nextOn, -1)
+      : addDays(startsOn, pack.validDays - 1);
+    const planId = args.monthly
+      ? await ctx.db.insert("monthlyPlans", {
+          packId: pack._id,
+          customerId: customer._id,
+          petId: pet._id,
+          startsOn,
+          nextOn,
+          createdBy: me.id,
+          createdByName: me.name,
+        })
+      : undefined;
 
     let paymentId: Id<"payments"> | undefined;
     if (args.pay) {
       paymentId = await ctx.db.insert("payments", {
+        ref: await newPaymentRef(ctx),
         customerId: customer._id,
         amountPaise: pack.pricePaise,
         method: args.pay.method,
@@ -376,9 +403,91 @@ export const sell = mutation({
       startsOn,
       expiresOn,
       paymentId,
+      planId,
       createdBy: me.id,
       createdByName: me.name,
     });
+  },
+});
+
+/* ------------------------------------------------------------------ */
+/* Monthly plans                                                       */
+/* ------------------------------------------------------------------ */
+
+/** Stops a monthly plan renewing (or starts it again). This month stays. */
+export const stopPlan = mutation({
+  args: { planId: v.id("monthlyPlans"), stopped: v.boolean() },
+  handler: async (ctx, { planId, stopped }) => {
+    const me = await requireAdmin(ctx);
+    const plan = await ctx.db.get("monthlyPlans", planId);
+    if (!plan) throw new ConvexError("That plan is gone.");
+    const today = todayIst();
+    // Started again after a gap: the next month begins today.
+    const nextOn = !stopped && plan.nextOn < today ? today : plan.nextOn;
+    await ctx.db.patch("monthlyPlans", planId, {
+      stopped: stopped || undefined,
+      stoppedByName: stopped ? me.name : undefined,
+      nextOn,
+    });
+  },
+});
+
+/**
+ * Every morning: each running plan whose next month starts today (or was
+ * missed) gets that month's days, marked to be paid. Owners hear the total.
+ */
+export const renewPlans = internalMutation({
+  args: {},
+  handler: async (ctx) => {
+    const today = todayIst();
+    const due = await ctx.db
+      .query("monthlyPlans")
+      .withIndex("by_next", (q) =>
+        q.eq("stopped", undefined).lte("nextOn", today),
+      )
+      .take(200);
+    let count = 0;
+    let paise = 0;
+    for (const plan of due) {
+      const [pack, pet] = await Promise.all([
+        ctx.db.get("packs", plan.packId),
+        ctx.db.get("pets", plan.petId),
+      ]);
+      // The pack left the catalog or the pet is gone: stop quietly.
+      if (!pack || !pack.active || !pet || pet.archived) {
+        await ctx.db.patch("monthlyPlans", plan._id, {
+          stopped: true,
+          stoppedByName: "PawStay",
+        });
+        continue;
+      }
+      const startsOn = plan.nextOn < today ? today : plan.nextOn;
+      const nextOn = addMonths(startsOn, 1);
+      await ctx.db.insert("packSales", {
+        packId: pack._id,
+        name: pack.name,
+        service: pack.service,
+        customerId: plan.customerId,
+        petId: plan.petId,
+        sessions: pack.sessions,
+        pricePaise: pack.pricePaise,
+        startsOn,
+        expiresOn: addDays(nextOn, -1),
+        planId: plan._id,
+        createdBy: plan.createdBy,
+        createdByName: "Monthly plan",
+      });
+      await ctx.db.patch("monthlyPlans", plan._id, { nextOn });
+      count++;
+      paise += pack.pricePaise;
+    }
+    if (count > 0)
+      await ctx.scheduler.runAfter(0, internal.push.toAdmins, {
+        title: `${count} monthly ${count === 1 ? "plan" : "plans"} renewed`,
+        body: `₹${Math.round(paise / 100).toLocaleString("en-IN")} to collect. See Packs.`,
+        tag: `plans-${today}`,
+        url: "/packs",
+      });
   },
 });
 

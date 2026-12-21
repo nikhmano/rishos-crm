@@ -41,6 +41,7 @@ type Pick =
 const STAGE_TEXT: Record<Enquiry["stage"], string> = {
   new: "New enquiry",
   visited: "Visited",
+  follow_up: "Follow up",
   booked: "Booked enquiry",
   lost: "Lost enquiry",
 };
@@ -153,6 +154,7 @@ function StayPayment({
   const [manual, setManual] = useState(way === "record");
   const [requestId, setRequestId] = useState<Id<"payRequests"> | undefined>();
   const [method, setMethod] = useState<Method | "credit">("upi");
+  const [transId, setTransId] = useState("");
   const [paidOn, setPaidOn] = useState(today);
   const [dayOpen, setDayOpen] = useState(false);
   const [note, setNote] = useState("");
@@ -231,7 +233,8 @@ function StayPayment({
     chosen !== undefined &&
     total.problem === null &&
     total.totalPaise > 0 &&
-    !overCredit;
+    !overCredit &&
+    (!manual || !needsTransId(method) || transId.trim() !== "");
   const forArgs = booking
     ? { bookingId: booking.bookingId }
     : enquiry
@@ -260,6 +263,7 @@ function StayPayment({
         method,
         paidOn,
         note: note.trim() || undefined,
+        transId: needsTransId(method) ? transId.trim() : undefined,
       });
       const stay = booking?.bookingId;
       if (afterBooking) {
@@ -446,6 +450,12 @@ function StayPayment({
                   creditPaise={credit ?? 0}
                 />
               </div>
+
+              <TransIdField
+                method={method}
+                value={transId}
+                onChange={setTransId}
+              />
 
               <div>
                 <p className="mb-2.5 text-[13px] font-semibold text-ink">
@@ -747,6 +757,7 @@ function InvoicePayment({
   const remove = useMutation(api.payments.remove);
   const [amount, setAmount] = useState<string | undefined>();
   const [method, setMethod] = useState<Method | "credit">("upi");
+  const [transId, setTransId] = useState("");
   const [paidOn, setPaidOn] = useState(today);
   const [dayOpen, setDayOpen] = useState(false);
   const [note, setNote] = useState("");
@@ -763,7 +774,9 @@ function InvoicePayment({
         ? `Only ${formatInr(due)} is left`
         : method === "credit" && paise > (credit ?? 0)
           ? `Only ${formatInr(credit ?? 0)} in credit`
-          : null;
+          : needsTransId(method) && !transId.trim()
+            ? "Add the transaction ID"
+            : null;
   const ready = inv && problem === null;
 
   const submit = async (e: FormEvent) => {
@@ -777,6 +790,7 @@ function InvoicePayment({
         method,
         paidOn,
         note: note.trim() || undefined,
+        transId: needsTransId(method) ? transId.trim() : undefined,
       });
       toast(`${formatInr(paise)} from ${inv.customer?.name ?? "them"} saved`, {
         cancel: { label: "Undo", onClick: () => void remove({ id }) },
@@ -831,6 +845,8 @@ function InvoicePayment({
               creditPaise={credit ?? 0}
             />
           </div>
+
+          <TransIdField method={method} value={transId} onChange={setTransId} />
 
           <div>
             <p className="mb-2.5 text-[13px] font-semibold text-ink">Paid on</p>
@@ -910,5 +926,42 @@ function InvoicePayment({
         </div>
       </div>
     </form>
+  );
+}
+
+/** UPI, card and bank payments carry the transaction ID from the receipt. */
+const needsTransId = (m: Method | "credit") =>
+  m === "upi" || m === "card" || m === "bank";
+
+function TransIdField({
+  method,
+  value,
+  onChange,
+}: {
+  method: Method | "credit";
+  value: string;
+  onChange: (v: string) => void;
+}) {
+  if (!needsTransId(method)) return null;
+  return (
+    <div>
+      <Label htmlFor={`trans-id-${method}`}>Transaction ID</Label>
+      <input
+        id={`trans-id-${method}`}
+        className={cn(field, "font-mono tracking-wide")}
+        placeholder={
+          method === "upi"
+            ? "UTR or UPI reference, e.g. 412345678901"
+            : "Reference on the receipt"
+        }
+        value={value}
+        maxLength={60}
+        onChange={(e) => onChange(e.target.value.replace(/\s+/g, ""))}
+        autoComplete="off"
+      />
+      <p className="mt-1.5 text-[12.5px] text-ink-soft">
+        From the parent&rsquo;s payment screen or the bank message.
+      </p>
+    </div>
   );
 }

@@ -1,16 +1,20 @@
 "use client";
 
+import { SearchBox } from "../search-box";
+
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useQuery } from "convex/react";
-import { Plus, Search } from "lucide-react";
+import { CircleCheck, FilePen, FileText, Hourglass, Plus } from "lucide-react";
 import { api } from "@/convex/_generated/api";
 import { Sheet, SheetContent } from "@/components/ui/sheet";
 import { dayMonth, today } from "@/lib/day";
 import { formatInr } from "@/lib/inr";
 import { cn } from "@/lib/utils";
 import { Shimmer } from "../kit";
+import { PillFilter } from "../pill-filter";
+import { Stats } from "../stats";
 import { SectionSwitch } from "../section-switch";
 import { primary } from "../enquiries/shared";
 import { petsText } from "../payments/record";
@@ -59,12 +63,6 @@ export function Invoices() {
             <PageTitle>Invoice</PageTitle>
             <SectionSwitch group="invoice" />
           </div>
-          <p className="mt-1.5 flex items-baseline gap-1.5 text-[15px] text-ink-soft">
-            <span className="font-heading text-[20px] font-semibold text-ink tabular-nums">
-              {rows === undefined ? "–" : formatInr(owed)}
-            </span>
-            still to come in on issued invoices
-          </p>
         </div>
         <button
           type="button"
@@ -79,44 +77,38 @@ export function Invoices() {
         </button>
       </PageHeader>
 
+      <Stats loading={rows === undefined} stats={invoiceStats(all, owed)} />
+
       <section aria-label="Invoices" className="mt-10">
         <div className="flex min-h-10 flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2">
-            {(["all", ...STATES.map((s) => s.value)] as const).map((s) => {
-              const on = state === s;
-              return (
-                <button
-                  key={s}
-                  type="button"
-                  aria-pressed={on}
-                  onClick={() => setState(s)}
-                  className={cn(
-                    "inline-flex h-8 cursor-pointer items-center gap-2 rounded-lg border px-3 text-[13px] font-medium transition-colors",
-                    on
-                      ? "border-line bg-surface-2 text-ink"
-                      : "border-transparent text-ink-soft hover:text-ink",
-                  )}
-                >
-                  {s === "all"
-                    ? "All"
-                    : STATES.find((x) => x.value === s)!.label}
-                  <span className="text-ink-soft tabular-nums">
-                    {rows ? countOf(s) : ""}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-          <label className="relative w-full sm:w-auto">
-            <span className="sr-only">Search</span>
-            <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-ink-soft" />
-            <input
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Owner, pet or number"
-              className="h-9 w-full rounded-lg border border-line bg-surface pr-3 pl-9 text-[13.5px] text-ink outline-none placeholder:text-[#6b6b73] focus:border-sunflower/70 sm:w-64"
+            <PillFilter
+              id="invoice-state"
+              label="Status"
+              value={state}
+              onChange={setState}
+              items={(["all", ...STATES.map((x) => x.value)] as const).map(
+                (x) => ({
+                  value: x,
+                  label:
+                    x === "all"
+                      ? "All"
+                      : STATES.find((y) => y.value === x)!.label,
+                  extra: rows ? countOf(x) : "",
+                }),
+              )}
             />
-          </label>
+          </div>
+          {/* Its own line, from the left corner. */}
+          <div className="order-first w-full">
+            <SearchBox
+              left
+              value={search}
+              onChange={setSearch}
+              label="Owner, pet or number"
+              hint="Owner, pet or number"
+            />
+          </div>
         </div>
 
         <div className="mt-4 overflow-x-auto rounded-2xl border border-line">
@@ -245,4 +237,75 @@ export function Invoices() {
       </Sheet>
     </main>
   );
+}
+
+type Row = {
+  state: InvoiceState;
+  date: string | null;
+  createdAt: number;
+  totalPaise: number;
+  paidPaise: number;
+};
+
+const monthKey = (iso: string) => iso.slice(0, 7);
+
+/** Money still to come in, how bills are going, and the last six months. */
+function invoiceStats(all: Row[], owed: number) {
+  const open = all.filter(
+    (r) => r.state === "unpaid" || r.state === "part paid",
+  );
+  const live = all.filter((r) => r.state !== "void" && r.state !== "draft");
+  const count = (st: InvoiceState) => all.filter((r) => r.state === st).length;
+  const now = today();
+  const months = Array.from({ length: 6 }, (_, i) => {
+    const d = new Date(`${now.slice(0, 7)}-01T00:00:00Z`);
+    d.setUTCMonth(d.getUTCMonth() - (5 - i));
+    const key = d.toISOString().slice(0, 7);
+    return {
+      label: d.toLocaleDateString("en-IN", { month: "short", timeZone: "UTC" }),
+      n: live.filter((r) => monthKey(r.date ?? today(new Date(r.createdAt))) === key).length,
+    };
+  });
+  const thisMonth = months[5].n;
+  const paid = count("paid");
+  return [
+    {
+      label: "Still to come in",
+      value: formatInr(owed),
+      hint: `On ${open.length} ${open.length === 1 ? "invoice" : "invoices"}`,
+      icon: Hourglass,
+      tone: "#e2734f",
+    },
+    {
+      label: "Invoices this month",
+      value: thisMonth,
+      hint: "Last 6 months",
+      icon: FileText,
+      bars: months,
+    },
+    {
+      label: "Paid in full",
+      value: paid,
+      hint: live.length
+        ? `${Math.round((paid / live.length) * 100)}% of issued`
+        : undefined,
+      icon: CircleCheck,
+      tone: "#4fae4a",
+      split:
+        live.length > 0
+          ? [
+              { label: "Paid", n: paid, color: "#4fae4a" },
+              { label: "Part paid", n: count("part paid"), color: "#f2c230" },
+              { label: "Unpaid", n: count("unpaid"), color: "#e2734f" },
+            ].filter((x) => x.n > 0)
+          : undefined,
+    },
+    {
+      label: "Drafts",
+      value: count("draft"),
+      hint: count("draft") ? "Not sent yet" : "None waiting",
+      icon: FilePen,
+      tone: "#8a8a90",
+    },
+  ];
 }

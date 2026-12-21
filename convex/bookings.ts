@@ -1,4 +1,5 @@
 import { ConvexError, v } from "convex/values";
+import { internal } from "./_generated/api";
 import { mutation, query } from "./_generated/server";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
@@ -372,12 +373,13 @@ async function move(
   if (!b) throw new ConvexError("Booking not found.");
   if (b.status !== from) throw new ConvexError(wrong);
   await ctx.db.patch("bookings", bookingId, patch(me, Date.now()));
+  return me;
 }
 
 export const checkIn = mutation({
   args: { bookingId: v.id("bookings") },
-  handler: (ctx, { bookingId }) =>
-    move(
+  handler: async (ctx, { bookingId }) => {
+    const me = await move(
       ctx,
       bookingId,
       "booked",
@@ -385,9 +387,23 @@ export const checkIn = mutation({
         status: "checked_in",
         checkedInAt: now,
         checkedInBy: me.id,
+        settleDone: undefined,
       }),
       "This booking can't be checked in.",
-    ),
+    );
+    // The team hears it now; the parent gets a welcome ten minutes later.
+    await ctx.scheduler.runAfter(0, internal.push.teamMove, {
+      bookingId,
+      kind: "in",
+      by: me.name,
+    });
+    await ctx.scheduler.runAfter(10 * 60_000, internal.push.welcome, {
+      bookingId,
+    });
+    await ctx.scheduler.runAfter(45 * 60_000, internal.push.settleNudge, {
+      bookingId,
+    });
+  },
 });
 
 /** For a check-in tapped by mistake. */
@@ -409,8 +425,8 @@ export const undoCheckIn = mutation({
 
 export const checkOut = mutation({
   args: { bookingId: v.id("bookings") },
-  handler: (ctx, { bookingId }) =>
-    move(
+  handler: async (ctx, { bookingId }) => {
+    const me = await move(
       ctx,
       bookingId,
       "checked_in",
@@ -420,7 +436,13 @@ export const checkOut = mutation({
         checkedOutBy: me.id,
       }),
       "Only pets that are here can be checked out.",
-    ),
+    );
+    await ctx.scheduler.runAfter(0, internal.push.teamMove, {
+      bookingId,
+      kind: "out",
+      by: me.name,
+    });
+  },
 });
 
 export const cancel = mutation({

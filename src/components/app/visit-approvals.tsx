@@ -55,7 +55,7 @@ export function VisitApprovals({ className }: { className?: string }) {
         </h2>
         {sorted.length > 0 && (
           <Link
-            href="/enquiries/approvals"
+            href="/enquiries/visits"
             className="text-[14px] text-ink-soft hover:text-ink"
           >
             See all

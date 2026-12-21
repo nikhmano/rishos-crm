@@ -2,6 +2,7 @@
 
 import { NoKeyboard } from "@/components/no-keyboard";
 import { Still } from "@/components/still";
+import { SettlePrompt } from "./bookings/settle-prompt";
 import { RefreshPage } from "./refresh";
 import Link from "next/link";
 import {
@@ -26,7 +27,7 @@ import {
   MapPin,
   Megaphone,
   Menu,
-  Pill,
+  BellRing,
   Receipt,
   UserCheck,
   Users,
@@ -93,6 +94,7 @@ export function AppShell({ me, children }: { me: Me; children: ReactNode }) {
       <Still>
         <NoKeyboard />
         <AutoClockIn />
+        <SettlePrompt />
         <Sidebar me={me} admin={admin} date={date} />
 
         {/* Phones: who we are on the left, you on the right. */}
@@ -167,6 +169,7 @@ const SECTIONS: { label: string; items: Item[] }[] = [
         also: ["/sheets"],
       },
       { href: "/updates", label: "Updates", icon: Camera },
+      { href: "/reminders", label: "Reminders", icon: BellRing },
       {
         href: "/attendance",
         label: "People and attendance",
@@ -183,17 +186,10 @@ const SECTIONS: { label: string; items: Item[] }[] = [
         icon: Users,
       },
       {
-        href: "/meds",
-        label: "Meds",
-        icon: Pill,
-        also: ["/vaccinations"],
-      },
-      {
-        href: "/enquiries/approvals",
+        href: "/enquiries/visits",
         label: "Visits",
         icon: MapPin,
-        also: ["/enquiries/visits"],
-        staffHref: "/enquiries/visits",
+        also: ["/enquiries/approvals"],
       },
     ],
   },
@@ -228,7 +224,7 @@ const ALL = SECTIONS.flatMap((s) => s.items);
 const STAFF_SCREENS = [
   "/bookings",
   "/updates",
-  "/meds",
+  "/reminders",
   "/enquiries/approvals",
   "/payments",
 ];

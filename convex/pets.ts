@@ -1,6 +1,7 @@
 import { ConvexError, v } from "convex/values";
-import { mutation, query } from "./_generated/server";
+import { internalMutation, mutation, query } from "./_generated/server";
 import { nextPetNum } from "./lib/petId";
+import { linkLeadHistory } from "./lib/leadLink";
 import type { Doc } from "./_generated/dataModel";
 import { requireStaff, requireAdmin } from "./lib/auth";
 import { withoutMoney } from "./lib/money";
@@ -19,6 +20,7 @@ const petFields = {
   vaccinated: v.boolean(),
   vaccinationNotes: v.optional(v.string()),
   feeding: v.optional(v.string()),
+  diet: v.optional(v.union(v.literal("veg"), v.literal("nonveg"))),
   medication: v.optional(v.string()),
   medicalNotes: v.optional(v.string()),
   allergies: v.optional(v.string()),
@@ -60,16 +62,18 @@ function prepare<
 export const create = mutation({
   args: { customerId: v.id("customers"), ...petFields },
   handler: async (ctx, { customerId, ...args }) => {
-    await requireStaff(ctx);
+    const me = await requireStaff(ctx);
     if (!(await ctx.db.get("customers", customerId))) {
       throw new ConvexError("Owner not found.");
     }
-    return await ctx.db.insert("pets", {
+    const id = await ctx.db.insert("pets", {
       ...prepare(args),
       customerId,
       archived: false,
       num: await nextPetNum(ctx),
     });
+    await linkLeadHistory(ctx, id, me.id);
+    return id;
   },
 });
 
@@ -200,5 +204,26 @@ export const nextShots = query({
         out.push({ petId, vaccine: r.vaccine, dueOn: r.dueOn });
     }
     return out;
+  },
+});
+
+/**
+ * One-off tidy-up: every pet gets a Pet ID (oldest first, after the last
+ * one given), and lead vet visits move onto pets already on file.
+ */
+export const giveMissingIds = internalMutation({
+  args: {},
+  handler: async (ctx) => {
+    const pets = await ctx.db.query("pets").order("asc").take(5000);
+    let numbered = 0;
+    let linked = 0;
+    for (const p of pets) {
+      if (!p.num) {
+        await ctx.db.patch("pets", p._id, { num: await nextPetNum(ctx) });
+        numbered += 1;
+      }
+      linked += await linkLeadHistory(ctx, p._id, "tidy-up");
+    }
+    return { numbered, linked, pets: pets.length };
   },
 });

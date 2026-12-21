@@ -2,7 +2,7 @@ import { v } from "convex/values";
 import { query } from "./_generated/server";
 import type { Doc } from "./_generated/dataModel";
 import { requireAdmin } from "./lib/auth";
-import { SCHEDULE } from "./lib/schedule";
+import { OLD_TASK_TITLES, SCHEDULE } from "./lib/schedule";
 import { withUrls } from "./media";
 
 export type HistoryKind =
@@ -40,9 +40,10 @@ export type HistoryItem = {
 // Calendar days have no time of their own: put them at midday IST.
 const noonIst = (date: string) => Date.parse(`${date}T12:00:00+05:30`);
 
-const TASK_TITLE = new Map<string, string>(
-  SCHEDULE.map((t) => [t.key, t.title]),
-);
+const TASK_TITLE = new Map<string, string>([
+  ...Object.entries(OLD_TASK_TITLES),
+  ...SCHEDULE.map((t): [string, string] => [t.key, t.title]),
+]);
 const FOOD = new Set(["breakfast", "dinner"]);
 const WALKS = new Set(["headcount", "play_am", "play_pm", "midday"]);
 

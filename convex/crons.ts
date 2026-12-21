@@ -11,6 +11,22 @@ crons.daily(
   {},
 );
 
+// The day's check-ins and check-outs to every team phone, 8 am IST.
+crons.daily(
+  "team day list",
+  { hourUTC: 2, minuteUTC: 30 },
+  internal.push.teamDay,
+  {},
+);
+
+// Monthly day care plans whose new month starts today, 6 am IST.
+crons.daily(
+  "monthly plans",
+  { hourUTC: 0, minuteUTC: 30 },
+  internal.packs.renewPlans,
+  {},
+);
+
 // Schedule slots nobody ticked by their deadline: the owners hear about it.
 crons.interval("missed ticks", { minutes: 5 }, internal.checkAlerts.sweep, {});
 

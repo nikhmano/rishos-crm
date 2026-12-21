@@ -1,5 +1,9 @@
 "use client";
 
+import { SearchBox } from "../search-box";
+
+import { useTapped } from "@/lib/use-tapped";
+
 import { useRef, useState } from "react";
 import { useMutation } from "convex/react";
 import { motion } from "motion/react";
@@ -159,6 +163,7 @@ export function BookingsTable({
   /** Which stays this table covers. Lounge leaves out "Went home"; Customers shows only those. */
   statuses?: Status[];
 }) {
+  const { slide, tap } = useTapped();
   // With a set list (Lounge: Booked and Here) there's no "All": it opens on
   // the first one and you switch between them.
   const [filter, setFilter] = useState<Filter>(
@@ -278,43 +283,60 @@ export function BookingsTable({
     <section aria-label="Bookings list" className="mt-10">
       {/* Same height as the board's toolbar, so switching doesn't jump. */}
       <div className="flex min-h-10 flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap gap-1.5">
-          {chips.map((f) => {
-            const on = filter === f.value;
-            return (
-              <button
-                key={f.value}
-                type="button"
-                aria-pressed={on}
-                onClick={() => setFilter(f.value)}
-                className={cn(
-                  "inline-flex h-8 cursor-pointer items-center gap-2 rounded-lg border px-3 text-[13px] font-medium transition-colors",
-                  on
-                    ? "border-line bg-surface-2 text-ink"
-                    : "border-transparent text-ink-soft hover:text-ink",
-                )}
-              >
-                {f.dot && (
-                  <span className={cn("size-1.5 rounded-full", f.dot)} />
-                )}
-                {f.label}
-                <span className="text-ink-soft tabular-nums">
-                  {data ? count(f.value) : ""}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-        <label className="relative">
-          <span className="sr-only">Search bookings</span>
-          <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-ink-soft" />
-          <input
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search pet, parent or phone"
-            className="h-9 w-64 rounded-lg border border-line bg-surface pr-3 pl-9 text-[13.5px] text-ink outline-none placeholder:text-[#6b6b73] focus:border-sunflower/70"
-          />
-        </label>
+        <Moving>
+          <div className="flex flex-wrap gap-1 rounded-full border border-line bg-surface p-1">
+            {chips.map((f) => {
+              const on = filter === f.value;
+              return (
+                <button
+                  key={f.value}
+                  type="button"
+                  aria-pressed={on}
+                  onClick={() => {
+                    tap();
+                    setFilter(f.value);
+                  }}
+                  className={cn(
+                    "relative inline-flex h-8 cursor-pointer items-center gap-2 rounded-full px-3.5 text-[13px] font-medium whitespace-nowrap",
+                    on ? "text-black" : "text-ink-soft hover:text-ink",
+                  )}
+                >
+                  {on && (
+                    <motion.span
+                      layoutId="lounge-filter"
+                      transition={slide}
+                      className="absolute inset-0 rounded-full bg-sunflower"
+                    />
+                  )}
+                  {f.dot && (
+                    <span
+                      className={cn(
+                        "relative size-1.5 rounded-full",
+                        f.dot,
+                        on && "bg-black/60",
+                      )}
+                    />
+                  )}
+                  <span className="relative">{f.label}</span>
+                  <span
+                    className={cn(
+                      "relative tabular-nums",
+                      on ? "text-black/60" : "text-ink-soft",
+                    )}
+                  >
+                    {data ? count(f.value) : ""}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </Moving>
+        <SearchBox
+          value={search}
+          onChange={setSearch}
+          label="Search bookings"
+          hint="Search pet, parent or phone"
+        />
       </div>
 
       <div className="mt-5 overflow-x-auto rounded-2xl border border-line/70 bg-surface/30">

@@ -1,10 +1,12 @@
 "use client";
 
+import { SearchBox } from "../search-box";
+
 import { useState } from "react";
 import Link from "next/link";
 import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
-import { Plus, Search, X } from "lucide-react";
+import { Plus, X } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "@/convex/_generated/api";
 import { Sheet, SheetContent } from "@/components/ui/sheet";
@@ -127,16 +129,12 @@ export function Refunds() {
               );
             })}
           </div>
-          <label className="relative w-full sm:w-auto">
-            <span className="sr-only">Search</span>
-            <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-ink-soft" />
-            <input
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Owner, pet or reason"
-              className="h-9 w-full rounded-lg border border-line bg-surface pr-3 pl-9 text-[13.5px] text-ink outline-none placeholder:text-[#6b6b73] focus:border-sunflower/70 sm:w-64"
-            />
-          </label>
+          <SearchBox
+            value={search}
+            onChange={setSearch}
+            label="Owner, pet or reason"
+            hint="Owner, pet or reason"
+          />
         </div>
 
         <div className="mt-4 overflow-x-auto rounded-2xl border border-line">

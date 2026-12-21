@@ -1,5 +1,5 @@
 import { ConvexError, v } from "convex/values";
-import { mutation, query } from "./_generated/server";
+import { internalMutation, mutation, query } from "./_generated/server";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import { requireStaff } from "./lib/auth";
@@ -7,10 +7,12 @@ import { isIsoDate, todayIst } from "./lib/dates";
 import { formatInr } from "./lib/money";
 import { OFFERS, PRICE_LIST, priceLines, type Line } from "./lib/prices";
 import { offerLine } from "./lib/offers";
+import { discountLine, discountValidator } from "./lib/discount";
 import { billLineValidator, paymentMethodValidator } from "./schema";
 import { creditOf } from "./refunds";
 import { invoicePaid } from "./invoices";
 import { markPaid } from "./bookings";
+import { newPaymentRef } from "./lib/paymentRef";
 
 export const MAX_PAISE = 10_00_000 * 100; // ₹10 lakh in one go is surely a typo
 
@@ -38,6 +40,8 @@ export const billArgs = v.object({
   offerId: v.optional(v.id("offers")),
   stayPaise: v.optional(v.number()), // part or all of what's left on the stay
   customPaise: v.optional(v.number()), // anything not on the list
+  // Money off typed in by an admin: a percent or an amount.
+  discount: v.optional(discountValidator),
 });
 export type BillArgs = typeof billArgs.type;
 
@@ -132,6 +136,19 @@ export async function resolveBill(
       };
     } catch (err) {
       throw new ConvexError(err instanceof Error ? err.message : "Bad offer.");
+    }
+  }
+  if (bill.discount) {
+    try {
+      const line = discountLine(bill.discount, result.totalPaise);
+      result = {
+        lines: [...result.lines, line],
+        totalPaise: result.totalPaise + line.amountPaise,
+      };
+    } catch (err) {
+      throw new ConvexError(
+        err instanceof Error ? err.message : "Bad discount.",
+      );
     }
   }
   if (result.totalPaise <= 0)
@@ -367,6 +384,8 @@ const paymentArgs = {
   method: paymentMethodValidator,
   paidOn: v.string(),
   note: v.optional(v.string()),
+  // UPI, card or bank transaction ID from the parent's receipt.
+  transId: v.optional(v.string()),
 };
 
 /** Notes down money received for a booking. */
@@ -404,6 +423,8 @@ export const record = mutation({
             : `Only ${formatInr(left)} is left on this invoice.`,
         );
     } else if (args.bill) {
+      if (args.bill.discount && me.access !== "admin")
+        throw new ConvexError("Only admins can give a discount.");
       const r = await resolveBill(ctx, args, args.bill);
       link = r.link;
       amountPaise = r.totalPaise;
@@ -446,8 +467,13 @@ export const record = mutation({
     const note = args.note?.trim();
     if (note && note.length > 300)
       throw new ConvexError("Keep the note short.");
+    const transId = args.transId?.trim();
+    if (transId && transId.length > 60)
+      throw new ConvexError("That transaction ID looks too long.");
     const paymentId = await ctx.db.insert("payments", {
       ...link,
+      ref: await newPaymentRef(ctx),
+      transId: transId || undefined,
       amountPaise,
       items,
       method: args.method,
@@ -469,5 +495,20 @@ export const remove = mutation({
     const p = await ctx.db.get("payments", id);
     if (!p) throw new ConvexError("That payment is already gone.");
     await ctx.db.delete("payments", id);
+  },
+});
+
+/** One-off tidy-up: every payment made before Payment IDs gets one. */
+export const giveMissingRefs = internalMutation({
+  args: {},
+  handler: async (ctx) => {
+    const all = await ctx.db.query("payments").take(8000);
+    let given = 0;
+    for (const p of all) {
+      if (p.ref) continue;
+      await ctx.db.patch("payments", p._id, { ref: await newPaymentRef(ctx) });
+      given += 1;
+    }
+    return { given, payments: all.length };
   },
 });

@@ -20,10 +20,12 @@ import {
   type PriceItem,
   type Size,
 } from "@/convex/lib/prices";
+import { discountLine } from "@/convex/lib/discount";
 import { today } from "@/lib/day";
 import { formatInr, parseRupees } from "@/lib/inr";
 import { cn } from "@/lib/utils";
 import { Choice, field } from "../kit";
+import { useMe } from "../me";
 
 export type Bill = {
   qty: Record<string, number>; // item id -> how many; absent means not picked
@@ -40,6 +42,8 @@ export type Bill = {
   stay: boolean;
   stayAmount: string; // rupees, as typed
   other: string; // rupees, as typed
+  /** Money off typed in by an admin: a percent, or rupees. */
+  off?: { kind: "percent" | "amount"; text: string };
 };
 
 export const emptyBill = (
@@ -77,20 +81,22 @@ export function billFor(b: Bill, hasStay: boolean) {
     offerId: b.saved?.rule._id as Id<"offers"> | undefined,
     stayPaise: hasStay && b.stay ? (parseRupees(b.stayAmount) ?? 0) : undefined,
     customPaise: parseRupees(b.other) || undefined,
+    discount: discountOf(b),
   };
   try {
-    const { lines, totalPaise } = priceLines(args);
+    let { lines, totalPaise } = priceLines(args);
     if (b.saved) {
       const line = offerLine(b.saved.rule, lines, {
         today: today(),
         tags: b.saved.tags,
       });
-      return {
-        args,
-        lines: [...lines, line],
-        totalPaise: totalPaise + line.amountPaise,
-        problem: null as string | null,
-      };
+      lines = [...lines, line];
+      totalPaise += line.amountPaise;
+    }
+    if (args.discount) {
+      const line = discountLine(args.discount, totalPaise);
+      lines = [...lines, line];
+      totalPaise += line.amountPaise;
     }
     return { args, lines, totalPaise, problem: null as string | null };
   } catch (err) {
@@ -101,6 +107,19 @@ export function billFor(b: Bill, hasStay: boolean) {
       problem: err instanceof Error ? err.message : "Check the bill.",
     };
   }
+}
+
+/** The typed discount as the server wants it: whole percent, or paise. */
+function discountOf(b: Bill) {
+  if (!b.off || b.off.text === "") return undefined;
+  if (b.off.kind === "percent") {
+    const n = Number(b.off.text);
+    return Number.isFinite(n) && n > 0
+      ? { kind: "percent" as const, value: Math.round(n) }
+      : undefined;
+  }
+  const paise = parseRupees(b.off.text);
+  return paise ? { kind: "amount" as const, value: paise } : undefined;
 }
 
 const priceText = (i: PriceItem, size?: Size, qty = 1) => {
@@ -451,6 +470,8 @@ export function BillPicker({
         hasStay={duePaise !== null && duePaise > 0}
       />
 
+      <DiscountBox bill={bill} onChange={onChange} />
+
       <div>
         <p className="mb-2.5 text-[13px] font-semibold text-ink">
           Anything else{" "}
@@ -654,6 +675,63 @@ function Stepper({
       >
         <Plus className="size-3.5" />
       </button>
+    </div>
+  );
+}
+
+/** Admins can take money off the bill: a percent, or a rupee amount. */
+function DiscountBox({
+  bill,
+  onChange,
+}: {
+  bill: Bill;
+  onChange: (b: Bill) => void;
+}) {
+  const me = useMe();
+  if (me.access !== "admin") return null;
+  const kind = bill.off?.kind ?? "percent";
+  const text = bill.off?.text ?? "";
+  return (
+    <div>
+      <p className="mb-2.5 text-[13px] font-semibold text-ink">
+        Discount <span className="font-normal text-ink-soft">Optional</span>
+      </p>
+      <div className="flex gap-2">
+        <Choice
+          label="Discount as"
+          value={kind}
+          options={[
+            { value: "percent", label: "% off" },
+            { value: "amount", label: "₹ off" },
+          ]}
+          onChange={(k) => onChange({ ...bill, off: { kind: k, text: "" } })}
+        />
+        <div className="relative flex-1">
+          <span className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-[15px] text-ink-soft">
+            {kind === "percent" ? "%" : "₹"}
+          </span>
+          <input
+            aria-label={kind === "percent" ? "Percent off" : "Rupees off"}
+            className={cn(field, "pl-8 tabular-nums")}
+            inputMode={kind === "percent" ? "numeric" : "decimal"}
+            placeholder={kind === "percent" ? "10" : "200"}
+            value={text}
+            onChange={(e) =>
+              onChange({
+                ...bill,
+                off: {
+                  kind,
+                  text:
+                    kind === "percent"
+                      ? e.target.value.replace(/\D/g, "").slice(0, 3)
+                      : e.target.value.replace(/[^\d.]/g, ""),
+                },
+              })
+            }
+            autoComplete="off"
+          />
+        </div>
+      </div>
     </div>
   );
 }
