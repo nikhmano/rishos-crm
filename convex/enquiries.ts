@@ -37,7 +37,8 @@ async function named(ctx: QueryCtx, rows: Doc<"enquiries">[]) {
 /**
  * Whether this lead has paid: money taken against the enquiry, or the parent
  * (same phone) has a paid stay or any payment. Paid leads are customers and
- * leave the Leads list.
+ * leave the Leads list. When a past customer asks again on the website, only
+ * what they paid after asking counts, or the team would never see it.
  */
 async function hasPaid(ctx: QueryCtx, e: Doc<"enquiries">) {
   const advance = await ctx.db
@@ -45,6 +46,7 @@ async function hasPaid(ctx: QueryCtx, e: Doc<"enquiries">) {
     .withIndex("by_enquiry", (q) => q.eq("enquiryId", e._id))
     .first();
   if (advance) return true;
+  const since = e.websiteLeadId ? e._creationTime : 0;
   const customer = await ctx.db
     .query("customers")
     .withIndex("by_phone", (q) => q.eq("phone", e.phone))
@@ -52,12 +54,16 @@ async function hasPaid(ctx: QueryCtx, e: Doc<"enquiries">) {
   if (!customer) return false;
   const paid = await ctx.db
     .query("payments")
-    .withIndex("by_customer", (q) => q.eq("customerId", customer._id))
+    .withIndex("by_customer", (q) =>
+      q.eq("customerId", customer._id).gt("_creationTime", since),
+    )
     .first();
   if (paid) return true;
   const stays = await ctx.db
     .query("bookings")
-    .withIndex("by_customer", (q) => q.eq("customerId", customer._id))
+    .withIndex("by_customer", (q) =>
+      q.eq("customerId", customer._id).gt("_creationTime", since),
+    )
     .take(50);
   return stays.some((b) => b.status !== "cancelled" && !b.unpaid);
 }
@@ -555,9 +561,39 @@ function sourceOf(utmSource?: string, utmMedium?: string) {
   return "website" as const;
 }
 
+/** Kuldeep's short breed names, as the breed list here spells them. */
+const BREED_NAMES: Record<string, string> = {
+  indie: "Indie (Indian Pariah)",
+  labrador: "Labrador Retriever",
+  golden: "Golden Retriever",
+  husky: "Siberian Husky",
+};
+
+const CHAT_LINE = "Kuldeep: ";
+
+/**
+ * Keeps what Kuldeep heard on one line of the note. New things are added to
+ * it, and whatever the team wrote stays as it is.
+ */
+function withChatLine(note: string | undefined, about: string[]) {
+  const lines = (note ?? "").split("\n").filter(Boolean);
+  const at = lines.findIndex((l) => l.startsWith(CHAT_LINE));
+  const known = at < 0 ? [] : lines[at].slice(CHAT_LINE.length).split(" · ");
+  const parts = [...new Set([...known, ...about])];
+  if (!parts.length) return note;
+  const others = lines.filter((_, i) => i !== at);
+  // A note can be 1000 characters at most. The team's own words come first.
+  const room = 1000 - others.join("\n").length - 1;
+  while (parts.length && (CHAT_LINE + parts.join(" · ")).length > room)
+    parts.shift();
+  if (!parts.length) return note;
+  return [CHAT_LINE + parts.join(" · "), ...others].join("\n");
+}
+
 /**
  * The website saves a lead when the parent leaves their details, and again
- * when they pick a visit slot. Both land on the same lead in the CRM.
+ * when they pick a visit slot or tell Kuldeep more. It all lands on the same
+ * lead, one per pet.
  */
 export const fromWebsite = internalMutation({
   args: {
@@ -568,6 +604,11 @@ export const fromWebsite = internalMutation({
     petName: v.optional(v.string()),
     petType: v.optional(v.string()),
     petWeight: v.optional(v.string()),
+    breed: v.optional(v.string()),
+    service: v.optional(v.string()), // "boarding" or "daycare"
+    stayFrom: v.optional(v.string()), // YYYY-MM-DD
+    stayTo: v.optional(v.string()), // YYYY-MM-DD
+    about: v.optional(v.string()), // what Kuldeep heard, one thing a line
     page: v.optional(v.string()),
     utmSource: v.optional(v.string()),
     utmMedium: v.optional(v.string()),
@@ -576,10 +617,41 @@ export const fromWebsite = internalMutation({
     visitTime: v.optional(v.string()), // HH:MM, 24-hour
   },
   handler: async (ctx, a) => {
-    const found = await ctx.db
-      .query("enquiries")
-      .withIndex("by_websiteLead", (q) => q.eq("websiteLeadId", a.leadId))
-      .first();
+    const petName = a.petName?.trim().slice(0, 60) || undefined;
+    const typedBreed = a.breed?.trim().slice(0, 80) || undefined;
+    const breed =
+      typedBreed && (BREED_NAMES[typedBreed.toLowerCase()] ?? typedBreed);
+    const species =
+      a.petType === "dog" || a.petType === "cat"
+        ? a.petType
+        : a.petType
+          ? ("other" as const)
+          : undefined;
+
+    const from = a.stayFrom && isIsoDate(a.stayFrom) ? a.stayFrom : undefined;
+    const to =
+      from && a.stayTo && isIsoDate(a.stayTo) && a.stayTo >= from
+        ? a.stayTo
+        : undefined;
+    const serviceName =
+      a.service === "boarding"
+        ? "Boarding"
+        : a.service === "daycare"
+          ? "Day care"
+          : undefined;
+    const service = serviceName
+      ? (await ctx.db.query("services").take(20)).find(
+          (s) => s.name === serviceName,
+        )
+      : undefined;
+    // Dates and service go together: new dates replace the old ones whole.
+    const stay = from ? { from, to, serviceId: service?._id } : {};
+
+    const about = (a.about ?? "")
+      .split("\n")
+      .map((l) => l.replace(/ · /g, ", ").trim())
+      .filter(Boolean);
+
     const visit =
       a.visitDate &&
       isIsoDate(a.visitDate) &&
@@ -589,23 +661,49 @@ export const fromWebsite = internalMutation({
             visitDate: a.visitDate,
             visitTime: a.visitTime,
             visitStatus: "pending" as const,
+            visitMovedAt: undefined,
           }
         : {};
+
+    const rows = await ctx.db
+      .query("enquiries")
+      .withIndex("by_websiteLead", (q) => q.eq("websiteLeadId", a.leadId))
+      .order("desc")
+      .take(20);
+    const samePet = (e: Doc<"enquiries">) =>
+      !petName ||
+      !e.petName ||
+      e.petName.trim().toLowerCase() === petName.toLowerCase();
+    let found = rows.find(samePet);
+    // Paid for the last stay and now asking for other dates: a new lead.
+    if (found && from && from !== found.from && (await hasPaid(ctx, found)))
+      found = undefined;
+
     if (found) {
-      await ctx.db.patch("enquiries", found._id, visit);
+      const sameVisit =
+        found.visitDate === a.visitDate && found.visitTime === a.visitTime;
+      const news = !!from || !!about.length || !!a.visitDate;
+      await ctx.db.patch("enquiries", found._id, {
+        // Names and breed only fill gaps, so the team's corrections stay.
+        petName: found.petName ?? petName,
+        species: found.species ?? species,
+        breed: found.breed ?? breed,
+        note: withChatLine(found.note, about),
+        ...stay,
+        ...(sameVisit ? {} : visit),
+        // They came back, so a lost lead is worth another call.
+        ...(found.stage === "lost" && news
+          ? { stage: "new" as const, stageAt: Date.now() }
+          : {}),
+      });
       return found._id;
     }
     if (!a.phone || !a.parentName) return null;
-    const species =
-      a.petType === "dog" || a.petType === "cat"
-        ? a.petType
-        : a.petType
-          ? "other"
-          : undefined;
     const note = [
-      a.petWeight ? `Weight: ${a.petWeight}` : "",
+      // Kuldeep puts the weight in with everything else he heard.
+      a.petWeight && !about.length ? `Weight: ${a.petWeight}` : "",
       a.utmCampaign ? `Campaign: ${a.utmCampaign}` : "",
-      a.page && a.page !== "home" ? `Page: ${a.page}` : "",
+      a.page && a.page !== "home" && !about.length ? `Page: ${a.page}` : "",
     ]
       .filter(Boolean)
       .join("\n");
@@ -613,15 +711,17 @@ export const fromWebsite = internalMutation({
       name: a.parentName.trim().slice(0, 80),
       phone: a.phone.replace(/\D/g, "").slice(-10),
       email: a.email?.trim().toLowerCase().slice(0, 120) || undefined,
-      petName: a.petName?.trim().slice(0, 60) || undefined,
+      petName,
       species,
+      breed,
       source: sourceOf(a.utmSource, a.utmMedium),
-      note: note || undefined,
+      note: withChatLine(note || undefined, about),
       stage: "new",
       stageAt: Date.now(),
       askedAt: Date.now(),
       websiteLeadId: a.leadId,
       createdBy: "website",
+      ...stay,
       ...visit,
     });
   },

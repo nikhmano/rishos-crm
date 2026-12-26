@@ -89,9 +89,9 @@ http.route({
     } catch {
       return new Response("Bad body", { status: 400 });
     }
-    const str = (k: string) =>
+    const str = (k: string, max = 200) =>
       typeof lead[k] === "string" && lead[k]
-        ? (lead[k] as string).slice(0, 200)
+        ? (lead[k] as string).slice(0, max)
         : undefined;
     const leadId = str("leadId");
     if (!leadId) return new Response("No lead", { status: 400 });
@@ -103,6 +103,11 @@ http.route({
       petName: str("petName"),
       petType: str("petType"),
       petWeight: str("petWeight"),
+      breed: str("breed"),
+      service: str("service"),
+      stayFrom: str("stayFrom"),
+      stayTo: str("stayTo"),
+      about: str("about", 500),
       page: str("page"),
       utmSource: str("utmSource"),
       utmMedium: str("utmMedium"),
