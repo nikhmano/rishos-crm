@@ -4,7 +4,7 @@ import type { MutationCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import { requireStaff } from "./lib/auth";
 import { addDays, diffDays, isIsoDate, stayDates } from "./lib/dates";
-import { makeEnricher, touching } from "./bookings";
+import { isOverdue, leavesOn, makeEnricher, touching } from "./bookings";
 
 /** The lounge's rooms: 28 dog kennels and 4 cat spaces, one pet each. */
 export const ensureDefaults = internalMutation({
@@ -60,6 +60,9 @@ function staysOf(bookings: Enriched[]) {
       unit: b.service.unit,
       checkIn: b.checkIn,
       checkOut: b.checkOut,
+      // Overdue pets keep their kennel and their place on the day's sheet.
+      until: leavesOn(b, b.service.unit),
+      overdue: isOverdue(b),
       status: b.status,
       roomId: b.rooms?.find((r) => r.petId === p._id)?.roomId ?? null,
       bookedAt: b._creationTime,
@@ -168,14 +171,16 @@ export async function checkRoom(
   // Count who else is in this room on each night of the stay.
   const unitOf = async (serviceId: Id<"services">) =>
     (await ctx.db.get("services", serviceId))?.unit ?? "night";
-  const mine = stayDates(b.checkIn, b.checkOut, await unitOf(b.serviceId));
+  const myUnit = await unitOf(b.serviceId);
+  const until = leavesOn(b, myUnit);
+  const mine = stayDates(b.checkIn, until, myUnit);
   // Pets in the room each night: all of them, and other families' only.
   const used = new Map<string, number>();
   const strangers = new Map<string, number>();
   const overlapping: Doc<"bookings">[] = await touching(
     ctx,
     b.checkIn,
-    b.checkOut === b.checkIn ? b.checkOut : addDays(b.checkOut, -1),
+    until === b.checkIn ? until : addDays(until, -1),
     { unpaid: true },
   );
   for (const o of overlapping) {
@@ -183,11 +188,8 @@ export async function checkRoom(
       (r) => r.roomId === roomId && !(o._id === bookingId && r.petId === petId),
     ).length;
     if (inRoom === 0) continue;
-    for (const d of stayDates(
-      o.checkIn,
-      o.checkOut,
-      await unitOf(o.serviceId),
-    )) {
+    const unit = await unitOf(o.serviceId);
+    for (const d of stayDates(o.checkIn, leavesOn(o, unit), unit)) {
       used.set(d, (used.get(d) ?? 0) + inRoom);
       if (o.customerId !== b.customerId)
         strangers.set(d, (strangers.get(d) ?? 0) + inRoom);

@@ -1,6 +1,7 @@
 import { ConvexError, v } from "convex/values";
 import { mutation, query } from "./_generated/server";
 import type { QueryCtx } from "./_generated/server";
+import type { Doc } from "./_generated/dataModel";
 import { requireAdmin, requireStaff, type Staff } from "./lib/auth";
 import { employees, findStaff } from "../src/lib/staff";
 import { addDays, isIsoDate, todayIst } from "./lib/dates";
@@ -8,9 +9,15 @@ import { addDays, isIsoDate, todayIst } from "./lib/dates";
 const HOUR = 3_600_000;
 const MAX_SHIFT = 20 * HOUR; // longer than this is surely a mistake
 
+// A shift left open longer than this wasn't a night shift: they forgot to
+// clock out. It stays on yesterday, marked "Didn't clock out", for an admin.
+const FORGOT = 16 * HOUR;
+const forgotten = (r: Pick<Doc<"attendance">, "clockIn" | "clockOut">) =>
+  r.clockOut === undefined && Date.now() - r.clockIn > FORGOT;
+
 /**
- * Someone's row that still counts as "now": today's, or yesterday's if they
- * never clocked out (a night shift running past midnight).
+ * Someone's row that still counts as "now": today's, or yesterday's while a
+ * night shift is running past midnight.
  */
 async function current(ctx: QueryCtx, staffId: string, today: string) {
   const [last] = await ctx.db
@@ -24,7 +31,8 @@ async function current(ctx: QueryCtx, staffId: string, today: string) {
     .order("desc")
     .take(1);
   if (!last) return null;
-  if (last.date === today || last.clockOut === undefined) return last;
+  if (last.date === today) return last;
+  if (last.clockOut === undefined && !forgotten(last)) return last;
   return null;
 }
 
@@ -102,7 +110,9 @@ export const inNow = query({
       )
       .take(200);
     return rows
-      .filter((r) => r.clockOut === undefined)
+      .filter(
+        (r) => r.clockOut === undefined && (r.date === today || !forgotten(r)),
+      )
       .sort((a, b) => a.clockIn - b.clockIn);
   },
 });

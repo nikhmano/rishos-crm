@@ -2,14 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import {
-  clearWrongPins,
-  endSession,
-  lockedFor,
-  noteWrongPin,
-  pinMatches,
-  startSession,
-} from "@/lib/session";
+import { endSession, pinMatches, startSession } from "@/lib/session";
 import { findStaff } from "@/lib/staff";
 import { addedMember } from "@/lib/members";
 import { fetchMutation } from "convex/nextjs";
@@ -42,35 +35,31 @@ export async function signIn(
   if (!/^\d{4}$/.test(pin))
     return { ok: false, reason: "empty", message: "Enter your 4-digit PIN." };
 
-  const now = Date.now();
-  const wait = lockedFor(member.id, now);
-  if (wait > 0)
+  const token = convexTokenFor(member, Math.floor(Date.now() / 1000));
+  const r = await fetchMutation(
+    api.staffPins.check,
+    { pin, temporary: pinMatches(member.id, pin) },
+    { token },
+  );
+  if (r.result === "locked") {
+    const mins = Math.ceil(r.seconds / 60);
     return {
       ok: false,
       reason: "locked",
-      message: `Too many tries. Wait ${wait}s.`,
+      message:
+        r.seconds < 60
+          ? `Too many tries. Wait ${r.seconds}s.`
+          : `Too many tries. Wait ${mins} ${mins === 1 ? "minute" : "minutes"}.`,
+    };
+  }
+  if (r.result === "wrong")
+    return {
+      ok: false,
+      reason: "wrong",
+      message: "Thrown out. That's not your PIN.",
     };
 
-  const token = convexTokenFor(member, Math.floor(now / 1000));
-  const own = await fetchMutation(api.staffPins.verify, { pin }, { token });
-  const right = own === "none" ? pinMatches(member.id, pin) : own === "ok";
-  if (!right) {
-    const left = noteWrongPin(member.id, now);
-    return left === 0
-      ? {
-          ok: false,
-          reason: "locked",
-          message: "Too many tries. Wait a minute.",
-        }
-      : {
-          ok: false,
-          reason: "wrong",
-          message: "Thrown out. That's not your PIN.",
-        };
-  }
-  clearWrongPins(member.id);
-
-  if (own === "none") {
+  if (!r.own) {
     if (newPin === undefined)
       return {
         ok: false,

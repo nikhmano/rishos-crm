@@ -263,8 +263,8 @@ export function NewBooking({
           s.roomId === roomId &&
           s.status !== "cancelled" &&
           (s.unit === "night"
-            ? s.checkIn <= d && d < s.checkOut
-            : s.checkIn <= d && d <= s.checkOut),
+            ? s.checkIn <= d && d < s.until
+            : s.checkIn <= d && d <= s.until),
       ).length;
       // Pets on this booking can share: only other families fill it.
       return there >= room.capacity;

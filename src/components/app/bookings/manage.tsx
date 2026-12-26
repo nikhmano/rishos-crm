@@ -122,8 +122,7 @@ export function Manage({
 
   const pets = data.stays
     .filter(
-      (s) =>
-        s.status === "checked_in" && s.checkIn <= date && s.checkOut >= date,
+      (s) => s.status === "checked_in" && s.checkIn <= date && s.until >= date,
     )
     // Walk the building in order: Kennel 1 to 28, then the cat rooms.
     // Pets without a kennel yet come last.

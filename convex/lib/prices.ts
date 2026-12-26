@@ -422,7 +422,7 @@ export function priceLines(args: {
   }
   if (args.customPaise && args.customPaise > 0) {
     lines.push({
-      itemId: "custom",
+      itemId: "other",
       name: "Other",
       qty: 1,
       amountPaise: args.customPaise,

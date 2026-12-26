@@ -169,13 +169,8 @@ function StayPayment({
       ? enquiries?.find((e) => e.enquiryId === picked.id)
       : undefined;
   const chosen = booking ?? enquiry;
-  // A stay is only owed once the pet arrives, but paying right after booking
-  // takes the whole stay up front.
-  const stayDue = booking
-    ? afterBooking
-      ? Math.max(0, (booking.totalPaise ?? 0) - booking.paidPaise)
-      : (booking.duePaise ?? 0)
-    : 0;
+  // What's left on the stay. It can be paid ahead, before the pet arrives.
+  const stayDue = booking?.leftPaise ?? 0;
 
   // Start the bill the first time something is chosen: what's left on the
   // stay. The dog size is left for them to tap.
@@ -226,6 +221,8 @@ function StayPayment({
     booking ? { customerId: booking.customerId } : "skip",
   );
   const hasStay = stayDue > 0;
+  // An advance from their enquiry can already cover a new booking.
+  const covered = afterBooking && booking?.leftPaise === 0;
   const total = billFor(bill, hasStay);
   const overCredit =
     manual && method === "credit" && total.totalPaise > (credit ?? 0);
@@ -305,7 +302,11 @@ function StayPayment({
         {requestId
           ? "Through Razorpay."
           : afterBooking
-            ? "Booked. Pick how they're paying."
+            ? covered
+              ? "Booked. Their advance covers the whole stay."
+              : booking?.paidPaise
+                ? `Booked. The ${formatInr(booking.paidPaise)} advance is already taken off.`
+                : "Booked. Pick how they're paying."
             : "Tick what they're paying for, then take the money."}
       </Description>
     </div>
@@ -430,7 +431,7 @@ function StayPayment({
                 bill={bill}
                 onChange={setBill}
                 species={species}
-                duePaise={booking?.duePaise ?? null}
+                duePaise={afterBooking ? 0 : (booking?.leftPaise ?? null)}
                 bookingId={booking?.bookingId}
                 search={menuQ}
                 onSearch={setMenuQ}
@@ -550,6 +551,14 @@ function StayPayment({
               {saving ? "Saving" : "Save payment"}
             </button>
           </div>
+        ) : covered && total.totalPaise === 0 ? (
+          <button
+            type="button"
+            onClick={() => void toSheet()}
+            className={cn(primary, "w-full")}
+          >
+            Done
+          </button>
         ) : afterBooking && chosen ? (
           <div className="grid gap-2">
             <div className="grid grid-cols-3 gap-2">
@@ -707,7 +716,9 @@ function BookingLine({ b }: { b: Balance }) {
           ? "No price"
           : b.duePaise > 0
             ? `${formatInr(b.duePaise)} due`
-            : "Paid"}
+            : b.leftPaise
+              ? `${formatInr(b.leftPaise)} to pay`
+              : "Paid"}
       </span>
     </span>
   );
@@ -930,10 +941,10 @@ function InvoicePayment({
 }
 
 /** UPI, card and bank payments carry the transaction ID from the receipt. */
-const needsTransId = (m: Method | "credit") =>
+export const needsTransId = (m: Method | "credit") =>
   m === "upi" || m === "card" || m === "bank";
 
-function TransIdField({
+export function TransIdField({
   method,
   value,
   onChange,

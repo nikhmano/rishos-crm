@@ -13,6 +13,8 @@ import { creditOf } from "./refunds";
 import { invoicePaid } from "./invoices";
 import { markPaid } from "./bookings";
 import { newPaymentRef } from "./lib/paymentRef";
+import { placeAdvance } from "./lib/advances";
+import { settledOnStay } from "./lib/stayMoney";
 
 export const MAX_PAISE = 10_00_000 * 100; // ₹10 lakh in one go is surely a typo
 
@@ -82,7 +84,7 @@ export async function resolveBill(
     link = { bookingId: b._id, customerId: b.customerId };
     payer = { name: c?.name ?? "", phone: c?.phone ?? "", email: c?.email };
     if (b.totalPaise !== undefined)
-      duePaise = Math.max(0, b.totalPaise - (await paidFor(ctx, b._id)));
+      duePaise = Math.max(0, b.totalPaise - (await settledOnStay(ctx, b)));
   } else {
     const e = await ctx.db.get("enquiries", pick.enquiryId!);
     if (!e) throw new ConvexError("That enquiry is gone.");
@@ -156,14 +158,6 @@ export async function resolveBill(
   if (result.totalPaise > MAX_PAISE)
     throw new ConvexError("That amount looks too big. Check it again.");
   return { link, payer, ...result };
-}
-
-async function paidFor(ctx: QueryCtx, bookingId: Id<"bookings">) {
-  const rows = await ctx.db
-    .query("payments")
-    .withIndex("by_booking", (q) => q.eq("bookingId", bookingId))
-    .take(200);
-  return rows.reduce((sum, p) => sum + p.amountPaise, 0);
 }
 
 /** Owner, pets and service for a booking, loaded once per id. */
@@ -311,32 +305,28 @@ export const balances = query({
         )
         .map(async (b) => {
           const [paidPaise, info, bills] = await Promise.all([
-            paidFor(ctx, b._id),
+            settledOnStay(ctx, b),
             lookup(b),
             ctx.db
               .query("invoices")
               .withIndex("by_booking", (q) => q.eq("bookingId", b._id))
               .take(20),
           ]);
-          // Money is owed on a bill that's been issued. With no bill yet, a
-          // stay is owed once the pet has arrived; a draft alone isn't owed.
-          const issued = bills.filter((i) => i.status === "issued");
-          const billPaise =
-            bills.length > 0
-              ? issued.reduce((s, i) => s + i.totalPaise, 0)
-              : info.totalPaise;
+          // A stay is owed once the pet has arrived, or once its bill is
+          // issued. Extras are paid for as they're bought, so only the stay's
+          // own price is ever left over.
           const owed =
-            bills.length > 0 ? issued.length > 0 : b.status !== "booked";
+            b.status !== "booked" || bills.some((i) => i.status === "issued");
+          const leftPaise =
+            info.totalPaise === null
+              ? null
+              : Math.max(0, info.totalPaise - paidPaise);
           return {
             ...info,
-            totalPaise: billPaise,
             paidPaise,
-            duePaise:
-              billPaise === null
-                ? null
-                : owed
-                  ? Math.max(0, billPaise - paidPaise)
-                  : 0,
+            /** Still to pay on the stay, whether or not it's owed yet. */
+            leftPaise,
+            duePaise: leftPaise === null ? null : owed ? leftPaise : 0,
           };
         }),
     );
@@ -401,6 +391,15 @@ export const record = mutation({
     };
     let amountPaise: number;
     let items: Line[] | undefined = args.items;
+    // A list sent with a plain amount is an Undo putting a payment back.
+    if (items && !args.bill) {
+      if (
+        items.reduce((s, l) => s + l.amountPaise, 0) !== (args.amountPaise ?? 0)
+      )
+        throw new ConvexError("That list doesn't add up to the amount.");
+      if (me.access !== "admin" && items.some((l) => l.amountPaise < 0))
+        throw new ConvexError("Only admins can put back a discounted payment.");
+    }
     if (args.invoiceId) {
       if (args.bookingId || args.enquiryId || args.bill)
         throw new ConvexError("Pay the invoice on its own.");
@@ -483,18 +482,71 @@ export const record = mutation({
       createdByName: me.name,
     });
     if (link.bookingId) await markPaid(ctx, link.bookingId);
+    // They may have booked since: then it comes off that stay.
+    else if (link.enquiryId) await placeAdvance(ctx, paymentId);
     return paymentId;
   },
 });
 
-/** Takes back a payment noted by mistake. */
+const TAKE_BACK_MS = 15 * 60_000;
+
+/**
+ * Takes back a payment noted by mistake. Admins any time; staff only their
+ * own, straight after noting it. Returns the pack it had paid for, if any.
+ */
 export const remove = mutation({
   args: { id: v.id("payments") },
   handler: async (ctx, { id }) => {
-    await requireStaff(ctx);
+    const me = await requireStaff(ctx);
     const p = await ctx.db.get("payments", id);
     if (!p) throw new ConvexError("That payment is already gone.");
+    if (
+      me.access !== "admin" &&
+      (p.createdBy !== me.id || Date.now() - p._creationTime > TAKE_BACK_MS)
+    )
+      throw new ConvexError("Ask an admin to remove this payment.");
+    const customerId = p.customerId;
+    if (customerId) {
+      const back = await ctx.db
+        .query("refunds")
+        .withIndex("by_customer", (q) => q.eq("customerId", customerId))
+        .take(1000);
+      if (back.some((r) => r.paymentId === id))
+        throw new ConvexError(
+          "This payment was refunded. Remove the refund first.",
+        );
+    }
+    // A pack it paid for goes back to not paid.
+    const sale = customerId
+      ? (
+          await ctx.db
+            .query("packSales")
+            .withIndex("by_customer", (q) => q.eq("customerId", customerId))
+            .take(500)
+        ).find((s) => s.paymentId === id)
+      : undefined;
+    if (sale)
+      await ctx.db.patch("packSales", sale._id, { paymentId: undefined });
     await ctx.db.delete("payments", id);
+    return { saleId: sale?._id ?? null };
+  },
+});
+
+/**
+ * One-off tidy-up: advances from before they moved by themselves go onto the
+ * stays they were for. Safe to run again.
+ */
+export const placeOldAdvances = internalMutation({
+  args: {},
+  handler: async (ctx) => {
+    const waiting = await ctx.db
+      .query("payments")
+      .withIndex("by_enquiry", (q) => q.gt("enquiryId", undefined))
+      .take(500);
+    const moved: string[] = [];
+    for (const p of waiting)
+      if (await placeAdvance(ctx, p._id)) moved.push(p.ref ?? p._id);
+    return { waiting: waiting.length, moved };
   },
 });
 

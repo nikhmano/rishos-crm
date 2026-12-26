@@ -2,6 +2,7 @@ import { ConvexError, v } from "convex/values";
 import { mutation } from "./_generated/server";
 import { internal } from "./_generated/api";
 import { nextPetNum } from "./lib/petId";
+import { placeAdvances } from "./lib/advances";
 import { linkLeadHistory } from "./lib/leadLink";
 import type { Id } from "./_generated/dataModel";
 import { requireStaff } from "./lib/auth";
@@ -220,6 +221,9 @@ export const save = mutation({
       rooms.push({ petId: petIds[i], roomId: p.roomId });
       await ctx.db.patch("bookings", bookingId, { rooms });
     }
+
+    // An advance paid while they were still an enquiry comes off this stay.
+    await placeAdvances(ctx, customerId);
     return bookingId;
   },
 });

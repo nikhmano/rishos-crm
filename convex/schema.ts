@@ -163,8 +163,8 @@ export default defineSchema({
     // When they first became a customer, if before they were typed in here.
     addedAt: v.optional(v.number()),
     createdBy: v.string(), // staff id
-    // Parent app sign-in (Pet ID + 4-digit passcode). Until they set their
-    // own, the shared first-time passcode works and they must change it.
+    // Parent app sign-in (Pet ID + 4-digit passcode). The first time, they
+    // prove it's them with the phone number on file and pick a passcode.
     passHash: v.optional(v.string()), // PBKDF2, hex
     passSalt: v.optional(v.string()), // hex
     passFails: v.optional(v.number()), // wrong tries in a row
@@ -313,6 +313,8 @@ export default defineSchema({
     // Paid for a booking, or an advance from an enquiry. Exactly one is set.
     bookingId: v.optional(v.id("bookings")),
     enquiryId: v.optional(v.id("enquiries")),
+    // The enquiry an advance came in on, once it has moved to the booking.
+    fromEnquiryId: v.optional(v.id("enquiries")),
     customerId: v.optional(v.id("customers")),
     amountPaise: v.number(),
     method: paymentMethodValidator,
@@ -557,6 +559,15 @@ export default defineSchema({
     salt: v.string(),
   }).index("by_staff", ["staffId"]),
 
+  // Wrong PINs in a row, per person. Kept here, not in the server's memory, so
+  // the lock holds across restarts and every copy of the server.
+  staffPinTries: defineTable({
+    staffId: v.string(),
+    fails: v.number(), // since the last lock or right PIN
+    locks: v.number(), // each one in a row lasts longer
+    lockedUntil: v.optional(v.number()),
+  }).index("by_staff", ["staffId"]),
+
   parentLinks: defineTable({
     customerId: v.id("customers"),
     tokenHash: v.string(),
@@ -735,6 +746,8 @@ export default defineSchema({
     nextOn: v.string(), // YYYY-MM-DD, when the next month starts
     stopped: v.optional(v.boolean()),
     stoppedByName: v.optional(v.string()),
+    // Stopped by cancelling this month, so bringing it back starts it again.
+    stoppedFor: v.optional(v.id("packSales")),
     createdBy: v.string(),
     createdByName: v.string(),
   })

@@ -44,36 +44,6 @@ export function pinMatches(staffId: string, input: string): boolean {
   return same(input, expected ?? "no-pin-set") && expected !== undefined;
 }
 
-// A 4-digit PIN only has 10,000 options, so wrong guesses lock that person
-// out for a minute. Kept in memory: it resets when the server restarts.
-const MAX_TRIES = 5;
-const LOCK_MS = 60_000;
-const tries = new Map<string, { count: number; until: number }>();
-
-/** Seconds left on a lockout, or 0 if this person may try. */
-export function lockedFor(staffId: string, now: number): number {
-  const t = tries.get(staffId);
-  if (!t || t.until <= now) return 0;
-  return Math.ceil((t.until - now) / 1000);
-}
-
-/** Records a wrong PIN. Returns how many tries are left before the lockout. */
-export function noteWrongPin(staffId: string, now: number): number {
-  // An earlier lockout that has run out starts the count again.
-  const t = tries.get(staffId);
-  const count = (t?.count ?? 0) + 1;
-  if (count >= MAX_TRIES) {
-    tries.set(staffId, { count: 0, until: now + LOCK_MS });
-    return 0;
-  }
-  tries.set(staffId, { count, until: 0 });
-  return MAX_TRIES - count;
-}
-
-export function clearWrongPins(staffId: string) {
-  tries.delete(staffId);
-}
-
 export async function startSession(staffId: string) {
   const exp = Math.floor(Date.now() / 1000) + MAX_AGE_S;
   const payload = Buffer.from(JSON.stringify({ id: staffId, exp })).toString(

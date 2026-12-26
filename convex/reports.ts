@@ -3,6 +3,7 @@ import { query } from "./_generated/server";
 import type { QueryCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import { requireAdmin } from "./lib/auth";
+import { settledOnStay } from "./lib/stayMoney";
 import { addDays, isIsoDate, stayDates } from "./lib/dates";
 
 /** First and last day of the month before the one `from` is in. */
@@ -226,11 +227,7 @@ export const month = query({
     for (const b of recent) {
       if (b.status === "cancelled" || b.unpaid || b.totalPaise === undefined)
         continue;
-      const paid = await ctx.db
-        .query("payments")
-        .withIndex("by_booking", (q) => q.eq("bookingId", b._id))
-        .take(200);
-      const due = b.totalPaise - sum(paid);
+      const due = b.totalPaise - (await settledOnStay(ctx, b));
       if (due > 0) {
         owedPaise += due;
         owing += 1;

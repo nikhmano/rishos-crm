@@ -2,7 +2,7 @@ import { ConvexError, v } from "convex/values";
 import { mutation, query } from "./_generated/server";
 import type { QueryCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
-import { requireStaff } from "./lib/auth";
+import { requireAdmin, requireStaff } from "./lib/auth";
 import { isIsoDate, todayIst } from "./lib/dates";
 import { formatInr } from "./lib/money";
 import { refundMethodValidator } from "./schema";
@@ -59,6 +59,54 @@ export async function refundedForInvoice(
   );
 }
 
+type Refund = Doc<"refunds">;
+type Payment = Doc<"payments">;
+
+/**
+ * Money already given back: refunds, and credit notes made from money that
+ * came in. A goodwill credit note, tied to nothing, isn't money back.
+ */
+const givenBack = (r: Refund) =>
+  r.kind === "refund" || !!(r.paymentId || r.bookingId || r.invoiceId);
+
+/**
+ * How much can still go back, so the same money never goes back twice. Every
+ * limit that applies has to hold: the payment itself, its stay or invoice,
+ * and everything this customer has paid.
+ */
+function leftToGiveBack(
+  payments: Payment[],
+  refunds: Refund[],
+  on: {
+    payment?: Payment | null;
+    bookingId?: Id<"bookings">;
+    invoiceId?: Id<"invoices">;
+  },
+) {
+  const back = refunds.filter(givenBack);
+  const pool = payments.filter((p) => p.method !== "credit");
+  const { payment, bookingId, invoiceId } = on;
+  // An enquiry's advance isn't filed under the customer: count it too.
+  if (payment && !pool.some((p) => p._id === payment._id)) pool.push(payment);
+  const limits = [sum(pool) - sum(back)];
+  if (payment)
+    limits.push(
+      payment.amountPaise -
+        sum(back.filter((r) => r.paymentId === payment._id)),
+    );
+  if (bookingId)
+    limits.push(
+      sum(pool.filter((p) => p.bookingId === bookingId)) -
+        sum(back.filter((r) => r.bookingId === bookingId)),
+    );
+  if (invoiceId)
+    limits.push(
+      sum(pool.filter((p) => p.invoiceId === invoiceId)) -
+        sum(back.filter((r) => r.invoiceId === invoiceId)),
+    );
+  return Math.max(0, Math.min(...limits));
+}
+
 export const creditBalance = query({
   args: { customerId: v.id("customers") },
   handler: async (ctx, { customerId }) => {
@@ -71,7 +119,7 @@ export const creditBalance = query({
 export const list = query({
   args: { from: v.string(), to: v.string() },
   handler: async (ctx, { from, to }) => {
-    await requireStaff(ctx);
+    await requireAdmin(ctx);
     if (!isIsoDate(from) || !isIsoDate(to) || from > to)
       throw new ConvexError("Bad dates.");
     const rows = await ctx.db
@@ -124,17 +172,15 @@ export const list = query({
 export const forCustomer = query({
   args: { customerId: v.id("customers") },
   handler: async (ctx, { customerId }) => {
-    await requireStaff(ctx);
+    await requireAdmin(ctx);
     const refunds = await refundsOf(ctx, customerId);
-    const payments = (await paymentsOf(ctx, customerId))
+    const everything = await paymentsOf(ctx, customerId);
+    const payments = everything
       .filter((p) => p.method !== "credit")
       .sort((a, b) => b.paidOn.localeCompare(a.paidOn))
       .slice(0, 30);
     const rows = await Promise.all(
       payments.map(async (p) => {
-        const back = sum(
-          refunds.filter((r) => r.kind === "refund" && r.paymentId === p._id),
-        );
         const invoice = p.invoiceId
           ? await ctx.db.get("invoices", p.invoiceId)
           : null;
@@ -151,7 +197,11 @@ export const forCustomer = query({
           paidOn: p.paidOn,
           method: p.method,
           amountPaise: p.amountPaise,
-          leftPaise: Math.max(0, p.amountPaise - back),
+          leftPaise: leftToGiveBack(everything, refunds, {
+            payment: p,
+            bookingId: p.bookingId,
+            invoiceId: p.invoiceId,
+          }),
           bookingId: p.bookingId ?? null,
           invoiceId: p.invoiceId ?? null,
           invoiceNumber: invoice?.number ?? null,
@@ -183,7 +233,7 @@ export const create = mutation({
     date: v.string(),
   },
   handler: async (ctx, args) => {
-    const me = await requireStaff(ctx);
+    const me = await requireAdmin(ctx);
     const customer = await ctx.db.get("customers", args.customerId);
     if (!customer) throw new ConvexError("That customer is gone.");
 
@@ -220,54 +270,32 @@ export const create = mutation({
     if (!reason) throw new ConvexError("Say why, in a few words.");
     if (reason.length > 300) throw new ConvexError("Keep the reason short.");
 
-    if (args.kind === "refund") {
-      if (!args.method) throw new ConvexError("Pick how the money went back.");
-      const refunds = (await refundsOf(ctx, args.customerId)).filter(
-        (r) => r.kind === "refund",
-      );
-      const payments = (await paymentsOf(ctx, args.customerId)).filter(
-        (p) => p.method !== "credit",
-      );
-      let left: number;
-      let what: string;
-      if (payment) {
-        left =
-          payment.amountPaise -
-          sum(refunds.filter((r) => r.paymentId === payment._id));
-        what = "that payment";
-      } else if (booking) {
-        const paid = await ctx.db
-          .query("payments")
-          .withIndex("by_booking", (q) => q.eq("bookingId", booking._id))
-          .take(200);
-        left =
-          sum(paid.filter((p) => p.method !== "credit")) -
-          sum(refunds.filter((r) => r.bookingId === booking._id));
-        what = "this stay";
-      } else if (invoice) {
-        const paid = await ctx.db
-          .query("payments")
-          .withIndex("by_invoice", (q) => q.eq("invoiceId", invoice._id))
-          .take(200);
-        left =
-          sum(paid.filter((p) => p.method !== "credit")) -
-          sum(refunds.filter((r) => r.invoiceId === invoice._id));
-        what = "this invoice";
-      } else {
-        left = sum(payments) - sum(refunds);
-        what = customer.name;
-      }
-      left = Math.max(0, left);
-      if (amount > left)
-        throw new ConvexError(
-          left === 0
-            ? `Nothing is left to refund on ${what}.`
-            : `Only ${formatInr(left)} came in for ${what}.`,
-        );
-    } else if (args.method) {
+    if (args.kind === "refund" && !args.method)
+      throw new ConvexError("Pick how the money went back.");
+    if (args.kind === "credit" && args.method)
       throw new ConvexError(
         "A credit note stays with us, so it has no method.",
       );
+    // A goodwill credit note, tied to nothing, has no limit but the typo one.
+    if (args.kind === "refund" || payment || booking || invoice) {
+      const left = leftToGiveBack(
+        await paymentsOf(ctx, args.customerId),
+        await refundsOf(ctx, args.customerId),
+        { payment, bookingId, invoiceId },
+      );
+      const what = payment
+        ? "that payment"
+        : booking
+          ? "this stay"
+          : invoice
+            ? "this invoice"
+            : customer.name;
+      if (amount > left)
+        throw new ConvexError(
+          left === 0
+            ? `Nothing is left to give back on ${what}.`
+            : `Only ${formatInr(left)} is left to give back on ${what}.`,
+        );
     }
 
     const last = await ctx.db
@@ -296,7 +324,7 @@ export const create = mutation({
 export const remove = mutation({
   args: { id: v.id("refunds") },
   handler: async (ctx, { id }) => {
-    await requireStaff(ctx);
+    await requireAdmin(ctx);
     const r = await ctx.db.get("refunds", id);
     if (!r) throw new ConvexError("That's already gone.");
     if (r.kind === "credit") {

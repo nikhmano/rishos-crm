@@ -318,7 +318,8 @@ function Team() {
                 ) : (
                   shown.map((r) => {
                     const open = r.clockOut === undefined;
-                    const live = open && r.date >= dayBefore(day);
+                    // Open for over 16 hours isn't a shift: they forgot.
+                    const live = open && now - r.clockIn < 16 * 3_600_000;
                     return (
                       <tr
                         key={r._id}
@@ -402,11 +403,6 @@ function Team() {
     </>
   );
 }
-
-const dayBefore = (iso: string) =>
-  new Date(Date.parse(`${iso}T00:00:00Z`) - 86_400_000)
-    .toISOString()
-    .slice(0, 10);
 
 /** "09:30" in India for a timestamp. */
 const hhmm = (ms: number) =>

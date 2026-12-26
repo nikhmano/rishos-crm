@@ -24,6 +24,7 @@ import { dayMonth, relativeDay, stayLabel, today } from "@/lib/day";
 import { formatInr } from "@/lib/inr";
 import { cn } from "@/lib/utils";
 import { Shimmer } from "../kit";
+import { useMe } from "../me";
 import { PillFilter } from "../pill-filter";
 import { Stats } from "../stats";
 import { outline, primary } from "../enquiries/shared";
@@ -332,23 +333,37 @@ function ReceivedView({
 function ReceivedRow({ p }: { p: Received }) {
   const remove = useMutation(api.payments.remove);
   const record = useMutation(api.payments.record);
+  const payPack = useMutation(api.packs.pay);
+  const isAdmin = useMe().access === "admin";
   const b = p.booking;
   const takeBack = async () => {
     try {
-      await remove({ id: p._id });
-      toast(`${formatInr(p.amountPaise)} payment removed`, {
-        action: {
-          label: "Undo",
-          onClick: () =>
-            void record({
+      const { saleId } = await remove({ id: p._id });
+      const putBack = () =>
+        saleId && p.method !== "credit"
+          ? payPack({
+              saleId,
+              method: p.method,
+              transId: p.transId,
+              paidOn: p.paidOn,
+              note: p.note,
+            })
+          : record({
               bookingId: p.bookingId,
               enquiryId: p.enquiryId,
               invoiceId: p.invoiceId,
               amountPaise: p.amountPaise,
+              items: p.items,
               method: p.method,
               paidOn: p.paidOn,
               note: p.note,
-            }),
+              transId: p.transId,
+            });
+      toast(`${formatInr(p.amountPaise)} payment removed`, {
+        action: {
+          label: "Undo",
+          onClick: () =>
+            void putBack().catch((err) => toast.error(errorText(err))),
         },
       });
     } catch (err) {
@@ -411,15 +426,17 @@ function ReceivedRow({ p }: { p: Received }) {
       </td>
       <td className={cn(cell, "text-ink-soft")}>{p.createdByName}</td>
       <td className="h-12 px-2 text-right">
-        <button
-          type="button"
-          aria-label="Remove this payment"
-          title="Remove this payment"
-          onClick={takeBack}
-          className="grid size-8 cursor-pointer place-items-center rounded-lg text-ink-soft opacity-0 transition hover:bg-surface-2 hover:text-ink group-hover:opacity-100"
-        >
-          <X className="size-4" />
-        </button>
+        {isAdmin && (
+          <button
+            type="button"
+            aria-label="Remove this payment"
+            title="Remove this payment"
+            onClick={takeBack}
+            className="grid size-8 cursor-pointer place-items-center rounded-lg text-ink-soft opacity-0 transition hover:bg-surface-2 hover:text-ink group-hover:opacity-100"
+          >
+            <X className="size-4" />
+          </button>
+        )}
       </td>
     </tr>
   );

@@ -2,7 +2,7 @@ import { ConvexError, v } from "convex/values";
 import { mutation, query } from "./_generated/server";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
-import { requireStaff } from "./lib/auth";
+import { requireAdmin } from "./lib/auth";
 import { todayIst } from "./lib/dates";
 import { OFFERS, PRICE_LIST, priceLines, type Line } from "./lib/prices";
 import { offerLine } from "./lib/offers";
@@ -184,7 +184,7 @@ export const list = query({
     search: v.optional(v.string()),
   },
   handler: async (ctx, { state, search }) => {
-    await requireStaff(ctx);
+    await requireAdmin(ctx);
     const rows = await ctx.db
       .query("invoices")
       .withIndex("by_number")
@@ -235,7 +235,7 @@ export const list = query({
 export const get = query({
   args: { id: v.string() },
   handler: async (ctx, { id }) => {
-    await requireStaff(ctx);
+    await requireAdmin(ctx);
     const invoiceId = ctx.db.normalizeId("invoices", id);
     const inv = invoiceId ? await ctx.db.get("invoices", invoiceId) : null;
     if (!inv) return null;
@@ -358,7 +358,7 @@ async function bookingLines(ctx: QueryCtx, b: Doc<"bookings">) {
 export const createFromBooking = mutation({
   args: { bookingId: v.id("bookings") },
   handler: async (ctx, { bookingId }) => {
-    const me = await requireStaff(ctx);
+    const me = await requireAdmin(ctx);
     const b = await ctx.db.get("bookings", bookingId);
     if (!b) throw new ConvexError("That booking is gone.");
     if (b.status === "cancelled")
@@ -402,7 +402,7 @@ export const create = mutation({
     note: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
-    const me = await requireStaff(ctx);
+    const me = await requireAdmin(ctx);
     const customer = await ctx.db.get("customers", args.customerId);
     if (!customer) throw new ConvexError("That customer is gone.");
     const pets = await checkPets(ctx, args.customerId, args.petIds);
@@ -436,7 +436,7 @@ export const update = mutation({
     note: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
-    const me = await requireStaff(ctx);
+    const me = await requireAdmin(ctx);
     const inv = await ctx.db.get("invoices", args.id);
     if (!inv) throw new ConvexError("That invoice is gone.");
     if (inv.status !== "draft")
@@ -471,7 +471,7 @@ export const update = mutation({
 export const issue = mutation({
   args: { id: v.id("invoices") },
   handler: async (ctx, { id }) => {
-    await requireStaff(ctx);
+    await requireAdmin(ctx);
     const inv = await ctx.db.get("invoices", id);
     if (!inv) throw new ConvexError("That invoice is gone.");
     if (inv.status !== "draft")
@@ -489,7 +489,7 @@ export const issue = mutation({
 export const voidInvoice = mutation({
   args: { id: v.id("invoices") },
   handler: async (ctx, { id }) => {
-    await requireStaff(ctx);
+    await requireAdmin(ctx);
     const inv = await ctx.db.get("invoices", id);
     if (!inv) throw new ConvexError("That invoice is gone.");
     if (inv.status === "void") throw new ConvexError("Already void.");

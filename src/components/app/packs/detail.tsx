@@ -10,10 +10,16 @@ import { errorText } from "@/lib/convex-error";
 import { dayMonth, relativeDay } from "@/lib/day";
 import { formatInr } from "@/lib/inr";
 import { cn } from "@/lib/utils";
-import { Shimmer, formatPhone } from "../kit";
+import { Choice, Shimmer, formatPhone } from "../kit";
 import { useMe } from "../me";
-import { quiet } from "../enquiries/shared";
-import { methodLabel } from "../payments/record";
+import { primary, quiet } from "../enquiries/shared";
+import {
+  METHODS,
+  TransIdField,
+  methodLabel,
+  needsTransId,
+  type Method,
+} from "../payments/record";
 import { UseToday } from "./use-today";
 import { Progress, endsText, endsTone } from "./shared";
 
@@ -116,7 +122,9 @@ export function SaleDetail({
                     <span className="text-ink-soft">
                       {s.payment
                         ? `, paid by ${methodLabel(s.payment.method)} on ${dayMonth(s.payment.paidOn)}`
-                        : ", not paid here"}
+                        : s.paid
+                          ? ", paid"
+                          : ", not paid yet"}
                     </span>
                   </dd>
                 </>
@@ -135,6 +143,10 @@ export function SaleDetail({
               <dd className="text-ink">{s.soldBy}</dd>
             </dl>
           </div>
+
+          {isAdmin && !s.paid && s.status !== "cancelled" && (
+            <TakeMoney id={s._id} paise={s.pricePaise ?? 0} owner={s.owner} />
+          )}
 
           <div>
             <p className="mb-2 text-[13px] font-semibold text-ink">
@@ -211,14 +223,19 @@ export function SaleDetail({
                   disabled={busy}
                   onClick={() =>
                     run(async () => {
-                      await cancel({ saleId: s._id });
-                      toast("Pack cancelled", {
-                        action: {
-                          label: "Undo",
-                          onClick: () =>
-                            void cancel({ saleId: s._id, cancelled: false }),
+                      const { plan } = await cancel({ saleId: s._id });
+                      toast(
+                        plan
+                          ? "Pack cancelled, and it won't renew"
+                          : "Pack cancelled",
+                        {
+                          action: {
+                            label: "Undo",
+                            onClick: () =>
+                              void cancel({ saleId: s._id, cancelled: false }),
+                          },
                         },
-                      });
+                      );
                     })
                   }
                   className="cursor-pointer font-medium text-terracotta hover:underline"
@@ -272,6 +289,72 @@ export function SaleDetail({
           </span>
         )}
       </div>
+    </div>
+  );
+}
+
+/** Notes down the money for a pack sold, or renewed, before it was paid. */
+function TakeMoney({
+  id,
+  paise,
+  owner,
+}: {
+  id: Id<"packSales">;
+  paise: number;
+  owner: string;
+}) {
+  const pay = useMutation(api.packs.pay);
+  const takeBack = useMutation(api.payments.remove);
+  const [method, setMethod] = useState<Method>("upi");
+  const [transId, setTransId] = useState("");
+  const [busy, setBusy] = useState(false);
+  const ready = !needsTransId(method) || transId.trim() !== "";
+
+  const save = async () => {
+    setBusy(true);
+    try {
+      const paymentId = await pay({
+        saleId: id,
+        method,
+        transId: needsTransId(method) ? transId.trim() : undefined,
+      });
+      toast(`${formatInr(paise)} from ${owner} saved`, {
+        action: {
+          label: "Undo",
+          onClick: () =>
+            void takeBack({ id: paymentId }).catch((err) =>
+              toast.error(errorText(err)),
+            ),
+        },
+      });
+    } catch (err) {
+      toast.error(errorText(err));
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="grid gap-4">
+      <div>
+        <p className="mb-2.5 text-[13px] font-semibold text-ink">
+          Take payment
+        </p>
+        <Choice
+          label="Paid by"
+          value={method}
+          options={METHODS}
+          onChange={setMethod}
+        />
+      </div>
+      <TransIdField method={method} value={transId} onChange={setTransId} />
+      <button
+        type="button"
+        disabled={!ready || busy}
+        onClick={() => void save()}
+        className={cn(primary, "w-fit")}
+      >
+        {busy ? "Saving" : `Mark ${formatInr(paise)} paid`}
+      </button>
     </div>
   );
 }

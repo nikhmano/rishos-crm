@@ -76,7 +76,7 @@ function span(s: Stay, from: string) {
   const night = s.unit === "night";
   return {
     start: diffDays(from, s.checkIn) + (night ? 0.5 : 0),
-    end: diffDays(from, s.checkOut) + (night ? 0.5 : 1),
+    end: diffDays(from, s.until) + (night ? 0.5 : 1),
   };
 }
 
@@ -99,8 +99,8 @@ function lanes(stays: Stay[], from: string) {
 /** Is this pet in on this date? Overnight: arrival day to the night before leaving. */
 const inOn = (s: Stay, d: string) =>
   s.unit === "night"
-    ? s.checkIn <= d && d < s.checkOut
-    : s.checkIn <= d && d <= s.checkOut;
+    ? s.checkIn <= d && d < s.until
+    : s.checkIn <= d && d <= s.until;
 
 const MODES = [
   { value: "manage", label: "Manage" },
@@ -450,7 +450,7 @@ function TodayLine({
   );
   const arriving = live.filter((s) => s.checkIn === t);
   const here = live.filter((s) => s.status === "checked_in");
-  const leaving = live.filter((s) => s.checkOut === t);
+  const leaving = live.filter((s) => s.checkOut === t || s.overdue);
   return (
     <div className="flex items-baseline gap-2 pb-1">
       <TodayCount

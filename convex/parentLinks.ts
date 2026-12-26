@@ -73,7 +73,7 @@ export const revoke = mutation({
   },
 });
 
-/** Forgot their passcode: back to the first-time one, to change on sign-in. */
+/** Forgot their passcode: they sign in as if new, with their phone number. */
 export const resetPasscode = mutation({
   args: { customerId: v.id("customers") },
   handler: async (ctx, { customerId }) => {

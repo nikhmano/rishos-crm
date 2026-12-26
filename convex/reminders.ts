@@ -2,6 +2,7 @@ import { ConvexError, v } from "convex/values";
 import { mutation, query, type QueryCtx } from "./_generated/server";
 import type { Id } from "./_generated/dataModel";
 import { requireAdmin, requireStaff } from "./lib/auth";
+import { settledOnStay } from "./lib/stayMoney";
 import { addDays, isIsoDate } from "./lib/dates";
 import { formatInr } from "./lib/money";
 
@@ -140,11 +141,7 @@ export const list = query({
         const after = b.status === "checked_out";
         const date = after ? b.checkOut : b.checkIn;
         if (!inWindow(date)) continue;
-        const paid = await ctx.db
-          .query("payments")
-          .withIndex("by_booking", (q) => q.eq("bookingId", b._id))
-          .take(200);
-        const due = b.totalPaise - paid.reduce((s, p) => s + p.amountPaise, 0);
+        const due = b.totalPaise - (await settledOnStay(ctx, b));
         if (due <= 0) continue;
         const c = await owner(b.customerId);
         const petDocs = await Promise.all(

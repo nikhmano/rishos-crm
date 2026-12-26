@@ -81,13 +81,13 @@ export function RoomRack({
   // Today's stays that are still live: booked to come, or here now.
   const live = data.stays.filter(
     (s) =>
-      (s.status === "checked_in" && s.checkOut >= date) ||
+      (s.status === "checked_in" && s.until >= date) ||
       (s.status === "booked" && s.checkIn <= date && s.checkOut >= date),
   );
   const stateOf = (s: Stay): Status =>
     s.status === "booked"
       ? "arriving"
-      : s.checkOut === date
+      : s.checkOut === date || s.overdue
         ? "leaving"
         : "occupied";
 

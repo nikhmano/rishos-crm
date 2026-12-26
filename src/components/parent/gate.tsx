@@ -177,17 +177,17 @@ function Dots({ filled, error }: { filled: number; error?: boolean }) {
 }
 
 /* ------------------------------------------------------------------ */
-/* Sign in: Pet ID, then passcode, then (first time) a new passcode   */
+/* Sign in: Pet ID, then passcode. First time: phone, new passcode    */
 /* ------------------------------------------------------------------ */
 
-type Step = "id" | "pass" | "new" | "again";
+type Step = "id" | "pass" | "phone" | "new" | "again";
 
 export function ParentSignIn() {
   const signIn = useMutation(api.parentLogin.signIn);
   const [step, setStep] = useState<Step>("id");
   const [digits, setDigits] = useState(""); // the number after RPL, typed in full (001)
   const [code, setCode] = useState(""); // what's being typed on this step
-  const [pass, setPass] = useState(""); // the passcode they signed in with
+  const [phone, setPhone] = useState(""); // first time only: proves it's them
   const [fresh, setFresh] = useState(""); // their new one, first time only
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -207,15 +207,22 @@ export function ParentSignIn() {
     window.location.replace("/pet");
   };
 
-  const send = async (passcode: string, newPasscode?: string) => {
+  const send = async (proof: {
+    passcode?: string;
+    phone?: string;
+    newPasscode?: string;
+  }) => {
     setBusy(true);
     try {
-      const r = await signIn({ petId, passcode, newPasscode });
+      const r = await signIn({ petId, ...proof });
       if (r.ok) return await finish(r.token);
       if (r.reason === "change") {
-        setPass(passcode);
         setStep("new");
         setCode("");
+        return;
+      }
+      if (r.reason === "first") {
+        toPhone();
         return;
       }
       setError(r.message);
@@ -229,11 +236,24 @@ export function ParentSignIn() {
     }
   };
 
+  const toPhone = () => {
+    setError(null);
+    setCode("");
+    setPhone("");
+    setStep("phone");
+  };
+
   const press = (k: string) => {
     if (busy) return;
     if (step === "id") {
       if (k === "del") setDigits((d) => d.slice(0, -1));
       else if (digits.length < 4) setDigits((d) => d + k);
+      setError(null);
+      return;
+    }
+    if (step === "phone") {
+      if (k === "del") setPhone((p) => p.slice(0, -1));
+      else if (phone.length < 10) setPhone((p) => p + k);
       setError(null);
       return;
     }
@@ -246,7 +266,7 @@ export function ParentSignIn() {
     setCode(next);
     setError(null);
     if (next.length < 4) return;
-    if (step === "pass") void send(next);
+    if (step === "pass") void send({ passcode: next });
     else if (step === "new") {
       if (next === "8888") {
         setError("Pick 4 digits that aren't 8888.");
@@ -260,13 +280,13 @@ export function ParentSignIn() {
       setError("Those didn't match. Pick it again.");
       setCode("");
       setStep("new");
-    } else void send(pass, next);
+    } else void send({ phone, newPasscode: next });
   };
 
   const back = () => {
     setError(null);
     setCode("");
-    setStep(step === "again" ? "new" : "id");
+    setStep(step === "again" ? "new" : step === "new" ? "phone" : "id");
   };
 
   return (
@@ -308,6 +328,23 @@ export function ParentSignIn() {
             )}
           </div>
         </>
+      ) : step === "phone" ? (
+        <>
+          <Title
+            title="First time here"
+            line="Enter the phone number you gave us, so we know it's you."
+          />
+          <div
+            role="status"
+            aria-label={`Phone number, ${phone.length} of 10 digits`}
+            className="mx-auto flex h-14 w-full max-w-64 items-center justify-center rounded-2xl border border-white/30 bg-white/10 font-heading text-[22px] font-semibold tracking-[0.06em] tabular-nums"
+          >
+            {phone}
+            <span className="text-white/35">
+              {"0000000000".slice(phone.length)}
+            </span>
+          </div>
+        </>
       ) : (
         <>
           <Title
@@ -320,7 +357,7 @@ export function ParentSignIn() {
             }
             line={
               step === "pass" ? (
-                <>{petId}. First time here? It&rsquo;s 8888.</>
+                <>For {petId}, the 4 digits you picked.</>
               ) : step === "new" ? (
                 "4 digits you'll use every time from now on."
               ) : (
@@ -350,8 +387,33 @@ export function ParentSignIn() {
         </button>
       )}
 
+      {step === "phone" && (
+        <button
+          type="button"
+          disabled={phone.length !== 10 || busy}
+          onClick={() => void send({ phone })}
+          className={whiteButton}
+        >
+          Next
+        </button>
+      )}
+      {step === "pass" && (
+        <button
+          type="button"
+          disabled={busy}
+          onClick={toPhone}
+          className="cursor-pointer text-center text-[14px] font-semibold text-white underline decoration-white/50 underline-offset-2"
+        >
+          First time here?
+        </button>
+      )}
+
       <p className="text-center text-[13px] font-medium text-white/85">
-        {step === "id" ? "Don't have your Pet ID?" : "Forgot your passcode?"}{" "}
+        {step === "id"
+          ? "Don't have your Pet ID?"
+          : step === "phone"
+            ? "Number changed?"
+            : "Forgot your passcode?"}{" "}
         <a
           href={`tel:+91${LOUNGE_PHONE}`}
           className="font-semibold whitespace-nowrap text-white underline decoration-white/50 underline-offset-2"

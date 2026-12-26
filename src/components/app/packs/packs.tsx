@@ -251,6 +251,7 @@ export function Packs() {
 }
 
 function SaleRow({ s, onOpen }: { s: Sale; onOpen: () => void }) {
+  const isAdmin = useMe().access === "admin";
   return (
     <tr
       onClick={onOpen}
@@ -273,6 +274,11 @@ function SaleRow({ s, onOpen }: { s: Sale; onOpen: () => void }) {
         {s.planId && (
           <span className="ml-2 inline-flex h-5 items-center rounded-full bg-sunflower/15 px-2 align-middle text-[11px] font-semibold text-sunflower">
             Monthly
+          </span>
+        )}
+        {isAdmin && !s.paid && s.status !== "cancelled" && (
+          <span className="block text-[12.5px] font-medium text-terracotta">
+            Not paid
           </span>
         )}
       </td>

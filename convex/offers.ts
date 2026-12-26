@@ -2,7 +2,7 @@ import { ConvexError, v } from "convex/values";
 import { mutation, query } from "./_generated/server";
 import type { Doc } from "./_generated/dataModel";
 import { offerKindValidator } from "./schema";
-import { requireStaff } from "./lib/auth";
+import { requireAdmin, requireStaff } from "./lib/auth";
 import { isIsoDate, todayIst } from "./lib/dates";
 import { PRICE_LIST } from "./lib/prices";
 import { cleanTag } from "./lib/tags";
@@ -100,7 +100,7 @@ function rule(o: Doc<"offers">) {
 export const list = query({
   args: {},
   handler: async (ctx) => {
-    await requireStaff(ctx);
+    await requireAdmin(ctx);
     return await ctx.db.query("offers").order("desc").take(200);
   },
 });
@@ -138,7 +138,7 @@ export const tagsForBooking = query({
 export const create = mutation({
   args: offerFields,
   handler: async (ctx, args) => {
-    const me = await requireStaff(ctx);
+    const me = await requireAdmin(ctx);
     return await ctx.db.insert("offers", {
       ...prepare(args),
       active: true,
@@ -150,7 +150,7 @@ export const create = mutation({
 export const update = mutation({
   args: { id: v.id("offers"), ...offerFields },
   handler: async (ctx, { id, ...args }) => {
-    await requireStaff(ctx);
+    await requireAdmin(ctx);
     const old = await ctx.db.get("offers", id);
     if (!old) throw new ConvexError("That offer is gone.");
     await ctx.db.replace("offers", id, {
@@ -164,7 +164,7 @@ export const update = mutation({
 export const setActive = mutation({
   args: { id: v.id("offers"), active: v.boolean() },
   handler: async (ctx, { id, active }) => {
-    await requireStaff(ctx);
+    await requireAdmin(ctx);
     const old = await ctx.db.get("offers", id);
     if (!old) throw new ConvexError("That offer is gone.");
     await ctx.db.patch("offers", id, { active });
@@ -174,7 +174,7 @@ export const setActive = mutation({
 export const remove = mutation({
   args: { id: v.id("offers") },
   handler: async (ctx, { id }) => {
-    await requireStaff(ctx);
+    await requireAdmin(ctx);
     const old = await ctx.db.get("offers", id);
     if (!old) return;
     await ctx.db.delete("offers", id);

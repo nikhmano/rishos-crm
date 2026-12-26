@@ -169,9 +169,11 @@ async function describe(
   today: string,
   owners: Map<string, Doc<"customers"> | null>,
 ) {
-  const [uses, pet] = await Promise.all([
+  const [uses, pet, payment] = await Promise.all([
     usesOf(ctx, sale._id),
     ctx.db.get("pets", sale.petId),
+    // The payment may have been removed since: then it isn't paid.
+    sale.paymentId ? ctx.db.get("payments", sale.paymentId) : null,
   ]);
   if (!owners.has(sale.customerId))
     owners.set(sale.customerId, await ctx.db.get("customers", sale.customerId));
@@ -187,7 +189,7 @@ async function describe(
     pricePaise: sale.pricePaise,
     startsOn: sale.startsOn,
     expiresOn: sale.expiresOn,
-    paid: sale.paymentId !== undefined,
+    paid: payment !== null,
     customerId: sale.customerId,
     petId: sale.petId,
     pet: pet?.name ?? "Removed pet",
@@ -421,6 +423,8 @@ export const stopPlan = mutation({
     const me = await requireAdmin(ctx);
     const plan = await ctx.db.get("monthlyPlans", planId);
     if (!plan) throw new ConvexError("That plan is gone.");
+    if (!stopped && (await latestSale(ctx, planId))?.cancelled)
+      throw new ConvexError("Bring the cancelled pack back first.");
     const today = todayIst();
     // Started again after a gap: the next month begins today.
     const nextOn = !stopped && plan.nextOn < today ? today : plan.nextOn;
@@ -428,9 +432,18 @@ export const stopPlan = mutation({
       stopped: stopped || undefined,
       stoppedByName: stopped ? me.name : undefined,
       nextOn,
+      stoppedFor: undefined,
     });
   },
 });
+
+/** The newest month sold on a plan. */
+const latestSale = (ctx: QueryCtx, planId: Id<"monthlyPlans">) =>
+  ctx.db
+    .query("packSales")
+    .withIndex("by_plan", (q) => q.eq("planId", planId))
+    .order("desc")
+    .first();
 
 /**
  * Every morning: each running plan whose next month starts today (or was
@@ -449,12 +462,21 @@ export const renewPlans = internalMutation({
     let count = 0;
     let paise = 0;
     for (const plan of due) {
-      const [pack, pet] = await Promise.all([
+      const [pack, pet, latest] = await Promise.all([
         ctx.db.get("packs", plan.packId),
         ctx.db.get("pets", plan.petId),
+        latestSale(ctx, plan._id),
       ]);
-      // The pack left the catalog or the pet is gone: stop quietly.
-      if (!pack || !pack.active || !pet || pet.archived) {
+      // The pack left the catalog, the pet is gone, or its last month was
+      // removed or cancelled: stop quietly.
+      if (
+        !pack ||
+        !pack.active ||
+        !pet ||
+        pet.archived ||
+        !latest ||
+        latest.cancelled
+      ) {
         await ctx.db.patch("monthlyPlans", plan._id, {
           stopped: true,
           stoppedByName: "PawStay",
@@ -543,30 +565,127 @@ export const undoUse = mutation({
   },
 });
 
-/** Cancels a sold pack, or brings it back. Any payment stays as it is. */
+/** Money taken for a pack sold or renewed as "not paid yet". */
+export const pay = mutation({
+  args: {
+    saleId: v.id("packSales"),
+    method: methodArg,
+    transId: v.optional(v.string()),
+    // Both only sent by an Undo, to put a payment back as it was.
+    paidOn: v.optional(v.string()),
+    note: v.optional(v.string()),
+  },
+  handler: async (ctx, args) => {
+    const me = await requireAdmin(ctx);
+    const sale = await saleOrThrow(ctx, args.saleId);
+    if (sale.cancelled) throw new ConvexError("This pack was cancelled.");
+    if (sale.paymentId && (await ctx.db.get("payments", sale.paymentId)))
+      throw new ConvexError("This pack is already paid.");
+    const today = todayIst();
+    const paidOn = args.paidOn ?? today;
+    if (!isIsoDate(paidOn) || paidOn > today)
+      throw new ConvexError("Pick the day it was paid.");
+    const transId = args.transId?.trim();
+    if (transId && transId.length > 60)
+      throw new ConvexError("That transaction ID looks too long.");
+    const note = args.note?.trim();
+    if (note && note.length > 300)
+      throw new ConvexError("Keep the note short.");
+    const pet = await ctx.db.get("pets", sale.petId);
+    const paymentId = await ctx.db.insert("payments", {
+      ref: await newPaymentRef(ctx),
+      transId: transId || undefined,
+      customerId: sale.customerId,
+      amountPaise: sale.pricePaise,
+      method: args.method,
+      paidOn,
+      note: note || `${sale.name} for ${pet?.name ?? "a removed pet"}`,
+      items: [
+        {
+          itemId: `pack:${sale.packId}`,
+          name: sale.name,
+          qty: 1,
+          amountPaise: sale.pricePaise,
+        },
+      ],
+      createdBy: me.id,
+      createdByName: me.name,
+    });
+    await ctx.db.patch("packSales", sale._id, { paymentId });
+    return paymentId;
+  },
+});
+
+/**
+ * Cancels a sold pack, or brings it back. Any payment stays as it is.
+ * Cancelling a monthly plan's newest month stops the plan too, and bringing
+ * that month back starts it again. Says whether the plan changed.
+ */
 export const cancel = mutation({
   args: { saleId: v.id("packSales"), cancelled: v.optional(v.boolean()) },
-  handler: async (ctx, { saleId, cancelled }) => {
-    await requireAdmin(ctx);
-    await saleOrThrow(ctx, saleId);
-    await ctx.db.patch("packSales", saleId, { cancelled: cancelled ?? true });
+  handler: async (ctx, { saleId, cancelled = true }) => {
+    const me = await requireAdmin(ctx);
+    const sale = await saleOrThrow(ctx, saleId);
+    await ctx.db.patch("packSales", saleId, { cancelled });
+    const plan = sale.planId
+      ? await ctx.db.get("monthlyPlans", sale.planId)
+      : null;
+    if (!plan) return { plan: false };
+    if (cancelled) {
+      if (plan.stopped || (await latestSale(ctx, plan._id))?._id !== saleId)
+        return { plan: false };
+      await ctx.db.patch("monthlyPlans", plan._id, {
+        stopped: true,
+        stoppedByName: me.name,
+        stoppedFor: saleId,
+      });
+      return { plan: true };
+    }
+    if (plan.stoppedFor !== saleId) return { plan: false };
+    const today = todayIst();
+    await ctx.db.patch("monthlyPlans", plan._id, {
+      stopped: undefined,
+      stoppedByName: undefined,
+      stoppedFor: undefined,
+      nextOn: plan.nextOn < today ? today : plan.nextOn,
+    });
+    return { plan: true };
   },
 });
 
 /**
  * Wipes a pack sold by mistake: the sale, its sessions and the payment taken
  * with it. Only while no session is used, so history isn't lost by accident.
+ * A monthly plan ends with it: deleted if that was its only month, else
+ * stopped.
  */
 export const remove = mutation({
   args: { saleId: v.id("packSales") },
   handler: async (ctx, { saleId }) => {
-    await requireAdmin(ctx);
+    const me = await requireAdmin(ctx);
     const sale = await saleOrThrow(ctx, saleId);
     const uses = await usesOf(ctx, saleId);
     if (uses.length > 0)
       throw new ConvexError("Sessions are already used. Cancel it instead.");
+    const wasLatest = sale.planId
+      ? (await latestSale(ctx, sale.planId))?._id === saleId
+      : false;
     if (sale.paymentId && (await ctx.db.get("payments", sale.paymentId)))
       await ctx.db.delete("payments", sale.paymentId);
     await ctx.db.delete("packSales", saleId);
+    if (
+      !sale.planId ||
+      !wasLatest ||
+      !(await ctx.db.get("monthlyPlans", sale.planId))
+    )
+      return;
+    if (!(await latestSale(ctx, sale.planId)))
+      await ctx.db.delete("monthlyPlans", sale.planId);
+    else
+      await ctx.db.patch("monthlyPlans", sale.planId, {
+        stopped: true,
+        stoppedByName: me.name,
+        stoppedFor: undefined,
+      });
   },
 });

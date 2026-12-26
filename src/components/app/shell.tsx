@@ -42,9 +42,10 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Toaster, toast } from "sonner";
-import { useMutation } from "convex/react";
+import { useMutation, useQuery } from "convex/react";
 import { api } from "@/convex/_generated/api";
-import { clockTime } from "@/lib/day";
+import { clockTime, today } from "@/lib/day";
+import { errorText } from "@/lib/convex-error";
 import { signOut } from "@/app/actions";
 import { StaffAvatar } from "@/components/staff-avatar";
 import Image from "next/image";
@@ -52,8 +53,8 @@ import { usePathname, useRouter } from "next/navigation";
 import { cn } from "@/lib/utils";
 import { ARRIVE_KEY } from "@/lib/arrive";
 import { isPhone, isStandalone } from "@/components/parent/gate";
-import { findStaff } from "@/lib/staff";
-import { MeProvider, type Me } from "./me";
+import { employees, findStaff } from "@/lib/staff";
+import { MeProvider, useMe, type Me } from "./me";
 import { NotifyAsk } from "./notify-ask";
 import { isOn } from "./section-switch";
 
@@ -472,6 +473,15 @@ function ProfileMenu({ me }: { me: Me }) {
 function LogOutButton() {
   const [asking, setAsking] = useState(false);
   const [leaving, setLeaving] = useState(false);
+  // Staff have no attendance screen, so going home clocks them out here.
+  const me = useMe();
+  const onClock = employees.some((e) => e.id === me.id);
+  const shift = useQuery(
+    api.attendance.mine,
+    asking && onClock ? { today: today() } : "skip",
+  );
+  const clockOut = useMutation(api.attendance.clockOut);
+  const isIn = !!shift && shift.clockOut === undefined;
 
   // After logging out, the app keeps this screen in memory as it was, box
   // open. Close it as the screen is put away, so signing back in starts clean.
@@ -502,7 +512,9 @@ function LogOutButton() {
               Log out?
             </DialogTitle>
             <DialogDescription className="text-[14px] text-ink-soft">
-              You&rsquo;ll need your PIN to sign back in.
+              {isIn
+                ? `You're clocked in since ${clockTime(shift.clockIn)}. Going home? Clock out too.`
+                : "You'll need your PIN to sign back in."}
             </DialogDescription>
           </DialogHeader>
           <div className="flex justify-end gap-2">
@@ -521,10 +533,35 @@ function LogOutButton() {
                 void signOut();
               }}
               disabled={leaving}
-              className="inline-flex h-9 cursor-pointer items-center rounded-lg bg-[#e5484d] px-3.5 text-[14px] font-semibold text-white hover:bg-[#e5484d]/90 disabled:opacity-40"
+              className={cn(
+                "inline-flex h-9 cursor-pointer items-center rounded-lg px-3.5 text-[14px] font-semibold disabled:opacity-40",
+                isIn
+                  ? "text-[#ff6369] hover:bg-surface-2"
+                  : "bg-[#e5484d] text-white hover:bg-[#e5484d]/90",
+              )}
             >
               Log out
             </button>
+            {isIn && (
+              <button
+                type="button"
+                onClick={async () => {
+                  setLeaving(true);
+                  try {
+                    await clockOut();
+                  } catch (err) {
+                    toast.error(errorText(err));
+                    setLeaving(false);
+                    return;
+                  }
+                  void signOut();
+                }}
+                disabled={leaving}
+                className="inline-flex h-9 cursor-pointer items-center rounded-lg bg-[#e5484d] px-3.5 text-[14px] font-semibold whitespace-nowrap text-white hover:bg-[#e5484d]/90 disabled:opacity-40"
+              >
+                Clock out
+              </button>
+            )}
           </div>
         </DialogContent>
       </Dialog>

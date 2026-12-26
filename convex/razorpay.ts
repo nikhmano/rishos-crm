@@ -13,6 +13,7 @@ import { requireStaff } from "./lib/auth";
 import { todayIst } from "./lib/dates";
 import { billArgs, resolveBill } from "./payments";
 import { markPaid } from "./bookings";
+import { placeAdvance } from "./lib/advances";
 import { newPaymentRef } from "./lib/paymentRef";
 
 // How Razorpay is asked for money, and how we find out it arrived.
@@ -261,6 +262,7 @@ export const settle = internalMutation({
     });
     await ctx.db.patch("payRequests", r._id, { status: "paid", paymentId });
     if (r.bookingId) await markPaid(ctx, r.bookingId);
+    else await placeAdvance(ctx, paymentId);
   },
 });
 

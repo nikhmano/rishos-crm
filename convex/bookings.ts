@@ -3,8 +3,9 @@ import { internal } from "./_generated/api";
 import { mutation, query } from "./_generated/server";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
+import { placeAdvances } from "./lib/advances";
 import { requireStaff, type Staff } from "./lib/auth";
-import { addDays, diffDays, isIsoDate, stayDates } from "./lib/dates";
+import { addDays, diffDays, isIsoDate, stayDates, todayIst } from "./lib/dates";
 import { withoutMoney } from "./lib/money";
 import { readSettings } from "./settings";
 import {
@@ -19,9 +20,30 @@ export const LONGEST_STAY = 120;
 
 type Ctx = QueryCtx | MutationCtx;
 
+/** Still here after the day they were due out. */
+export const isOverdue = (
+  b: Pick<Doc<"bookings">, "status" | "checkOut">,
+  today = todayIst(),
+) => b.status === "checked_in" && b.checkOut < today;
+
+/**
+ * When the pet really leaves, as far as anyone knows: the booked day, or for
+ * one that's overdue, not before tonight is over. Used for kennels and the
+ * day's sheet; the bill still goes by the booked dates.
+ */
+export function leavesOn(
+  b: Pick<Doc<"bookings">, "status" | "checkOut">,
+  unit: "night" | "day",
+  today = todayIst(),
+) {
+  if (!isOverdue(b, today)) return b.checkOut;
+  return unit === "night" ? addDays(today, 1) : today;
+}
+
 /**
  * Bookings that aren't cancelled and touch any day from `from` to `to`.
  * Unpaid ones are left out unless asked for: they still hold their kennel.
+ * A pet that's overdue counts as here up to today.
  */
 export async function touching(
   ctx: Ctx,
@@ -35,10 +57,11 @@ export async function touching(
       q.gte("checkIn", addDays(from, -LONGEST_STAY)).lte("checkIn", to),
     )
     .take(3000);
+  const today = todayIst();
   return rows.filter(
     (b) =>
       b.status !== "cancelled" &&
-      b.checkOut >= from &&
+      (isOverdue(b, today) ? today : b.checkOut) >= from &&
       (opts.unpaid || !b.unpaid),
   );
 }
@@ -119,7 +142,7 @@ export const occupancy = query({
       }
       for (const d of stayDates(
         b.checkIn,
-        b.checkOut,
+        leavesOn(b, units.get(b.serviceId)!),
         units.get(b.serviceId)!,
       )) {
         if (counts.has(d)) counts.set(d, counts.get(d)! + b.petIds.length);
@@ -161,8 +184,11 @@ const createArgs = {
 
 export const create = mutation({
   args: createArgs,
-  handler: async (ctx, args) =>
-    insertBooking(ctx, await requireStaff(ctx), args),
+  handler: async (ctx, args) => {
+    const id = await insertBooking(ctx, await requireStaff(ctx), args);
+    await placeAdvances(ctx, args.customerId);
+    return id;
+  },
 });
 
 /** Checks a booking and saves it. Shared with the New booking screen's one-step save. */
@@ -228,11 +254,15 @@ export async function insertBooking(
     const otherUnit =
       (await ctx.db.get("services", other.serviceId))?.unit ?? "night";
     if (
-      stayDates(other.checkIn, other.checkOut, otherUnit).some((d) =>
-        days.has(d),
+      stayDates(other.checkIn, leavesOn(other, otherUnit), otherUnit).some(
+        (d) => days.has(d),
       )
     ) {
       const name = pets.find((p) => p?._id === shared[0])?.name ?? "This pet";
+      if (isOverdue(other))
+        throw new ConvexError(
+          `${name} is still here from the last stay. Check them out first.`,
+        );
       throw new ConvexError(
         `${name} is already booked from ${other.checkIn} to ${other.checkOut}.`,
       );

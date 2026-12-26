@@ -84,14 +84,13 @@ export const sweep = internalMutation({
     });
     if (due.length === 0) return 0;
 
-    const stays = (
-      await ctx.db
-        .query("bookings")
-        .withIndex("by_status_checkIn", (q) =>
-          q.eq("status", "checked_in").lte("checkIn", date),
-        )
-        .take(500)
-    ).filter((b) => b.checkOut >= date);
+    // Everyone checked in, overdue pets too: they still need feeding.
+    const stays = await ctx.db
+      .query("bookings")
+      .withIndex("by_status_checkIn", (q) =>
+        q.eq("status", "checked_in").lte("checkIn", date),
+      )
+      .take(500);
     const petIds = stays.flatMap((b) => b.petIds) as Id<"pets">[];
     const ticks = await ctx.db
       .query("dailyChecks")
