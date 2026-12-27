@@ -39,7 +39,11 @@ import { boardSizeFromKg, priceItem, type BoardSize } from "./lib/prices";
 
 const MAX_FILE = 600 * 1024;
 const AGAIN_MS = 10 * 60_000; // one request per number in this time
-const HOUR_MAX = 40; // and this many from everyone in an hour
+const HOUR_MAX = 20; // and this many from everyone in an hour
+const DAY_MAX = 100; // or in a day
+// All of one form's pictures together. Keeps a flood of forms from
+// filling our storage.
+const MAX_PICTURES = 12 * 1024 * 1024;
 
 /* ------------------------------------------------------------------ */
 /* The public side                                                     */
@@ -63,8 +67,10 @@ async function tooSoon(ctx: QueryCtx, phone: string) {
     .withIndex("by_phone", (q) => q.eq("phone", phone))
     .order("desc")
     .first();
-  if (last && now - last._creationTime < AGAIN_MS)
-    return "We already have your request. We'll call you soon.";
+  // One request per number until we've answered it, and a short wait
+  // after that.
+  if (last && (last.status === "new" || now - last._creationTime < AGAIN_MS))
+    return "We already have a request from this number. We'll call you soon.";
   const recent = await ctx.db
     .query("bookingRequests")
     .withIndex("by_creation_time", (q) =>
@@ -73,8 +79,28 @@ async function tooSoon(ctx: QueryCtx, phone: string) {
     .take(HOUR_MAX);
   if (recent.length >= HOUR_MAX)
     return "We're getting a lot of requests right now. Please call us instead.";
+  const today = await ctx.db
+    .query("bookingRequests")
+    .withIndex("by_creation_time", (q) =>
+      q.gt("_creationTime", now - 86_400_000),
+    )
+    .take(DAY_MAX);
+  if (today.length >= DAY_MAX)
+    return "We're getting a lot of requests right now. Please call us instead.";
   return null;
 }
+
+/**
+ * Asked on the first step, so nobody fills in the whole form only to be
+ * told at the end. Says only that a request is waiting, nothing about it.
+ */
+export const canSend = query({
+  args: { phone: v.string() },
+  handler: async (ctx, { phone }) => {
+    const p = digits(phone);
+    return p.length === 10 ? await tooSoon(ctx, p) : null;
+  },
+});
 
 export const blocked = internalQuery({
   args: { phone: v.string() },
@@ -118,8 +144,13 @@ export const submit = action({
 
     if (form.kind === "visit" && !PAY_WAYS.some((x) => x.value === form.pay))
       throw new ConvexError("Pick how you'd like to pay.");
-    if (files.length > 1 + MAX_PETS * (1 + MAX_BOOKLET))
-      throw new ConvexError("That's too many pictures.");
+    if (
+      files.length > 1 + MAX_PETS * (1 + MAX_BOOKLET) ||
+      files.reduce((n, f) => n + f.data.byteLength, 0) > MAX_PICTURES
+    )
+      throw new ConvexError(
+        "That's too many pictures. Take a few booklet photos off.",
+      );
     // One photo of each pet, and up to five pages of its booklet.
     const seen = new Map<string, number>();
     const ready = files.map((f) => {

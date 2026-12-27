@@ -88,6 +88,14 @@ async function signed(text: string, secret: string) {
   );
 }
 
+/** Compares without stopping at the first wrong letter. */
+function same(a: string, b: string) {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+
 /** The page says it was paid. Believed only with Razorpay's signature. */
 export const confirm = action({
   args: {
@@ -101,14 +109,20 @@ export const confirm = action({
     if (
       a.orderId.length > 60 ||
       a.paymentId.length > 60 ||
-      (await signed(`${a.orderId}|${a.paymentId}`, k.secret)) !== a.signature
+      !same(await signed(`${a.orderId}|${a.paymentId}`, k.secret), a.signature)
     )
       throw new ConvexError("That payment couldn't be checked.");
-    const p = await rzp<RzpPayment>(`payments/${a.paymentId}`);
-    if (
-      p.order_id !== a.orderId ||
-      (p.status !== "captured" && p.status !== "authorized")
-    )
+    let p = await rzp<RzpPayment>(`payments/${a.paymentId}`);
+    if (p.order_id !== a.orderId)
+      throw new ConvexError("That payment couldn't be checked.");
+    // Held but not taken yet (an account set to capture by hand): take it,
+    // so nothing is written down as paid before the money is ours.
+    if (p.status === "authorized")
+      p = await rzp<RzpPayment>(`payments/${p.id}/capture`, {
+        method: "POST",
+        body: { amount: p.amount, currency: "INR" },
+      });
+    if (p.status !== "captured")
       throw new ConvexError("That payment didn't go through.");
     await ctx.runMutation(internal.bookingPay.settle, {
       orderId: a.orderId,

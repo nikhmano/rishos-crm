@@ -277,12 +277,16 @@ export function PetFields({
               onChange={onPhoto}
               error={err("photo")}
             />
-            <Tick
-              on={p.photoConsent}
-              onChange={(photoConsent) => set({ photoConsent })}
-            >
-              Make {who} famous: you can use photos and videos in your marketing
-            </Tick>
+            {/* Asked once there is a photo to ask about. */}
+            {photo && (
+              <Tick
+                on={p.photoConsent}
+                onChange={(photoConsent) => set({ photoConsent })}
+              >
+                Make {who} famous: you can use photos and videos in your
+                marketing
+              </Tick>
+            )}
           </Section>
 
           {onAdd && (

@@ -1,17 +1,12 @@
 "use client";
 
-import { useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { CalendarDays, Camera, Check, PawPrint, X } from "lucide-react";
 import { Calendar } from "@/components/ui/calendar";
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from "@/components/ui/popover";
 import { shrinkPhoto } from "@/lib/media/photo";
 import { cn } from "@/lib/utils";
 import { Label, field } from "../app/kit";
-import { timeLabel, toDate, toIso, unroll } from "../app/enquiries/shared";
+import { timeLabel, toDate, toIso } from "../app/enquiries/shared";
 
 /** A label, its box, and what's wrong with it. */
 export function Field({
@@ -108,21 +103,42 @@ export function PastDay({
   onChange: (v?: string) => void;
 }) {
   const [open, setOpen] = useState(false);
+  const wrap = useRef<HTMLDivElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
   const today = toDate(now);
   const pick = (d?: Date) => {
     onChange(d ? toIso(d) : undefined);
     setOpen(false);
   };
+  // The calendar opens in the page, right under its own box, and pushes
+  // the rest down. It never floats over the form or jumps above.
+  useEffect(() => {
+    if (!open) return;
+    panel.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    const away = (e: PointerEvent) => {
+      if (!wrap.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    document.addEventListener("pointerdown", away);
+    document.addEventListener("keydown", esc);
+    return () => {
+      document.removeEventListener("pointerdown", away);
+      document.removeEventListener("keydown", esc);
+    };
+  }, [open]);
   return (
     <Field id={id} label={label} hint={hint} error={error}>
-      <Popover open={open} onOpenChange={setOpen}>
-        <PopoverTrigger
+      <div ref={wrap}>
+        <button
+          type="button"
           id={id}
-          aria-invalid={error ? true : undefined}
+          aria-expanded={open}
+          onClick={() => setOpen(!open)}
           className={cn(
             field,
             "flex cursor-pointer items-center justify-between gap-2 text-left",
             !value && "text-ink-soft",
+            open && "border-[#171717]",
           )}
         >
           {value
@@ -133,54 +149,47 @@ export function PastDay({
               })
             : "Pick the date"}
           <CalendarDays className="size-4.5 shrink-0 text-ink-soft" />
-        </PopoverTrigger>
-        <PopoverContent
-          align="start"
-          side="bottom"
-          // Stays on its own box: below it, or above when there is no room.
-          collisionAvoidance={{
-            side: "flip",
-            align: "shift",
-            fallbackAxisSide: "none",
-          }}
-          className={cn(
-            "w-auto rounded-[20px] border-2 border-[#171717] bg-[#fffdf6] p-3",
-            unroll,
-          )}
-        >
-          {/* Month and year are pickers, so a birthday years back is two taps. */}
-          <Calendar
-            mode="single"
-            captionLayout="dropdown"
-            selected={value ? toDate(value) : undefined}
-            onSelect={pick}
-            defaultMonth={value ? toDate(value) : today}
-            startMonth={new Date(1990, 0)}
-            endMonth={today}
-            disabled={{ after: today }}
-            showOutsideDays={false}
-            className="bg-transparent [--cell-radius:999px] [--cell-size:2.5rem] [--primary-foreground:#171717] [--primary:#f2c230]"
-          />
-          <div className="mt-2 flex items-center justify-between border-t border-line pt-2">
-            <button
-              type="button"
-              onClick={() => pick(today)}
-              className="h-9 cursor-pointer rounded-full px-3 text-[14px] font-semibold text-ink hover:bg-sunflower/40"
-            >
-              Today
-            </button>
-            {value && (
+        </button>
+        {open && (
+          <div
+            ref={panel}
+            data-slot="date-panel"
+            className="mt-2 w-fit max-w-full scroll-mb-6 rounded-[20px] border-2 border-[#171717] bg-[#fffdf6] p-3"
+          >
+            {/* Month and year are pickers, so a birthday years back is two taps. */}
+            <Calendar
+              mode="single"
+              captionLayout="dropdown"
+              selected={value ? toDate(value) : undefined}
+              onSelect={pick}
+              defaultMonth={value ? toDate(value) : today}
+              startMonth={new Date(1990, 0)}
+              endMonth={today}
+              disabled={{ after: today }}
+              showOutsideDays={false}
+              className="bg-transparent [--cell-radius:999px] [--cell-size:2.5rem] [--primary-foreground:#171717] [--primary:#f2c230]"
+            />
+            <div className="mt-2 flex items-center justify-between border-t border-line pt-2">
               <button
                 type="button"
-                onClick={() => pick(undefined)}
-                className="h-9 cursor-pointer rounded-full px-3 text-[14px] font-medium text-ink-soft hover:text-ink"
+                onClick={() => pick(today)}
+                className="h-9 cursor-pointer rounded-full px-3 text-[14px] font-semibold text-ink hover:bg-sunflower/40"
               >
-                Clear
+                Today
               </button>
-            )}
+              {value && (
+                <button
+                  type="button"
+                  onClick={() => pick(undefined)}
+                  className="h-9 cursor-pointer rounded-full px-3 text-[14px] font-medium text-ink-soft hover:text-ink"
+                >
+                  Clear
+                </button>
+              )}
+            </div>
           </div>
-        </PopoverContent>
-      </Popover>
+        )}
+      </div>
     </Field>
   );
 }

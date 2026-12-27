@@ -189,6 +189,9 @@ export function ownerProblems(o: BookingForm["owner"]): Problems {
     ["address", 300],
     ["city", 60],
     ["state", 60],
+    ["pincode", 12],
+    ["phone", 20],
+    ["emergencyPhone", 20],
   ] as const)
     if (o[k].length > max) p[`owner.${k}`] = "That's too long.";
   return p;
@@ -205,10 +208,9 @@ export function petProblems(x: FormPet, i: number, today: string): Problems {
   // Every question is asked of everyone. Where there's nothing to say, the
   // form offers "None" or "Not sure" to pick or type.
   if (!x.birthDate) p[`${at}.birthDate`] = "Add the birthday, or the age.";
-  if (
-    x.weightKg === undefined &&
-    !weightBands(x.species).some((b) => b.label === x.weightBand)
-  )
+  const bandOk = weightBands(x.species).some((b) => b.label === x.weightBand);
+  // A range that isn't one of ours is refused even with a weight given.
+  if (x.weightBand !== undefined ? !bandOk : x.weightKg === undefined)
     p[`${at}.weightBand`] = "Pick the weight.";
   if (!x.dewormedOn) p[`${at}.dewormedOn`] = "Add the date.";
   if (x.species === "dog") {

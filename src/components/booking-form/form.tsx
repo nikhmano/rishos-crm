@@ -7,7 +7,7 @@ import {
   type FormEvent,
   type ReactNode,
 } from "react";
-import { useAction } from "convex/react";
+import { useAction, useConvex } from "convex/react";
 import { motion, useReducedMotion } from "motion/react";
 import { ArrowDown, ArrowLeft, Check, Lock } from "lucide-react";
 import { estimate, rupees } from "@/convex/lib/bookingEstimate";
@@ -144,6 +144,7 @@ const names = (list: string[]) =>
  */
 export function BookingForm() {
   const submit = useAction(api.bookingRequests.submit);
+  const convex = useConvex();
   const reduce = Boolean(useReducedMotion());
   const [now] = useState(today);
   const [d, setD] = useState<Draft>(newDraft);
@@ -317,6 +318,14 @@ export function BookingForm() {
       return;
     }
     if (step === "phone") {
+      // A number with a request still waiting can't send another.
+      const no = await convex
+        .query(api.bookingRequests.canSend, { phone: d.owner.phone })
+        .catch(() => null);
+      if (no) {
+        setError(no);
+        return;
+      }
       const old = savedDraft();
       // Only their own half-filled form: the number has to match.
       if (old && digits(old.owner.phone) === digits(d.owner.phone)) {
@@ -350,6 +359,10 @@ export function BookingForm() {
           pet: n === undefined ? undefined : Number(n),
           data: await s.blob.arrayBuffer(),
         });
+      }
+      if (files.reduce((n, f) => n + f.data.byteLength, 0) > 12 * 1024 * 1024) {
+        setError("That's too many pictures. Take a few booklet photos off.");
+        return;
       }
       const due = await submit({
         form: toForm(d),
