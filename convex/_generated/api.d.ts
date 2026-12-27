@@ -24,6 +24,7 @@ import type * as expenses from "../expenses.js";
 import type * as fullReport from "../fullReport.js";
 import type * as http from "../http.js";
 import type * as invoices from "../invoices.js";
+import type * as leadAlerts from "../leadAlerts.js";
 import type * as leave from "../leave.js";
 import type * as lib_advances from "../lib/advances.js";
 import type * as lib_appStatus from "../lib/appStatus.js";
@@ -105,6 +106,7 @@ declare const fullApi: ApiFromModules<{
   fullReport: typeof fullReport;
   http: typeof http;
   invoices: typeof invoices;
+  leadAlerts: typeof leadAlerts;
   leave: typeof leave;
   "lib/advances": typeof lib_advances;
   "lib/appStatus": typeof lib_appStatus;

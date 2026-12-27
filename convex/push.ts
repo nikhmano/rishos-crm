@@ -236,6 +236,25 @@ export const parentWrote = internalAction({
   },
 });
 
+/** A lead came in, or picked a visit slot: every team phone hears it. */
+export const newLead = internalAction({
+  args: {
+    id: v.id("enquiries"),
+    kind: v.union(v.literal("lead"), v.literal("visit")),
+    by: v.optional(v.string()),
+  },
+  handler: async (ctx, args): Promise<Result> => {
+    const job = await ctx.runQuery(internal.leadAlerts.job, args);
+    if (!job) return null;
+    return deliver(ctx, job.subs, {
+      title: job.title,
+      body: job.body,
+      tag: job.tag,
+      url: job.url,
+    });
+  },
+});
+
 /** An admin marked an employee's salary paid. */
 export const salaryPaid = internalAction({
   args: { paymentId: v.id("salaryPayments") },

@@ -3,9 +3,11 @@ import {
   internalMutation,
   mutation,
   query,
+  type MutationCtx,
   type QueryCtx,
 } from "./_generated/server";
-import type { Doc } from "./_generated/dataModel";
+import { internal } from "./_generated/api";
+import type { Doc, Id } from "./_generated/dataModel";
 import {
   enquirySourceValidator,
   enquiryStageValidator,
@@ -14,6 +16,16 @@ import {
 import { requireAdmin, requireStaff } from "./lib/auth";
 import { requireName, requirePhone, tidy } from "./lib/clean";
 import { isIsoDate, todayIst } from "./lib/dates";
+
+/** Tells every team phone about a lead the moment it's saved. */
+async function tellTeam(
+  ctx: MutationCtx,
+  id: Id<"enquiries">,
+  kind: "lead" | "visit",
+  by?: string,
+) {
+  await ctx.scheduler.runAfter(0, internal.push.newLead, { id, kind, by });
+}
 
 const STAGES = ["new", "visited", "follow_up", "lost"] as const;
 
@@ -291,7 +303,7 @@ export const create = mutation({
   handler: async (ctx, { visited, ...args }) => {
     const me = await requireStaff(ctx);
     const fields = prepare(args);
-    return await ctx.db.insert("enquiries", {
+    const id = await ctx.db.insert("enquiries", {
       ...fields,
       // The team booked it themselves, so there's nothing to approve.
       visitStatus: fields.visitDate ? "confirmed" : undefined,
@@ -299,6 +311,8 @@ export const create = mutation({
       stageAt: Date.now(),
       createdBy: me.id,
     });
+    await tellTeam(ctx, id, "lead", me.id);
+    return id;
   },
 });
 
@@ -534,13 +548,14 @@ export const submit = mutation({
         "We already have your enquiry. We'll call you soon.",
       );
     }
-    await ctx.db.insert("enquiries", {
+    const id = await ctx.db.insert("enquiries", {
       ...fields,
       visitStatus: "pending", // waits for an admin's tick
       stage: "new",
       stageAt: Date.now(),
       createdBy: "form",
     });
+    await tellTeam(ctx, id, "lead");
     return { ok: true };
   },
 });
@@ -696,6 +711,11 @@ export const fromWebsite = internalMutation({
           ? { stage: "new" as const, stageAt: Date.now() }
           : {}),
       });
+      // A new slot, or a lost lead asking again. Small additions stay quiet.
+      if (visit.visitDate && !sameVisit)
+        await tellTeam(ctx, found._id, "visit");
+      else if (found.stage === "lost" && news)
+        await tellTeam(ctx, found._id, "lead");
       return found._id;
     }
     if (!a.phone || !a.parentName) return null;
@@ -707,7 +727,7 @@ export const fromWebsite = internalMutation({
     ]
       .filter(Boolean)
       .join("\n");
-    return await ctx.db.insert("enquiries", {
+    const id = await ctx.db.insert("enquiries", {
       name: a.parentName.trim().slice(0, 80),
       phone: a.phone.replace(/\D/g, "").slice(-10),
       email: a.email?.trim().toLowerCase().slice(0, 120) || undefined,
@@ -724,5 +744,7 @@ export const fromWebsite = internalMutation({
       ...stay,
       ...visit,
     });
+    await tellTeam(ctx, id, "lead");
+    return id;
   },
 });
