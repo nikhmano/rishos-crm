@@ -10,6 +10,7 @@
 
 import type * as attendance from "../attendance.js";
 import type * as belongings from "../belongings.js";
+import type * as bookingPay from "../bookingPay.js";
 import type * as bookingRequests from "../bookingRequests.js";
 import type * as bookings from "../bookings.js";
 import type * as broadcasts from "../broadcasts.js";
@@ -95,6 +96,7 @@ import type {
 declare const fullApi: ApiFromModules<{
   attendance: typeof attendance;
   belongings: typeof belongings;
+  bookingPay: typeof bookingPay;
   bookingRequests: typeof bookingRequests;
   bookings: typeof bookings;
   broadcasts: typeof broadcasts;

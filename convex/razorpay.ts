@@ -28,14 +28,14 @@ import { newPaymentRef } from "./lib/paymentRef";
 const QR_MINUTES = 120; // Razorpay closes single-use QR codes after 2 hours at most
 const LINK_DAYS = 7;
 
-function keys() {
+export function keys() {
   const id = env.RAZORPAY_KEY_ID;
   const secret = env.RAZORPAY_KEY_SECRET;
   if (!id || !secret) return null;
   return { id, secret };
 }
 
-async function rzp<T>(
+export async function rzp<T>(
   path: string,
   init?: { method?: string; body?: unknown },
 ) {

@@ -35,6 +35,7 @@ const PARTS: Record<string, PetPart> = {
   rabiesOn: "shots",
   coreOn: "shots",
   coronaOn: "shots",
+  weightBand: "pets",
   kennelCoughOn: "shots",
   dewormedOn: "shots",
   tick: "shots",

@@ -25,7 +25,9 @@ import {
   type FormPet,
   MAX_BOOKLET,
   PAY_WAYS,
+  bandSize,
 } from "./lib/bookingForm";
+import { order } from "./bookingPay";
 import { estimate, rupees } from "./lib/bookingEstimate";
 import { addDays, diffDays, todayIst } from "./lib/dates";
 import { linkLeadHistory } from "./lib/leadLink";
@@ -101,7 +103,14 @@ export const submit = action({
     // Hidden box people never see. Bots fill it in.
     website: v.optional(v.string()),
   },
-  handler: async (ctx, { form, files, agreed, website }): Promise<null> => {
+  handler: async (
+    ctx,
+    { form, files, agreed, website },
+  ): Promise<null | {
+    orderId: string;
+    keyId: string;
+    amountPaise: number;
+  }> => {
     if (website) return null;
     if (!agreed) throw new ConvexError("Tick the box to agree to the terms.");
     const wrong = Object.values(formProblems(form, todayIst()))[0];
@@ -143,6 +152,7 @@ export const submit = action({
     if (no) throw new ConvexError(no);
 
     const stored: Id<"_storage">[] = [];
+    let requestId: Id<"bookingRequests">;
     try {
       const saved: {
         kind: "id" | "photo" | "vaccine";
@@ -156,7 +166,7 @@ export const submit = action({
         stored.push(storageId);
         saved.push({ kind: f.kind, pet: f.pet, storageId });
       }
-      await ctx.runMutation(internal.bookingRequests.save, {
+      requestId = await ctx.runMutation(internal.bookingRequests.save, {
         form,
         files: saved,
       });
@@ -164,7 +174,26 @@ export const submit = action({
       for (const id of stored) await ctx.storage.delete(id);
       throw err;
     }
-    return null;
+    // Pay now: an order for the estimate, for the page to open checkout on.
+    // The request is in either way; if Razorpay is down they pay later.
+    if (form.kind !== "visit" || form.pay !== "now") return null;
+    try {
+      const o = await order({
+        amountPaise: estimate(form).total * 100,
+        receipt: `form_${requestId}`,
+        name: form.owner.name.trim(),
+      });
+      if (!o) return null;
+      await ctx.runMutation(internal.bookingPay.opened, {
+        id: requestId,
+        orderId: o.orderId,
+        amountPaise: o.amountPaise,
+      });
+      return o;
+    } catch (err) {
+      console.error("Booking form order failed", err);
+      return null;
+    }
   },
 });
 
@@ -338,7 +367,7 @@ export const save = internalMutation({
       id: enquiryId,
       kind: "lead",
     });
-    return null;
+    return id;
   },
 });
 
@@ -388,6 +417,7 @@ export const board = query({
               (t) => t.species === p.species && sameName(t.name, p.name),
             );
             return (
+              bandSize(p.weightBand) ??
               boardSizeFromKg(p.weightKg) ??
               old?.boardSize ??
               boardSizeFromKg(old?.weightKg) ??

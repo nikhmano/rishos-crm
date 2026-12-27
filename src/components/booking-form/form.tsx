@@ -160,6 +160,48 @@ export function BookingForm() {
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [sent, setSent] = useState<Draft | null>(null);
+  const confirmPaid = useAction(api.bookingPay.confirm);
+  const [bill, setBill] = useState<Bill | null>(null);
+  /** Opens Razorpay's own window. The card or UPI details never touch us. */
+  const checkout = async (due: Due) => {
+    const mark = (state: Bill["state"]) =>
+      setBill((b) => (b && b.state !== "paid" ? { ...b, state } : b));
+    try {
+      await razorpayScript();
+      const Razorpay = (window as unknown as { Razorpay: RazorpayCtor })
+        .Razorpay;
+      mark("open");
+      new Razorpay({
+        key: due.keyId,
+        order_id: due.orderId,
+        amount: due.amountPaise,
+        currency: "INR",
+        name: "Risho's Paw Lounge",
+        description: "Booking request",
+        prefill: {
+          name: d.owner.name.trim(),
+          contact: `+91${digits(d.owner.phone)}`,
+        },
+        theme: { color: "#171717" },
+        modal: { ondismiss: () => mark("unpaid") },
+        handler: (r) => {
+          mark("checking");
+          confirmPaid({
+            orderId: r.razorpay_order_id,
+            paymentId: r.razorpay_payment_id,
+            signature: r.razorpay_signature,
+          }).then(
+            () => mark("paid"),
+            // Paid, but we couldn't check it just now. The server looks
+            // again by itself, so they aren't asked to pay twice.
+            () => mark("checking-later"),
+          );
+        },
+      }).open();
+    } catch {
+      mark("unpaid");
+    }
+  };
   const card = useRef<HTMLDivElement>(null);
 
   // The front desk pet follows what they type, and hides from the number.
@@ -309,7 +351,7 @@ export function BookingForm() {
           data: await s.blob.arrayBuffer(),
         });
       }
-      await submit({
+      const due = await submit({
         form: toForm(d),
         files,
         agreed,
@@ -317,6 +359,13 @@ export function BookingForm() {
       });
       dropDraft();
       setSent(d);
+      // Pay now: the request is in, and checkout opens over the thank-you.
+      if (due) {
+        setBill({ ...due, state: "open" });
+        void checkout(due);
+      } else if (d.kind === "visit" && d.pay === "now") {
+        setBill({ orderId: "", keyId: "", amountPaise: 0, state: "later" });
+      }
       window.history.replaceState(null, "", window.location.pathname);
       toTop();
     } catch (err) {
@@ -381,7 +430,11 @@ export function BookingForm() {
           className="relative rounded-[28px] border-2 border-[#171717] bg-[#fffdf6] px-5 pt-7 pb-8 sm:p-10"
         >
           {sent ? (
-            <Done sent={sent} />
+            <Done
+              sent={sent}
+              bill={bill}
+              onPay={() => bill && void checkout(bill)}
+            />
           ) : (
             <form onSubmit={next} noValidate>
               {/* Bots fill this in; people never see it. */}
@@ -688,7 +741,7 @@ export function BookingForm() {
                   {step === "terms" && d.kind === "visit" && (
                     <p className="text-[13px] text-ink-soft">
                       {d.pay === "now"
-                        ? "We'll confirm ur dates first, then send the secure pay link."
+                        ? "Razorpay opens next, on their secure page."
                         : "We'll call u to confirm."}
                     </p>
                   )}
@@ -701,6 +754,41 @@ export function BookingForm() {
     </main>
   );
 }
+
+type Due = { orderId: string; keyId: string; amountPaise: number };
+type Bill = Due & {
+  state: "open" | "unpaid" | "checking" | "checking-later" | "paid" | "later";
+};
+type RazorpayCtor = new (o: {
+  key: string;
+  order_id: string;
+  amount: number;
+  currency: string;
+  name: string;
+  description: string;
+  prefill: { name: string; contact: string };
+  theme: { color: string };
+  modal: { ondismiss: () => void };
+  handler: (r: {
+    razorpay_order_id: string;
+    razorpay_payment_id: string;
+    razorpay_signature: string;
+  }) => void;
+}) => { open: () => void };
+
+/** Razorpay's checkout script, loaded the first time it's needed. */
+let razorpayLoading: Promise<void> | undefined;
+const razorpayScript = () =>
+  (razorpayLoading ??= new Promise<void>((done, fail) => {
+    const s = document.createElement("script");
+    s.src = "https://checkout.razorpay.com/v1/checkout.js";
+    s.onload = () => done();
+    s.onerror = () => {
+      razorpayLoading = undefined;
+      fail(new Error("Razorpay didn't load"));
+    };
+    document.head.appendChild(s);
+  }));
 
 /** What the stay is likely to cost, shown before they pick how to pay. */
 function Quote({ d }: { d: Draft }) {
@@ -836,7 +924,7 @@ function Review({
             b={[
               p.breed,
               p.sex === "male" ? "male" : p.sex === "female" ? "female" : "",
-              p.weightKg ? `${p.weightKg} kg` : "",
+              p.weightBand ?? (p.weightKg ? `${p.weightKg} kg` : ""),
             ]
               .filter(Boolean)
               .join(", ")}
@@ -1015,8 +1103,17 @@ function Terms({
   );
 }
 
-function Done({ sent }: { sent: Draft }) {
+function Done({
+  sent,
+  bill,
+  onPay,
+}: {
+  sent: Draft;
+  bill: Bill | null;
+  onPay: () => void;
+}) {
   const first = sent.owner.name.trim().split(" ")[0];
+  const sum = bill ? rupees(bill.amountPaise / 100) : "";
   return (
     <div role="status">
       <h1 className="font-heading text-[30px] leading-[1.1] font-semibold tracking-[-0.03em] text-balance text-ink sm:text-[36px]">
@@ -1030,6 +1127,43 @@ function Done({ sent }: { sent: Draft }) {
       <p className="mt-4 max-w-[46ch] text-[16px] leading-relaxed text-ink-soft">
         Bring the vaccine booklet and their favourite stinky toy at drop-off.
       </p>
+      {bill && (
+        <div className="mt-8 border-t-2 border-[#171717] pt-6">
+          {bill.state === "paid" ? (
+            <p className="flex items-center gap-2 font-heading text-[20px] font-semibold text-[#2f8a2b]">
+              <Check className="size-5" strokeWidth={3} /> Paid {sum}. Much
+              thank.
+            </p>
+          ) : bill.state === "checking" ? (
+            <p className="text-[16px] text-ink">Checking ur payment...</p>
+          ) : bill.state === "checking-later" ? (
+            <p className="max-w-[46ch] text-[16px] leading-relaxed text-ink">
+              Ur payment went through at Razorpay. We&rsquo;re matching it on
+              our side, no need to pay again.
+            </p>
+          ) : bill.state === "later" ? (
+            <p className="max-w-[46ch] text-[16px] leading-relaxed text-ink">
+              Online payment isn&rsquo;t open right now. We&rsquo;ll send u a
+              secure pay link when we call.
+            </p>
+          ) : (
+            <>
+              <p className="max-w-[46ch] text-[16px] leading-relaxed text-ink">
+                {bill.state === "open"
+                  ? `Razorpay is opening for ${sum}.`
+                  : `Not paid yet. Ur request is in either way; pay ${sum} now, or at drop-off.`}
+              </p>
+              <button
+                type="button"
+                onClick={onPay}
+                className="mt-4 flex h-14 cursor-pointer items-center gap-2 rounded-full border-2 border-[#171717] bg-[#171717] px-8 text-[17px] font-semibold text-white active:translate-y-px"
+              >
+                <Lock className="size-4" /> Pay {sum}
+              </button>
+            </>
+          )}
+        </div>
+      )}
     </div>
   );
 }

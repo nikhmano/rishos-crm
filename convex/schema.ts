@@ -343,10 +343,17 @@ export default defineSchema({
     customerId: v.optional(v.id("customers")),
     bookingIds: v.optional(v.array(v.id("bookings"))),
     pay: v.optional(payValidator),
+    // Pay now: the Razorpay order made for the estimate, and the payment
+    // once it arrived.
+    payOrderId: v.optional(v.string()),
+    payAmountPaise: v.optional(v.number()),
+    paidPaymentId: v.optional(v.id("payments")),
+    paidPaise: v.optional(v.number()),
     // The lead this form made, or added to.
     enquiryId: v.optional(v.id("enquiries")),
   })
     .index("by_status", ["status"])
+    .index("by_payOrder", ["payOrderId"])
     .index("by_phone", ["phone"]),
 
   // Money received, for a booking (paid in parts if need be) or as an advance

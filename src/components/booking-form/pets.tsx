@@ -6,6 +6,7 @@ import { motion } from "motion/react";
 import {
   TICK_WAYS,
   coreVaccine,
+  weightBands,
   slots,
   type Problems,
   MAX_BOOKLET,
@@ -155,6 +156,9 @@ export function PetFields({
                         set({
                           species: value,
                           breed: p.species === value ? p.breed : "",
+                          // The ranges differ too.
+                          weightBand:
+                            p.species === value ? p.weightBand : undefined,
                           kennelCoughOn: p.kennelCoughOn,
                         })
                       }
@@ -253,18 +257,20 @@ export function PetFields({
                   {byAge ? "I know the date" : "I only know the age"}
                 </button>
               </div>
-              <TextBox
-                id={id("weight")}
-                label="Weight in kg"
-                type="number"
-                inputMode="decimal"
-                value={p.weightKg === undefined ? "" : String(p.weightKg)}
-                onChange={(v) =>
-                  set({ weightKg: v === "" ? undefined : Number(v) })
-                }
-                error={err("weightKg")}
-              />
             </div>
+            <Pick
+              label="How chonky?"
+              hint="A guess is fine"
+              value={p.weightBand}
+              onChange={(weightBand) =>
+                set({ weightBand, weightKg: undefined })
+              }
+              error={err("weightBand")}
+              options={weightBands(p.species).map((b) => ({
+                value: b.label,
+                label: b.label,
+              }))}
+            />
             <PhotoBox
               label={`A photo of ${who}`}
               value={photo}

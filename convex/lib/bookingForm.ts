@@ -28,7 +28,9 @@ export const formPetValidator = v.object({
     v.union(v.literal("yes"), v.literal("no"), v.literal("unsure")),
   ),
   adopted: v.optional(v.boolean()),
+  // The form asks for a range now. Older requests have the exact weight.
   weightKg: v.optional(v.number()),
+  weightBand: v.optional(v.string()),
   bloodGroup: v.optional(v.string()),
   microchip: v.optional(v.string()),
   instagram: v.optional(v.string()),
@@ -130,6 +132,24 @@ export const PLANS = [
   { value: "half" as const, label: "Half day, 5 hours" },
   { value: "pack10" as const, label: "10-day pack" },
 ];
+/** The weight ranges offered. A dog's range is its boarding size. */
+const DOG_BANDS = [
+  { label: "Up to 10 kg", size: "small" },
+  { label: "10 to 25 kg", size: "medium" },
+  { label: "25 to 40 kg", size: "large" },
+  { label: "Over 40 kg", size: "giant" },
+] as const;
+const CAT_BANDS = [
+  { label: "Up to 4 kg", size: undefined },
+  { label: "4 to 6 kg", size: undefined },
+  { label: "Over 6 kg", size: undefined },
+] as const;
+export const weightBands = (species?: "dog" | "cat") =>
+  species === "cat" ? CAT_BANDS : DOG_BANDS;
+/** The boarding size a dog's weight range stands for. */
+export const bandSize = (band?: string) =>
+  DOG_BANDS.find((b) => b.label === band)?.size;
+
 export const coreVaccine = (species: "dog" | "cat") =>
   species === "cat" ? "Tricat" : "DHPPi";
 
@@ -185,7 +205,11 @@ export function petProblems(x: FormPet, i: number, today: string): Problems {
   // Every question is asked of everyone. Where there's nothing to say, the
   // form offers "None" or "Not sure" to pick or type.
   if (!x.birthDate) p[`${at}.birthDate`] = "Add the birthday, or the age.";
-  if (x.weightKg === undefined) p[`${at}.weightKg`] = "Add the weight.";
+  if (
+    x.weightKg === undefined &&
+    !weightBands(x.species).some((b) => b.label === x.weightBand)
+  )
+    p[`${at}.weightBand`] = "Pick the weight.";
   if (!x.dewormedOn) p[`${at}.dewormedOn`] = "Add the date.";
   if (x.species === "dog") {
     if (!x.kennelCoughOn)

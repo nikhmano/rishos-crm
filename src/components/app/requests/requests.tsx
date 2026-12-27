@@ -230,11 +230,13 @@ function Detail({ r, onDone }: { r: Request; onDone: () => void }) {
               <Row
                 a="Wants to"
                 b={
-                  r.pay === "now"
-                    ? "Pay now, online. Send the pay link."
-                    : r.pay === "dropoff"
-                      ? "Pay at drop-off"
-                      : "Pay at pick-up"
+                  r.paidPaise
+                    ? `Paid ₹${(r.paidPaise / 100).toLocaleString("en-IN")} online`
+                    : r.pay === "now"
+                      ? "Pay now, online. Not paid yet: send the pay link."
+                      : r.pay === "dropoff"
+                        ? "Pay at drop-off"
+                        : "Pay at pick-up"
                 }
               />
             </Part>
@@ -297,7 +299,7 @@ function Detail({ r, onDone }: { r: Request; onDone: () => void }) {
                   p.sex,
                   p.neutered === "yes" && "neutered",
                   p.neutered === "no" && "not neutered",
-                  p.weightKg && `${p.weightKg} kg`,
+                  p.weightBand ?? (p.weightKg && `${p.weightKg} kg`),
                   p.adopted && "adopted",
                 ]
                   .filter(Boolean)

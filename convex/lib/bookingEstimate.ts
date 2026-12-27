@@ -1,4 +1,4 @@
-import type { BookingForm } from "./bookingForm";
+import { bandSize, type BookingForm } from "./bookingForm";
 import { diffDays } from "./dates";
 import { boardSizeFromKg, priceItem, stayQuote } from "./prices";
 
@@ -40,7 +40,7 @@ export function estimate(form: Pick<BookingForm, "pets" | "want">): Estimate {
       pets.map((p) => ({
         species: p.species,
         // No weight yet: priced as a medium dog until we meet them.
-        size: boardSizeFromKg(p.weightKg) ?? "medium",
+        size: bandSize(p.weightBand) ?? boardSizeFromKg(p.weightKg) ?? "medium",
       })),
     );
     if (q) {
