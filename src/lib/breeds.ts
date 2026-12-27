@@ -391,5 +391,6 @@ export const CAT_BREEDS = [
 export function breedsFor(species?: "dog" | "cat" | "other"): string[] {
   if (species === "cat") return CAT_BREEDS;
   if (species === "dog") return DOG_BREEDS;
-  return [...DOG_BREEDS, ...CAT_BREEDS];
+  // Both lists have a "Mixed breed".
+  return [...new Set([...DOG_BREEDS, ...CAT_BREEDS])];
 }

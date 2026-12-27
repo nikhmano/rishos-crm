@@ -136,6 +136,91 @@ export const search = query({
   },
 });
 
+/** A lead as Add booking needs it, with the customer their number belongs to. */
+async function asBookable(ctx: QueryCtx, e: Doc<"enquiries">) {
+  const c = await ctx.db
+    .query("customers")
+    .withIndex("by_phone", (i) => i.eq("phone", e.phone))
+    .first();
+  return {
+    _id: e._id,
+    name: e.name,
+    phone: e.phone,
+    petName: e.petName,
+    species: e.species,
+    breed: e.breed,
+    serviceId: e.serviceId,
+    from: e.from,
+    to: e.to,
+    visitDate: e.visitStatus === "pending" ? undefined : e.visitDate,
+    owner: c ? { ...c, pets: await petsOf(ctx, c._id) } : null,
+  };
+}
+
+/**
+ * People who asked or came to visit, by name, pet's name or phone, so a
+ * booking can start from what they already told us. One row per number.
+ */
+export const leads = query({
+  args: { q: v.string() },
+  handler: async (ctx, { q }) => {
+    await requireStaff(ctx);
+    const text = q.trim();
+    if (!text) return [];
+    const digits = normalizePhone(text);
+    let found =
+      digits.length >= 3 && /^[\d\s+()-]+$/.test(text)
+        ? await ctx.db
+            .query("enquiries")
+            .withIndex("by_phone", (i) =>
+              i.gte("phone", digits).lt("phone", `${digits}\uffff`),
+            )
+            .take(20)
+        : (
+            await Promise.all([
+              ctx.db
+                .query("enquiries")
+                .withSearchIndex("search_petName", (s) =>
+                  s.search("petName", text),
+                )
+                .take(20),
+              ctx.db
+                .query("enquiries")
+                .withSearchIndex("search_name", (s) => s.search("name", text))
+                .take(20),
+            ])
+          ).flat();
+    // Nobody? Allow a slip or two in the spelling.
+    if (found.length === 0 && text.length >= 3 && !/\d/.test(text)) {
+      const typed = text.toLowerCase();
+      const allowed = typed.length <= 4 ? 1 : 2;
+      found = (await ctx.db.query("enquiries").order("desc").take(1000)).filter(
+        (e) =>
+          closeness(typed, e.name) <= allowed ||
+          (e.petName && closeness(typed, e.petName) <= allowed),
+      );
+    }
+    const newest = new Map<string, Doc<"enquiries">>();
+    for (const e of found) {
+      const was = newest.get(e.phone);
+      if (!was || e._creationTime > was._creationTime) newest.set(e.phone, e);
+    }
+    return await Promise.all(
+      [...newest.values()].slice(0, 6).map((e) => asBookable(ctx, e)),
+    );
+  },
+});
+
+/** One lead, for the Book a stay button on their visit. */
+export const lead = query({
+  args: { id: v.id("enquiries") },
+  handler: async (ctx, { id }) => {
+    await requireStaff(ctx);
+    const e = await ctx.db.get("enquiries", id);
+    return e ? await asBookable(ctx, e) : null;
+  },
+});
+
 /** Live check while typing a phone number, so nobody saves the same owner twice. */
 export const byPhone = query({
   args: { phone: v.string() },

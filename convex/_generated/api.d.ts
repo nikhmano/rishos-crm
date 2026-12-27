@@ -10,6 +10,7 @@
 
 import type * as attendance from "../attendance.js";
 import type * as belongings from "../belongings.js";
+import type * as bookingRequests from "../bookingRequests.js";
 import type * as bookings from "../bookings.js";
 import type * as broadcasts from "../broadcasts.js";
 import type * as care from "../care.js";
@@ -29,6 +30,7 @@ import type * as leave from "../leave.js";
 import type * as lib_advances from "../lib/advances.js";
 import type * as lib_appStatus from "../lib/appStatus.js";
 import type * as lib_auth from "../lib/auth.js";
+import type * as lib_bookingForm from "../lib/bookingForm.js";
 import type * as lib_clean from "../lib/clean.js";
 import type * as lib_dates from "../lib/dates.js";
 import type * as lib_discount from "../lib/discount.js";
@@ -92,6 +94,7 @@ import type {
 declare const fullApi: ApiFromModules<{
   attendance: typeof attendance;
   belongings: typeof belongings;
+  bookingRequests: typeof bookingRequests;
   bookings: typeof bookings;
   broadcasts: typeof broadcasts;
   care: typeof care;
@@ -111,6 +114,7 @@ declare const fullApi: ApiFromModules<{
   "lib/advances": typeof lib_advances;
   "lib/appStatus": typeof lib_appStatus;
   "lib/auth": typeof lib_auth;
+  "lib/bookingForm": typeof lib_bookingForm;
   "lib/clean": typeof lib_clean;
   "lib/dates": typeof lib_dates;
   "lib/discount": typeof lib_discount;

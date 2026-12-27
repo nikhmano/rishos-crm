@@ -3,6 +3,7 @@
 import { useTapped } from "@/lib/use-tapped";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { useQuery } from "convex/react";
 import { AnimatePresence, motion } from "motion/react";
 import {
@@ -25,7 +26,7 @@ import { useMe } from "../me";
 import { DecideButtons, useVisitDecision } from "./approvals";
 import { DecidedMark, useDecided } from "./decided";
 import { RescheduleButton } from "./reschedule";
-import { timeLabel, toDate, useLeadPanel, type Lead } from "./shared";
+import { primary, timeLabel, toDate, useLeadPanel, type Lead } from "./shared";
 
 /** Monday of the week a day falls in. */
 function monday(iso: string): string {
@@ -172,7 +173,7 @@ export function Visits() {
                         d === now && !on && "text-sunflower",
                       )}
                     >
-                      {date.getUTCDate()}
+                      {date.getDate()}
                     </span>
                     <span
                       aria-hidden
@@ -333,12 +334,13 @@ function VisitRow({ e, i, now }: { e: Lead; i: number; now: string }) {
         stiffness: 380,
         damping: 30,
       }}
+      className="flex items-center rounded-2xl bg-surface"
     >
       <button
         type="button"
         onClick={() => openLead(e._id)}
         className={cn(
-          "flex w-full cursor-pointer items-center gap-4 rounded-2xl bg-surface px-5 py-4 text-left transition-colors hover:bg-surface-2",
+          "flex min-w-0 flex-1 cursor-pointer items-center gap-4 rounded-2xl px-5 py-4 text-left transition-colors hover:bg-surface-2",
           (gone || off) && "opacity-55",
         )}
       >
@@ -394,6 +396,15 @@ function VisitRow({ e, i, now }: { e: Lead; i: number; now: string }) {
                 : "Confirmed"}
         </span>
       </button>
+      {!off && !waiting && (
+        // Add booking opens with what they told us already filled in.
+        <Link
+          href={`/bookings?book=${e._id}`}
+          className={cn(primary, "mr-4 h-9 px-3.5 text-[13.5px]")}
+        >
+          Book<span className="max-sm:hidden">a stay</span>
+        </Link>
+      )}
     </motion.li>
   );
 }

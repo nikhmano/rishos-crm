@@ -19,6 +19,7 @@ import { animate } from "motion/react";
 import {
   CalendarDays,
   Camera,
+  ClipboardList,
   FileText,
   House,
   IndianRupee,
@@ -186,6 +187,7 @@ const SECTIONS: { label: string; items: Item[] }[] = [
         label: "Customers",
         icon: Users,
       },
+      { href: "/requests", label: "Booking requests", icon: ClipboardList },
       {
         href: "/enquiries/visits",
         label: "Visits",

@@ -4,7 +4,7 @@ import { DeleteHold } from "../delete-hold";
 import { usePhone } from "@/lib/use-phone";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery } from "convex/react";
-import { useParams, useRouter } from "next/navigation";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
 import type { FunctionReturnType } from "convex/server";
 import { ChevronLeft, ChevronRight, Phone, Plus } from "lucide-react";
 import { toast } from "sonner";
@@ -215,6 +215,17 @@ export function Bookings() {
     setAdding(prefill);
     setOpened((n) => n + 1);
   };
+  // Came from a visit's Book a stay: open Add booking with that lead in it,
+  // then tidy the address so a refresh doesn't open it again.
+  const book = useSearchParams().get("book");
+  const [booking, setBooking] = useState<string | null>(null);
+  if (book !== booking) {
+    setBooking(book);
+    if (book) openNew({ leadId: book as Id<"enquiries"> });
+  }
+  useEffect(() => {
+    if (book) window.history.replaceState(null, "", window.location.pathname);
+  }, [book]);
   // Came from a link to one booking: open it once the list is in.
   if (wanted && list) {
     const hit = list.stays.find((st) => st.bookingId === wanted);

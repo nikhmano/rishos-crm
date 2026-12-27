@@ -255,7 +255,7 @@ export const month = query({
       leadsIn(from, to),
       leadsIn(prev.from, prev.to),
     ]);
-    // Every lead lands in one of the seven.
+    // Every lead lands in one of the eight.
     const LEAD_SOURCE = {
       google_search: "google_search",
       google: "google_search",
@@ -270,9 +270,11 @@ export const month = query({
       whatsapp: "walk_in",
       other: "walk_in",
       website: "website",
+      booking_form: "booking_form",
     } as const;
     const leadSources = {
       website: 0,
+      booking_form: 0,
       google_search: 0,
       meta_ads: 0,
       instagram_bio: 0,

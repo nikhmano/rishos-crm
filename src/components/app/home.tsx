@@ -33,6 +33,7 @@ import { useMe } from "./me";
 import { MonthReport } from "./month-report";
 import { ParentMix } from "./parent-mix";
 import { VisitApprovals } from "./visit-approvals";
+import { RequestsWaiting } from "./requests/waiting";
 import { Scribble } from "./scribble";
 import { RefreshButton } from "./refresh";
 import { PetLink } from "@/components/app/pet-link";
@@ -143,6 +144,7 @@ export function Home() {
                 onRange={setPdfRange}
               />
               <div className="lg:flex-1" />
+              <RequestsWaiting className="mt-14 max-w-[680px] sm:mt-20" />
               <VisitApprovals className="mt-14 max-w-[680px] sm:mt-20" />
             </div>
             <Today date={date} spaced />

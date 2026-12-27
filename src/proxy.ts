@@ -9,7 +9,7 @@ const ADMIN = "admin.rishospawlounge.pet";
 const PARENT = "parent.rishospawlounge.pet";
 
 // Pages that belong to pet parents.
-const PARENT_PAGES = /^\/(pet|p\/|admission\/|enquiryform)/;
+const PARENT_PAGES = /^\/(pet(\/|$)|p\/|admission\/|enquiryform|book$)/;
 // Behind-the-scenes routes either side may call.
 const SHARED =
   /^\/(api\/|_next\/|sw\.js|parent\.webmanifest|manifest\.webmanifest|app-icons\/|brand\/|breeds\/|photos\/|icon\.png|favicon)/;

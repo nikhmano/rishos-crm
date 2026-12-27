@@ -59,6 +59,7 @@ const change = (now: number, before: number) => {
 
 const SOURCE_LABEL: Record<keyof Month["leadSources"], string> = {
   website: "Website",
+  booking_form: "Booking form",
   google_search: "Google Search",
   meta_ads: "Meta Ads",
   instagram_bio: "Instagram Bio",

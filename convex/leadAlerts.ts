@@ -56,7 +56,11 @@ export const job = internalQuery({
     return {
       subs,
       title:
-        kind === "visit" ? `Visit request: ${e.name}` : `New lead: ${e.name}`,
+        kind === "visit"
+          ? `Visit request: ${e.name}`
+          : e.source === "booking_form"
+            ? `Booking form: ${e.name}`
+            : `New lead: ${e.name}`,
       body:
         [pet, stay, visit].filter(Boolean).join(". ") || "Tap to see the lead.",
       tag: `lead-${id}`,

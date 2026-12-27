@@ -9,6 +9,7 @@ import {
   type ReactNode,
 } from "react";
 import { useMutation, useQuery } from "convex/react";
+import type { FunctionReturnType } from "convex/server";
 import {
   ArrowLeft,
   Cake,
@@ -56,7 +57,13 @@ import {
 } from "@/convex/lib/prices";
 import { BreedPicker } from "@/components/breed-picker";
 
-export type NewBookingPrefill = { checkIn?: string; roomId?: string };
+export type NewBookingPrefill = {
+  checkIn?: string;
+  roomId?: string;
+  /** Someone who asked or visited: the form starts with their details. */
+  leadId?: Id<"enquiries">;
+};
+type Lead = FunctionReturnType<typeof api.customers.leads>[number];
 
 type Species = "dog" | "cat";
 type NewPet = {
@@ -172,10 +179,23 @@ export function NewBooking({
     api.customers.search,
     mode === "find" && !owner ? { q } : "skip",
   );
+  // People who asked or came to visit, but aren't customers yet.
+  const asked = useQuery(
+    api.customers.leads,
+    mode === "find" && !owner && q.trim() ? { q } : "skip",
+  );
+  const leads = (asked ?? []).filter(
+    (l) => !results?.some((c) => c.phone === l.phone),
+  );
   // Nobody found? Guess who was meant, typos and all.
   const guessed = useQuery(
     api.customers.guess,
-    mode === "find" && !owner && results !== undefined && results.length === 0
+    mode === "find" &&
+      !owner &&
+      results !== undefined &&
+      results.length === 0 &&
+      asked !== undefined &&
+      leads.length === 0
       ? { q }
       : "skip",
   );
@@ -599,6 +619,49 @@ export function NewBooking({
     setRooms({});
   };
 
+  // Everything they told us when they asked or visited goes straight in.
+  const pickLead = (l: Lead) => {
+    const petName = l.petName?.trim() ?? "";
+    const pet: NewPet = {
+      name: petName,
+      species: l.species === "other" ? undefined : l.species,
+      breed: l.breed ?? "",
+      vaccinated: false,
+    };
+    if (l.owner) {
+      const mine = l.owner.pets.find(
+        (p) => p.name.trim().toLowerCase() === petName.toLowerCase(),
+      );
+      pickOwner(l.owner);
+      if (mine) setPicked([mine._id]);
+      else if (petName) {
+        setPicked([]);
+        setFresh([pet]);
+      }
+    } else {
+      setMode("new");
+      setName(l.name);
+      setPhone(tenDigits(l.phone));
+      setFresh([pet]);
+    }
+    if (l.serviceId && services?.some((s) => s._id === l.serviceId))
+      setChosen([l.serviceId]);
+    if (l.from && l.from >= today()) {
+      setFrom(l.from);
+      setTo(l.to && l.to > l.from ? l.to : addDays(l.from, 1));
+    }
+  };
+  // Opened from a visit: fill it in once, as soon as it's loaded.
+  const opened = useQuery(
+    api.customers.lead,
+    prefill?.leadId ? { id: prefill.leadId } : "skip",
+  );
+  const [filled, setFilled] = useState(false);
+  if (opened && services && !filled) {
+    setFilled(true);
+    pickLead(opened);
+  }
+
   if (paying)
     return (
       <div className="h-full">
@@ -688,8 +751,10 @@ export function NewBooking({
                             if (e.key !== "Enter") return;
                             e.preventDefault();
                             if (!q.trim()) return;
-                            const first = results?.[0] ?? guessed?.owner;
+                            const first = results?.[0];
                             if (first) pickOwner(first);
+                            else if (leads[0]) pickLead(leads[0]);
+                            else if (guessed) pickOwner(guessed.owner);
                           }}
                           autoFocus
                           autoComplete="off"
@@ -727,8 +792,45 @@ export function NewBooking({
                                 </span>
                               </button>
                             ))}
+                            {leads.map((l) => (
+                              <button
+                                key={l._id}
+                                type="button"
+                                onClick={() => pickLead(l)}
+                                className="flex cursor-pointer items-center gap-3 border-b border-line px-4 py-2.5 text-left last:border-b-0 hover:bg-surface"
+                              >
+                                <PetMark
+                                  name={l.petName || l.name}
+                                  species={l.species ?? "other"}
+                                  breed={l.breed}
+                                  size={32}
+                                />
+                                <span className="min-w-0 flex-1">
+                                  <span className="block truncate text-[14.5px] text-ink">
+                                    {l.petName || l.name}
+                                    {l.petName && (
+                                      <span className="text-ink-soft">
+                                        , {l.name}
+                                      </span>
+                                    )}
+                                  </span>
+                                  <span className="block truncate text-[12.5px] text-sunflower">
+                                    {!l.visitDate
+                                      ? "From Leads"
+                                      : l.visitDate <= today()
+                                        ? `Visited ${dayMonth(l.visitDate)}`
+                                        : `Visit on ${dayMonth(l.visitDate)}`}
+                                  </span>
+                                </span>
+                                <span className="shrink-0 text-[12.5px] text-ink-soft tabular-nums">
+                                  {formatPhone(l.phone)}
+                                </span>
+                              </button>
+                            ))}
                             {results !== undefined &&
                               results.length === 0 &&
+                              asked !== undefined &&
+                              leads.length === 0 &&
                               (guessed ? (
                                 <button
                                   type="button"

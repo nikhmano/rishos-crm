@@ -9,6 +9,7 @@ import {
   type FormEvent,
   type ReactNode,
 } from "react";
+import Link from "next/link";
 import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import type { DateRange } from "react-day-picker";
@@ -72,6 +73,7 @@ export const STAGE_COLOR: Record<Stage, string> = {
 // Where leads hear about us. The picker offers these seven.
 export const SOURCES: { value: Source; label: string }[] = [
   { value: "website", label: "Website" },
+  { value: "booking_form", label: "Booking form" },
   { value: "google_search", label: "Google Search" },
   { value: "meta_ads", label: "Meta Ads" },
   { value: "instagram_bio", label: "Instagram Bio" },
@@ -268,6 +270,13 @@ function LeadDetails({
             >
               WhatsApp
             </a>
+            {/* Opens Add booking with what they told us already in it. */}
+            <Link
+              href={`/bookings?book=${id}`}
+              className={cn(primary, "ml-auto h-9 rounded-lg")}
+            >
+              Book a stay
+            </Link>
           </div>
           <div>
             <Label>Stage</Label>

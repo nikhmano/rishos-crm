@@ -1,6 +1,12 @@
 import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
 import { EXAM_KEYS } from "./lib/exam";
+import {
+  formPetValidator,
+  ownerValidator,
+  wantValidator,
+  payValidator,
+} from "./lib/bookingForm";
 
 export const speciesValidator = v.union(
   v.literal("dog"),
@@ -46,6 +52,7 @@ export const enquirySourceValidator = v.union(
   v.literal("google"),
   v.literal("referral"),
   v.literal("website"), // the public enquiry form
+  v.literal("booking_form"), // the public booking link, /book
   v.literal("other"),
 );
 
@@ -307,6 +314,41 @@ export default defineSchema({
     .index("by_status_checkIn", ["status", "checkIn"])
     .index("by_customer", ["customerId"]),
 
+  // Sent from the public booking link. Nothing goes on the Lounge until an
+  // owner accepts it; then the owner, pets and bookings are made from it.
+  bookingRequests: defineTable({
+    kind: v.union(v.literal("visit"), v.literal("profile")),
+    status: v.union(
+      v.literal("new"),
+      v.literal("accepted"),
+      v.literal("declined"),
+    ),
+    phone: v.string(), // the owner's, digits only
+    owner: ownerValidator,
+    pets: v.array(formPetValidator),
+    want: wantValidator,
+    idProof: v.optional(v.id("_storage")),
+    // By place in pets.
+    photos: v.array(
+      v.object({
+        pet: v.number(),
+        kind: v.union(v.literal("photo"), v.literal("vaccine")),
+        storageId: v.id("_storage"),
+      }),
+    ),
+    // Which version of the terms they ticked.
+    agreed: v.string(),
+    decidedAt: v.optional(v.number()),
+    decidedBy: v.optional(v.string()),
+    customerId: v.optional(v.id("customers")),
+    bookingIds: v.optional(v.array(v.id("bookings"))),
+    pay: v.optional(payValidator),
+    // The lead this form made, or added to.
+    enquiryId: v.optional(v.id("enquiries")),
+  })
+    .index("by_status", ["status"])
+    .index("by_phone", ["phone"]),
+
   // Money received, for a booking (paid in parts if need be) or as an advance
   // from an enquiry. Admins only.
   payments: defineTable({
@@ -472,7 +514,10 @@ export default defineSchema({
     .index("by_visitDate", ["visitDate"])
     .index("by_visitStatus", ["visitStatus", "visitDate"])
     .index("by_phone", ["phone"])
-    .index("by_websiteLead", ["websiteLeadId"]),
+    .index("by_websiteLead", ["websiteLeadId"])
+    // Add booking finds people who asked or visited but aren't customers yet.
+    .searchIndex("search_name", { searchField: "name" })
+    .searchIndex("search_petName", { searchField: "petName" }),
 
   // Shots a pet has had, and when the next one is due. Feeds Reminders.
   vaccinations: defineTable({
