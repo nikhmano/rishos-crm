@@ -308,10 +308,7 @@ export function PetFields({
               ["Rabies", p.rabiesOn],
               [coreVaccine(p.species ?? "dog"), p.coreOn],
               ...(p.species !== "cat"
-                ? ([
-                    ["Corona", p.coronaOn],
-                    ["Kennel cough", p.kennelCoughOn],
-                  ] as const)
+                ? ([["Kennel cough", p.kennelCoughOn]] as const)
                 : []),
               ["Deworming", p.dewormedOn],
             ]}
@@ -338,15 +335,6 @@ export function PetFields({
               />
               {p.species !== "cat" && (
                 <>
-                  <PastDay
-                    id={id("corona")}
-                    label="Last corona shot"
-                    value={p.coronaOn}
-                    hint={p.coronaOn ? "Brave floof" : undefined}
-                    now={now}
-                    onChange={(coronaOn) => set({ coronaOn })}
-                    error={err("coronaOn")}
-                  />
                   <PastDay
                     id={id("cough")}
                     label="Last kennel cough shot"

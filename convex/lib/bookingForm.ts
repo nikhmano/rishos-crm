@@ -58,12 +58,12 @@ export const formPetValidator = v.object({
 export const payValidator = v.union(
   v.literal("now"),
   v.literal("dropoff"),
+  // No longer offered. Kept so requests saved with it still load.
   v.literal("pickup"),
 );
 export const PAY_WAYS = [
   { value: "now", label: "Pay now", note: "Secured by Razorpay" },
   { value: "dropoff", label: "Pay at dropoff" },
-  { value: "pickup", label: "Pay at pick up" },
 ] as const;
 /** Booklet pages a parent can add for one pet. */
 export const MAX_BOOKLET = 5;
@@ -188,7 +188,6 @@ export function petProblems(x: FormPet, i: number, today: string): Problems {
   if (x.weightKg === undefined) p[`${at}.weightKg`] = "Add the weight.";
   if (!x.dewormedOn) p[`${at}.dewormedOn`] = "Add the date.";
   if (x.species === "dog") {
-    if (!x.coronaOn) p[`${at}.coronaOn`] = "Add the date of the last shot.";
     if (!x.kennelCoughOn)
       p[`${at}.kennelCoughOn`] = "Add the date of the last shot.";
   }

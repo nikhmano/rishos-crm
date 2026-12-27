@@ -9,7 +9,8 @@ import {
 } from "react";
 import { useAction } from "convex/react";
 import { motion, useReducedMotion } from "motion/react";
-import { ArrowLeft, Check, Lock } from "lucide-react";
+import { ArrowDown, ArrowLeft, Check, Lock } from "lucide-react";
+import { estimate, rupees } from "@/convex/lib/bookingEstimate";
 import { api } from "@/convex/_generated/api";
 import {
   AGREEMENT,
@@ -601,6 +602,7 @@ export function BookingForm() {
                 {step === "terms" && (
                   <>
                     <Terms agreed={agreed} onAgree={setAgreed} />
+                    {d.kind === "visit" && <Quote d={d} />}
                     {d.kind === "visit" && (
                       <div className="mt-9">
                         <p className="font-heading text-[20px] font-semibold tracking-[-0.01em] text-ink">
@@ -609,7 +611,7 @@ export function BookingForm() {
                         <div
                           role="group"
                           aria-label="How would you like to pay?"
-                          className="mt-4 grid gap-3 sm:grid-cols-3"
+                          className="mt-4 grid gap-3 sm:grid-cols-2"
                         >
                           {PAY_WAYS.map((w) => {
                             const on = d.pay === w.value;
@@ -697,6 +699,60 @@ export function BookingForm() {
         </div>
       </div>
     </main>
+  );
+}
+
+/** What the stay is likely to cost, shown before they pick how to pay. */
+function Quote({ d }: { d: Draft }) {
+  const q = estimate(toForm(d));
+  if (q.lines.length === 0) return null;
+  return (
+    <div className="mt-9">
+      <p className="font-heading text-[20px] font-semibold tracking-[-0.01em] text-ink">
+        Wat it mite cost
+      </p>
+      <dl className="mt-4 grid gap-3 text-[15px]">
+        {q.lines.map((l) => (
+          <div
+            key={l.name}
+            className="flex items-baseline justify-between gap-4"
+          >
+            <dt className="min-w-0 text-ink">
+              {l.name}
+              <span className="block text-[13px] text-ink-soft">
+                {l.detail}
+              </span>
+            </dt>
+            <dd className="shrink-0 tabular-nums text-ink">
+              {rupees(l.rupees)}
+            </dd>
+          </div>
+        ))}
+        {q.savings.map((l) => (
+          <div
+            key={l.name}
+            className="flex items-baseline justify-between gap-4"
+          >
+            <dt className="text-[#2f8a2b]">{l.name}</dt>
+            <dd className="shrink-0 tabular-nums text-[#2f8a2b]">
+              -{rupees(l.rupees)}
+            </dd>
+          </div>
+        ))}
+        <div className="flex items-baseline justify-between gap-4 border-t-2 border-[#171717] pt-3">
+          <dt className="font-heading text-[17px] font-semibold text-ink">
+            About
+          </dt>
+          <dd className="font-heading text-[24px] font-semibold tabular-nums text-ink">
+            {rupees(q.total)}
+          </dd>
+        </div>
+      </dl>
+      <p className="mt-2 text-[13px] leading-relaxed text-ink-soft">
+        An estimate at our usual rates. {q.notes.join(" ")} We confirm the final
+        amount on the call.
+      </p>
+    </div>
   );
 }
 
@@ -933,6 +989,20 @@ function Terms({
           ))}
         </div>
         <div ref={end} className="h-px" />
+        {!read && (
+          <button
+            type="button"
+            onClick={() =>
+              box.current?.scrollTo({
+                top: box.current.scrollHeight,
+                behavior: "smooth",
+              })
+            }
+            className="sticky bottom-0 mt-4 ml-auto flex h-11 cursor-pointer items-center gap-1.5 rounded-full border-2 border-[#171717] bg-sunflower px-4 text-[14px] font-semibold text-[#171717] active:translate-y-px"
+          >
+            Jump to the end <ArrowDown className="size-4" strokeWidth={2.5} />
+          </button>
+        )}
       </div>
       <div className="mt-6">
         <Tick on={agreed} onChange={onAgree} disabled={!read}>

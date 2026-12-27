@@ -26,6 +26,7 @@ import {
   MAX_BOOKLET,
   PAY_WAYS,
 } from "./lib/bookingForm";
+import { estimate, rupees } from "./lib/bookingEstimate";
 import { addDays, diffDays, todayIst } from "./lib/dates";
 import { linkLeadHistory } from "./lib/leadLink";
 import { nextPetNum } from "./lib/petId";
@@ -106,7 +107,7 @@ export const submit = action({
     const wrong = Object.values(formProblems(form, todayIst()))[0];
     if (wrong) throw new ConvexError(wrong);
 
-    if (form.kind === "visit" && !form.pay)
+    if (form.kind === "visit" && !PAY_WAYS.some((x) => x.value === form.pay))
       throw new ConvexError("Pick how you'd like to pay.");
     if (files.length > 1 + MAX_PETS * (1 + MAX_BOOKLET))
       throw new ConvexError("That's too many pictures.");
@@ -275,13 +276,14 @@ export const save = internalMutation({
         : []),
       ...(w.pool ? ["pool"] : []),
     ];
+    const cost = form.kind === "visit" ? estimate(form).total : 0;
     const line = `${FORM_LINE}${
       wants.length ? list(wants) : "profile only"
     } for ${list(pets.map((p) => p.name))}.${
       form.kind === "visit" && form.pay
         ? ` ${PAY_WAYS.find((x) => x.value === form.pay)!.label}.`
         : ""
-    } Answers are in Requests.`;
+    }${cost > 0 ? ` Estimate ${rupees(cost)}.` : ""} Answers are in Requests.`;
     const first = pets[0];
     const old = (
       await ctx.db

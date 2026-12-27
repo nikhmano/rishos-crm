@@ -30,6 +30,7 @@ import type * as leave from "../leave.js";
 import type * as lib_advances from "../lib/advances.js";
 import type * as lib_appStatus from "../lib/appStatus.js";
 import type * as lib_auth from "../lib/auth.js";
+import type * as lib_bookingEstimate from "../lib/bookingEstimate.js";
 import type * as lib_bookingForm from "../lib/bookingForm.js";
 import type * as lib_clean from "../lib/clean.js";
 import type * as lib_dates from "../lib/dates.js";
@@ -114,6 +115,7 @@ declare const fullApi: ApiFromModules<{
   "lib/advances": typeof lib_advances;
   "lib/appStatus": typeof lib_appStatus;
   "lib/auth": typeof lib_auth;
+  "lib/bookingEstimate": typeof lib_bookingEstimate;
   "lib/bookingForm": typeof lib_bookingForm;
   "lib/clean": typeof lib_clean;
   "lib/dates": typeof lib_dates;
