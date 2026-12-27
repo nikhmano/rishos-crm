@@ -564,19 +564,7 @@ export const submit = mutation({
 /* Leads from the website (rishospawlounge's own free-visit form)      */
 /* ------------------------------------------------------------------ */
 
-/** Where an ad click came from, in the CRM's own words. */
-function sourceOf(utmSource?: string, utmMedium?: string) {
-  const s = `${utmSource ?? ""} ${utmMedium ?? ""}`.toLowerCase();
-  if (/facebook|\bfb\b|instagram|\big\b|meta/.test(s))
-    return "meta_ads" as const;
-  if (/google/.test(s))
-    return /cpc|ads|paid/.test(s)
-      ? ("google_search" as const)
-      : ("google_business" as const);
-  return "website" as const;
-}
-
-/** Kuldeep's short breed names, as the breed list here spells them. */
+/** The website chat's short breed names, as the breed list here spells them. */
 const BREED_NAMES: Record<string, string> = {
   indie: "Indie (Indian Pariah)",
   labrador: "Labrador Retriever",
@@ -584,16 +572,21 @@ const BREED_NAMES: Record<string, string> = {
   husky: "Siberian Husky",
 };
 
-const CHAT_LINE = "Kuldeep: ";
+const CHAT_LINE = "Kulu: ";
+/** The chat assistant's earlier name, still on older leads. */
+const OLD_CHAT_LINE = "Kuldeep: ";
 
 /**
- * Keeps what Kuldeep heard on one line of the note. New things are added to
+ * Keeps what Kulu, the website chat, heard on one line of the note. New things are added to
  * it, and whatever the team wrote stays as it is.
  */
 function withChatLine(note: string | undefined, about: string[]) {
   const lines = (note ?? "").split("\n").filter(Boolean);
-  const at = lines.findIndex((l) => l.startsWith(CHAT_LINE));
-  const known = at < 0 ? [] : lines[at].slice(CHAT_LINE.length).split(" · ");
+  const at = lines.findIndex(
+    (l) => l.startsWith(CHAT_LINE) || l.startsWith(OLD_CHAT_LINE),
+  );
+  const known =
+    at < 0 ? [] : lines[at].slice(lines[at].indexOf(": ") + 2).split(" · ");
   const parts = [...new Set([...known, ...about])];
   if (!parts.length) return note;
   const others = lines.filter((_, i) => i !== at);
@@ -607,8 +600,8 @@ function withChatLine(note: string | undefined, about: string[]) {
 
 /**
  * The website saves a lead when the parent leaves their details, and again
- * when they pick a visit slot or tell Kuldeep more. It all lands on the same
- * lead, one per pet.
+ * when they pick a visit slot or tell Kulu more. It all lands on the same
+ * lead, one per pet. Always a Website lead; the ad they clicked goes in the note.
  */
 export const fromWebsite = internalMutation({
   args: {
@@ -623,7 +616,7 @@ export const fromWebsite = internalMutation({
     service: v.optional(v.string()), // "boarding" or "daycare"
     stayFrom: v.optional(v.string()), // YYYY-MM-DD
     stayTo: v.optional(v.string()), // YYYY-MM-DD
-    about: v.optional(v.string()), // what Kuldeep heard, one thing a line
+    about: v.optional(v.string()), // what Kulu heard, one thing a line
     page: v.optional(v.string()),
     utmSource: v.optional(v.string()),
     utmMedium: v.optional(v.string()),
@@ -719,9 +712,11 @@ export const fromWebsite = internalMutation({
       return found._id;
     }
     if (!a.phone || !a.parentName) return null;
+    const ad = [a.utmSource, a.utmMedium].filter(Boolean).join(" / ");
     const note = [
-      // Kuldeep puts the weight in with everything else he heard.
+      // Kulu puts the weight in with everything else he heard.
       a.petWeight && !about.length ? `Weight: ${a.petWeight}` : "",
+      ad ? `Ad: ${ad}` : "",
       a.utmCampaign ? `Campaign: ${a.utmCampaign}` : "",
       a.page && a.page !== "home" && !about.length ? `Page: ${a.page}` : "",
     ]
@@ -734,7 +729,7 @@ export const fromWebsite = internalMutation({
       petName,
       species,
       breed,
-      source: sourceOf(a.utmSource, a.utmMedium),
+      source: "website",
       note: withChatLine(note || undefined, about),
       stage: "new",
       stageAt: Date.now(),

@@ -69,8 +69,9 @@ export const STAGE_COLOR: Record<Stage, string> = {
   lost: "#6b6b73",
 };
 
-// Where leads hear about us. The picker offers these six.
+// Where leads hear about us. The picker offers these seven.
 export const SOURCES: { value: Source; label: string }[] = [
+  { value: "website", label: "Website" },
   { value: "google_search", label: "Google Search" },
   { value: "meta_ads", label: "Meta Ads" },
   { value: "instagram_bio", label: "Instagram Bio" },
@@ -79,7 +80,7 @@ export const SOURCES: { value: Source; label: string }[] = [
   { value: "referral", label: "Referral" },
 ];
 // What New enquiry offers: the leads typed in by hand. The rest come in
-// by themselves (website form, ads).
+// by themselves (website, ads).
 const DESK_SOURCES: { value: Source; label: string }[] = [
   { value: "walk_in", label: "Walk In" },
   { value: "google_business", label: "Google My Business" },
@@ -90,7 +91,6 @@ const OLD_SOURCES: { value: Source; label: string }[] = [
   { value: "whatsapp", label: "WhatsApp" },
   { value: "instagram", label: "Instagram" },
   { value: "google", label: "Google" },
-  { value: "website", label: "Form" },
   { value: "other", label: "Other" },
 ];
 export const sourceLabel = (s: Source) =>

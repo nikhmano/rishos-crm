@@ -574,6 +574,7 @@ function Trend({ r }: { r: Report }) {
 }
 
 const LEAD_SOURCES = [
+  { key: "website", label: "Website", color: "#f59e5b" },
   { key: "google_search", label: "Google Search", color: "#f2c230" },
   { key: "meta_ads", label: "Meta Ads", color: "#fff0b3" },
   { key: "instagram_bio", label: "Instagram Bio", color: "#b38b12" },
