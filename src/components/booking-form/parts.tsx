@@ -128,7 +128,8 @@ export function PastDay({
   }, [open]);
   return (
     <Field id={id} label={label} hint={hint} error={error}>
-      <div ref={wrap}>
+      {/* A container, so the calendar can size its days to this column. */}
+      <div ref={wrap} className="@container">
         <button
           type="button"
           id={id}
@@ -167,7 +168,7 @@ export function PastDay({
               endMonth={today}
               disabled={{ after: today }}
               showOutsideDays={false}
-              className="bg-transparent [--cell-radius:999px] [--cell-size:2.5rem] [--primary-foreground:#171717] [--primary:#f2c230]"
+              className="bg-transparent [--cell-radius:999px] [--cell-size:min(2.5rem,calc((100cqw-3.25rem)/7))] [--primary-foreground:#171717] [--primary:#f2c230]"
             />
             <div className="mt-2 flex items-center justify-between border-t border-line pt-2">
               <button
