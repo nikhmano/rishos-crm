@@ -230,6 +230,41 @@ export const enquiries = query({
   },
 });
 
+/** A payment with who paid and what for. */
+function withWho(ctx: QueryCtx) {
+  const lookup = makeLookup(ctx);
+  return async (p: Doc<"payments">) => {
+    const b = p.bookingId ? await ctx.db.get("bookings", p.bookingId) : null;
+    const e = p.enquiryId ? await ctx.db.get("enquiries", p.enquiryId) : null;
+    const inv =
+      !b && p.invoiceId ? await ctx.db.get("invoices", p.invoiceId) : null;
+    // Not for a stay or an enquiry: an invoice, a pack, or anything else
+    // sold to a saved customer.
+    const buyerId = !b && !e ? (inv?.customerId ?? p.customerId) : undefined;
+    const buyer = buyerId ? await ctx.db.get("customers", buyerId) : null;
+    const invPets = inv
+      ? await Promise.all(inv.petIds.map((id) => ctx.db.get("pets", id)))
+      : [];
+    return {
+      ...p,
+      booking: b ? await lookup(b) : null,
+      enquiry: e ? enquiryInfo(e) : null,
+      invoice: inv ? { invoiceId: inv._id, number: inv.number } : null,
+      other:
+        !b && !e && (buyerId || p.items?.length)
+          ? {
+              owner: buyer?.name ?? "Removed",
+              phone: buyer?.phone ?? "",
+              pets: invPets.filter((x) => x !== null).map((x) => x.name),
+              what: (p.items ?? [])
+                .filter((l) => l.amountPaise > 0)
+                .map((l) => l.name),
+            }
+          : null,
+    };
+  };
+}
+
 /** Money received between two days, newest first, with who paid for what. */
 export const received = query({
   args: { from: v.string(), to: v.string() },
@@ -242,44 +277,22 @@ export const received = query({
       .withIndex("by_paidOn", (q) => q.gte("paidOn", from).lte("paidOn", to))
       .order("desc")
       .take(2000);
-    const lookup = makeLookup(ctx);
-    return Promise.all(
-      rows.map(async (p) => {
-        const b = p.bookingId
-          ? await ctx.db.get("bookings", p.bookingId)
-          : null;
-        const e = p.enquiryId
-          ? await ctx.db.get("enquiries", p.enquiryId)
-          : null;
-        const inv =
-          !b && p.invoiceId ? await ctx.db.get("invoices", p.invoiceId) : null;
-        // Not for a stay or an enquiry: an invoice, a pack, or anything else
-        // sold to a saved customer.
-        const buyerId =
-          !b && !e ? (inv?.customerId ?? p.customerId) : undefined;
-        const buyer = buyerId ? await ctx.db.get("customers", buyerId) : null;
-        const invPets = inv
-          ? await Promise.all(inv.petIds.map((id) => ctx.db.get("pets", id)))
-          : [];
-        return {
-          ...p,
-          booking: b ? await lookup(b) : null,
-          enquiry: e ? enquiryInfo(e) : null,
-          invoice: inv ? { invoiceId: inv._id, number: inv.number } : null,
-          other:
-            !b && !e && (buyerId || p.items?.length)
-              ? {
-                  owner: buyer?.name ?? "Removed",
-                  phone: buyer?.phone ?? "",
-                  pets: invPets.filter((x) => x !== null).map((x) => x.name),
-                  what: (p.items ?? [])
-                    .filter((l) => l.amountPaise > 0)
-                    .map((l) => l.name),
-                }
-              : null,
-        };
-      }),
-    );
+    return Promise.all(rows.map(withWho(ctx)));
+  },
+});
+
+/** One payment by its transaction ID, from any month. */
+export const byRef = query({
+  args: { ref: v.string() },
+  handler: async (ctx, { ref }) => {
+    await requireStaff(ctx);
+    const id = ref.trim().toUpperCase();
+    if (!/^PAY\d{4,12}$/.test(id)) return null;
+    const p = await ctx.db
+      .query("payments")
+      .withIndex("by_ref", (q) => q.eq("ref", id))
+      .first();
+    return p ? withWho(ctx)(p) : null;
   },
 });
 

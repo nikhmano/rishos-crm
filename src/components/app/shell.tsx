@@ -226,7 +226,7 @@ const SECTIONS: { label: string; items: Item[] }[] = [
   {
     label: "Others",
     items: [
-      { href: "/payments", label: "Payments", icon: IndianRupee },
+      { href: "/payments", label: "Money", icon: IndianRupee },
       {
         href: "/invoices",
         label: "Invoice",
@@ -243,7 +243,7 @@ const ALL = SECTIONS.flatMap((s) => s.items);
 const AREAS: { label: string; hrefs: string[] }[] = [
   {
     label: "Internal reporting",
-    hrefs: ["/home", "/assistant", "/attendance", "/expenses"],
+    hrefs: ["/home", "/assistant", "/attendance", "/expenses", "/payments"],
   },
   { label: "Business as usual", hrefs: [] },
   {

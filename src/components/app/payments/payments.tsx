@@ -23,11 +23,12 @@ import { errorText } from "@/lib/convex-error";
 import { dayMonth, relativeDay, stayLabel, today } from "@/lib/day";
 import { formatInr } from "@/lib/inr";
 import { cn } from "@/lib/utils";
-import { Shimmer } from "../kit";
+import { Shimmer, button } from "../kit";
+import { HeaderTools } from "../header-tools";
 import { useMe } from "../me";
 import { PillFilter } from "../pill-filter";
 import { Stats } from "../stats";
-import { outline, primary } from "../enquiries/shared";
+import { outline } from "../enquiries/shared";
 import {
   METHODS,
   RecordPayment,
@@ -92,12 +93,19 @@ export function Payments() {
     <main className="animate-in fade-in mx-auto w-full max-w-[1120px] px-5 pt-4 pb-20 duration-500 sm:px-8 lg:pt-8">
       <PageHeader className="flex flex-wrap items-end justify-between gap-4">
         <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
-          <PageTitle>Payments</PageTitle>
+          <PageTitle>Money</PageTitle>
         </div>
-        <button type="button" onClick={() => open()} className={primary}>
-          <Plus className="size-4" strokeWidth={2.4} />
-          Record payment
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => open()}
+            className={button.secondary}
+          >
+            <Plus className="size-4" strokeWidth={2.4} />
+            Record payment
+          </button>
+          <HeaderTools />
+        </div>
       </PageHeader>
 
       <PaymentStats
@@ -143,8 +151,8 @@ function SearchBox({
       left
       value={value}
       onChange={onChange}
-      label="Search owner, pet, phone or payment ID"
-      hint="Owner, pet, phone, payment or trans ID"
+      label="Search owner, pet, phone or transaction ID"
+      hint="Owner, pet, phone or transaction ID"
     />
   );
 }
@@ -176,7 +184,7 @@ function TableShell({
   children: React.ReactNode;
 }) {
   return (
-    <div className="mt-4 overflow-x-auto rounded-2xl border border-line">
+    <div className="mt-4 overflow-x-auto rounded-3xl border border-white/10 bg-white/[0.05] shadow-[inset_0_1px_0_rgba(255,255,255,0.07)] backdrop-blur-xl">
       <table className="stack-table w-full min-w-[1120px] table-fixed border-collapse text-left">
         <thead>
           <tr className="border-b border-line">
@@ -245,9 +253,16 @@ function ReceivedView({
       .filter((p) => (m === "all" ? p.method !== "credit" : p.method === m))
       .reduce((s, p) => s + p.amountPaise, 0);
   const thisMonth = monthStart(today());
+  // A transaction ID finds its payment whatever month is open.
+  const typedId = /^pay\d{4,12}$/i.test(search.trim()) ? search.trim() : null;
+  const found = useQuery(
+    api.payments.byRef,
+    typedId && shown.length === 0 ? { ref: typedId } : "skip",
+  );
+  const list = shown.length === 0 && found ? [found] : shown;
 
   return (
-    <section aria-label="Money received" className="mt-10">
+    <section aria-label="Transaction history" className="mt-10">
       <div className="flex min-h-10 flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">
           <button
@@ -304,8 +319,8 @@ function ReceivedView({
       <TableShell
         heads={[
           { label: "Paid on", className: "w-[9%]" },
-          { label: "Payment ID", className: "w-[11%]" },
-          { label: "Trans ID", className: "w-[12%]" },
+          { label: "Transaction ID", className: "w-[11%]" },
+          { label: "Bank / UPI ref", className: "w-[12%]" },
           { label: "Owner", className: "w-[13%]" },
           { label: "For", className: "w-[20%]" },
           { label: "Method", className: "w-[9%]" },
@@ -315,14 +330,16 @@ function ReceivedView({
         ]}
         loading={rows === undefined}
         empty={
-          all.length === 0
-            ? `No payments in ${monthName(month, false)} yet.`
-            : shown.length === 0
-              ? "Nothing matches that."
-              : undefined
+          list.length > 0
+            ? undefined
+            : all.length === 0
+              ? `No payments in ${monthName(month, false)} yet.`
+              : list.length === 0
+                ? "Nothing matches that."
+                : undefined
         }
       >
-        {shown.map((p) => (
+        {list.map((p) => (
           <ReceivedRow key={p._id} p={p} />
         ))}
       </TableShell>
@@ -373,7 +390,11 @@ function ReceivedRow({ p }: { p: Received }) {
   return (
     <tr className="group border-b border-line last:border-0 hover:bg-surface">
       <td className={cn(cell, "text-ink tabular-nums")}>
-        {relativeDay(p.paidOn) === "Today" ? "Today" : dayMonth(p.paidOn)}
+        {relativeDay(p.paidOn) === "Today"
+          ? "Today"
+          : p.paidOn.slice(0, 4) === today().slice(0, 4)
+            ? dayMonth(p.paidOn)
+            : `${dayMonth(p.paidOn)} ${p.paidOn.slice(0, 4)}`}
       </td>
       <td className={cn(cell, "font-mono text-[12.5px] text-ink-soft")}>
         {p.ref ?? ""}

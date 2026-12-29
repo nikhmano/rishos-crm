@@ -13,6 +13,7 @@ export const OPEN_PAGES = [
   "/assistant",
   "/attendance",
   "/expenses",
+  "/payments",
   "/customers",
   "/reminders",
   "/requests",
@@ -23,4 +24,4 @@ export const OPEN_PAGES = [
 
 /** Paths that stay open while archived. */
 export const STILL_OPEN =
-  /^\/($|assistant$|attendance$|expenses$|bau$|checkouts$|customers(\/[A-Za-z0-9]+)?$|home$|kennels(\/[a-z0-9-]+){0,2}$|invoices\/[A-Za-z0-9]+$|reminders$|requests$|reports\/full$|profile(\/|$)|sign-in(\/|$)|snap\/[a-f0-9]{64}$|closed$)/;
+  /^\/($|assistant$|attendance$|expenses$|payments$|bau$|checkouts$|customers(\/[A-Za-z0-9]+)?$|home$|kennels(\/[a-z0-9-]+){0,2}$|invoices\/[A-Za-z0-9]+$|reminders$|requests$|reports\/full$|profile(\/|$)|sign-in(\/|$)|snap\/[a-f0-9]{64}$|closed$)/;
