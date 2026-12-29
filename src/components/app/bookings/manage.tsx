@@ -105,7 +105,7 @@ export function Manage({
   }, [ready]);
 
   if (!data || !checks)
-    return <div className="mt-10 h-[420px] rounded-xl bg-surface-2/60" />;
+    return <div className="mt-10 h-[420px] rounded-xl bg-white/[0.05]" />;
 
   const roomName = new Map(data.rooms.map((r) => [r._id, r.name]));
   const order = new Map(
@@ -172,7 +172,7 @@ export function Manage({
 
   if (pets.length === 0)
     return (
-      <p className="mt-10 rounded-xl border border-line px-5 py-10 text-center text-[14.5px] text-ink-soft">
+      <p className="mt-10 rounded-xl border border-white/10 px-5 py-10 text-center text-[14.5px] text-ink-soft">
         No pets checked in today. Pets show here once they&apos;re checked in.
       </p>
     );
@@ -237,14 +237,14 @@ export function Manage({
         // Runs down to the bottom of the screen (see the effect above), and
         // scrolling inside stops at its ends instead of pulling the page.
         style={{ maxHeight: fit }}
-        className="isolate min-h-[320px] overflow-auto overscroll-contain rounded-2xl border border-line/70 bg-app"
+        className="isolate min-h-[320px] overflow-auto overscroll-contain rounded-3xl border border-white/10 bg-[#16202b]/85 shadow-[inset_0_1px_0_rgba(255,255,255,0.07)] backdrop-blur-xl"
       >
         <table className="w-max min-w-full border-separate border-spacing-0 text-[13.5px]">
           <thead>
             <tr>
               <th
                 data-pet-col
-                className="sticky top-0 left-0 z-30 min-w-[200px] border-r border-b border-line/70 bg-app px-5 py-4 text-left align-bottom text-[12.5px] font-medium text-ink-soft"
+                className="sticky top-0 left-0 z-30 min-w-[200px] border-r border-b border-white/10 bg-[#16202b] px-5 py-4 text-left align-bottom text-[12.5px] font-medium text-ink-soft"
               >
                 {pets.length} {pets.length === 1 ? "pet" : "pets"} in
               </th>
@@ -256,7 +256,7 @@ export function Manage({
                     data-slot={t.key}
                     title={t.detail}
                     className={cn(
-                      "sticky top-0 z-20 w-[120px] min-w-[120px] border-b border-line/70 bg-app px-3 pt-4 pb-3.5 text-center align-top font-normal",
+                      "sticky top-0 z-20 w-[120px] min-w-[120px] border-b border-white/10 bg-[#16202b] px-3 pt-4 pb-3.5 text-center align-top font-normal",
                     )}
                   >
                     {on && (
@@ -320,14 +320,14 @@ export function Manage({
                 <tr key={s.key} className="group">
                   <th
                     scope="row"
-                    className="sticky left-0 z-10 border-r border-b border-line/60 bg-app px-5 py-3 text-left font-normal transition-colors group-hover:bg-[#0e0e10]"
+                    className="sticky left-0 z-10 border-r border-b border-white/10 bg-[#16202b] px-5 py-3 text-left font-normal transition-colors group-hover:bg-[#1d2935]"
                   >
                     <button
                       type="button"
                       onClick={() => onOpen(s.key)}
                       className="flex w-full cursor-pointer items-center gap-3 text-left"
                     >
-                      <span className="grid size-9 shrink-0 place-items-center overflow-hidden rounded-full bg-surface-2 ring-1 ring-line">
+                      <span className="grid size-9 shrink-0 place-items-center overflow-hidden rounded-full bg-white/[0.08] ring-1 ring-white/10">
                         {photo ? (
                           <Image
                             src={photo}
@@ -375,7 +375,7 @@ export function Manage({
                       <td
                         key={t.key}
                         className={cn(
-                          "border-b border-line/60 px-3 py-3 transition-colors group-hover:bg-white/[0.018]",
+                          "border-b border-white/10 px-3 py-3 transition-colors group-hover:bg-white/[0.018]",
                           on && nowCol,
                         )}
                       >
@@ -392,8 +392,8 @@ export function Manage({
                               : on
                                 ? "border-[1.5px] border-sunflower/55 bg-sunflower/[0.06] hover:border-sunflower hover:bg-sunflower/12"
                                 : isPast(t)
-                                  ? "border border-dashed border-line hover:border-ink-soft/60"
-                                  : "border border-line hover:border-ink-soft/60",
+                                  ? "border border-dashed border-white/10 hover:border-ink-soft/60"
+                                  : "border border-white/10 hover:border-ink-soft/60",
                           )}
                         >
                           {c && (
@@ -414,7 +414,7 @@ export function Manage({
           </tbody>
           <tfoot>
             <tr>
-              <td className="sticky bottom-0 left-0 z-30 border-t border-r border-line/70 bg-app px-5 py-3.5 text-[12.5px] text-ink-soft">
+              <td className="sticky bottom-0 left-0 z-30 border-t border-r border-white/10 bg-[#16202b] px-5 py-3.5 text-[12.5px] text-ink-soft">
                 Done
               </td>
               {SCHEDULE.map((t) => {
@@ -425,7 +425,7 @@ export function Manage({
                 return (
                   <td
                     key={t.key}
-                    className="sticky bottom-0 z-20 border-t border-line/70 bg-app px-3 py-3.5"
+                    className="sticky bottom-0 z-20 border-t border-white/10 bg-[#16202b] px-3 py-3.5"
                   >
                     {t.key === current && (
                       <span
@@ -506,7 +506,7 @@ function PetNotes({ s, onItems }: { s: Stay; onItems: () => void }) {
       {s.diet && (
         <span
           title={s.feeding ?? undefined}
-          className="inline-flex h-6 items-center gap-1.5 rounded-full bg-surface-2 px-2 text-[11.5px] font-medium text-ink"
+          className="inline-flex h-6 items-center gap-1.5 rounded-full bg-white/[0.08] px-2 text-[11.5px] font-medium text-ink"
         >
           <span
             aria-hidden
@@ -537,7 +537,7 @@ function PetNotes({ s, onItems }: { s: Stay; onItems: () => void }) {
       <button
         type="button"
         onClick={onItems}
-        className="inline-flex h-6 cursor-pointer items-center gap-1 rounded-full bg-surface-2 px-2 text-[11.5px] font-medium text-ink-soft hover:text-ink"
+        className="inline-flex h-6 cursor-pointer items-center gap-1 rounded-full bg-white/[0.08] px-2 text-[11.5px] font-medium text-ink-soft hover:text-ink"
       >
         <Package className="size-3" strokeWidth={2} />
         {s.belongings

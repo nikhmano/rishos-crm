@@ -41,6 +41,7 @@ import {
   ChevronLeft,
   ChevronRight,
   DoorOpen,
+  ListChecks,
   Warehouse,
 } from "lucide-react";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
@@ -201,6 +202,7 @@ const SECTIONS: { label: string; items: Item[] }[] = [
       { href: "/requests", label: "Booking requests", icon: ClipboardList },
       { href: "/kennels", label: "Kennels", icon: Warehouse },
       { href: "/checkouts", label: "Check in / out", icon: DoorOpen },
+      { href: "/bau", label: "BAU", icon: ListChecks },
       {
         href: "/enquiries/visits",
         label: "Visits",
@@ -243,7 +245,14 @@ const AREAS: { label: string; hrefs: string[] }[] = [
   { label: "Business as usual", hrefs: [] },
   {
     label: "Pets",
-    hrefs: ["/reminders", "/requests", "/customers", "/kennels", "/checkouts"],
+    hrefs: [
+      "/reminders",
+      "/requests",
+      "/customers",
+      "/kennels",
+      "/checkouts",
+      "/bau",
+    ],
   },
   { label: "Broadcasting", hrefs: [] },
 ];
@@ -259,6 +268,7 @@ const MENU = ARCHIVED
 // Everything staff who aren't owners can open; owners see every screen.
 const STAFF_SCREENS = [
   "/bookings",
+  "/bau",
   "/updates",
   "/reminders",
   "/enquiries/approvals",
