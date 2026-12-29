@@ -186,7 +186,7 @@ const SECTIONS: { label: string; items: Item[] }[] = [
       { href: "/reminders", label: "Reminders", icon: BellRing },
       {
         href: "/attendance",
-        label: "People and attendance",
+        label: "People",
         icon: UserCheck,
       },
     ],
@@ -220,7 +220,7 @@ const SECTIONS: { label: string; items: Item[] }[] = [
         label: "Send notifications",
         icon: Megaphone,
       },
-      { href: "/expenses", label: "Expense", icon: Receipt },
+      { href: "/expenses", label: "Expenses", icon: Receipt },
     ],
   },
   {
@@ -241,7 +241,10 @@ const ALL = SECTIONS.flatMap((s) => s.items);
 // The rebuild groups the menu under the client's four areas. A page joins its
 // area as it is reopened; an area with nothing open yet stays hidden.
 const AREAS: { label: string; hrefs: string[] }[] = [
-  { label: "Internal reporting", hrefs: ["/home", "/assistant"] },
+  {
+    label: "Internal reporting",
+    hrefs: ["/home", "/assistant", "/attendance", "/expenses"],
+  },
   { label: "Business as usual", hrefs: [] },
   {
     label: "Pets",
