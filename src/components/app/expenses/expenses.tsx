@@ -14,11 +14,10 @@ import { errorText } from "@/lib/convex-error";
 import { dayMonth, relativeDay, today } from "@/lib/day";
 import { formatInr } from "@/lib/inr";
 import { cn } from "@/lib/utils";
-import { Shimmer } from "../kit";
+import { Shimmer, button } from "../kit";
 import { PillFilter } from "../pill-filter";
 import { Stats } from "../stats";
 import { useMe } from "../me";
-import { primary } from "../enquiries/shared";
 import { methodLabel } from "../payments/record";
 import { AddExpense } from "./add";
 import {
@@ -30,6 +29,7 @@ import {
   monthStart,
   type Category,
 } from "./shared";
+import { HeaderTools } from "@/components/app/header-tools";
 import { PageHeader, PageTitle } from "@/components/app/page-header";
 
 type Expense = FunctionReturnType<typeof api.expenses.list>[number];
@@ -89,17 +89,20 @@ export function Expenses() {
             spent in {monthName(month, false)}
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => {
-            setOpened((n) => n + 1);
-            setPanel(true);
-          }}
-          className={primary}
-        >
-          <Plus className="size-4" strokeWidth={2.4} />
-          Add expense
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              setOpened((n) => n + 1);
+              setPanel(true);
+            }}
+            className={button.secondary}
+          >
+            <Plus className="size-4" strokeWidth={2.4} />
+            Add expense
+          </button>
+          <HeaderTools />
+        </div>
       </PageHeader>
 
       <ExpenseStats month={month} rows={rows} />

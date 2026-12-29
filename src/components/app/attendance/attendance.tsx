@@ -42,6 +42,7 @@ import {
   Sparkles,
   X,
 } from "lucide-react";
+import { HeaderTools } from "@/components/app/header-tools";
 import { PageHeader, PageTitle } from "@/components/app/page-header";
 
 type Row = Doc<"attendance">;
@@ -70,8 +71,11 @@ const nameOf = (r: Row) => findStaff(r.staffId)?.name ?? r.staffName;
 export function Attendance() {
   return (
     <main className="animate-in fade-in mx-auto w-full max-w-[1120px] px-5 pt-4 pb-20 duration-500 sm:px-8 lg:pt-8">
-      <PageHeader className="flex flex-wrap items-center gap-x-6 gap-y-3">
-        <PageTitle>People and attendance</PageTitle>
+      <PageHeader className="flex flex-wrap items-center justify-between gap-4">
+        <PageTitle>People</PageTitle>
+        <div className="flex items-center gap-2">
+          <HeaderTools />
+        </div>
       </PageHeader>
       <MyClockIfEmployee />
       <Roster />
