@@ -202,8 +202,6 @@ function Body({ p }: { p: Data }) {
                     x.kennels.length && `Kennel: ${x.kennels.join(", ")}`,
                     x.addOns.length &&
                       `Add-ons: ${x.addOns.map((a) => `${a.name} (${rs(a.rupees)})`).join(", ")}`,
-                    x.belongings.length &&
-                      `Came with: ${x.belongings.join(", ")}`,
                     x.cameAt && `Checked in ${x.cameAt}`,
                     x.leftAt && `Checked out ${x.leftAt}`,
                     x.notes && `Note: ${x.notes}`,
@@ -217,6 +215,7 @@ function Body({ p }: { p: Data }) {
                         {line}
                       </p>
                     ))}
+                  <Desk x={x} />
                 </li>
               ))}
             </ul>
@@ -508,6 +507,111 @@ function PetCard({ x, lit }: { x: Pet; lit: boolean }) {
         </div>
       )}
     </section>
+  );
+}
+
+const CONDITION: Record<string, string> = {
+  good: "Good",
+  fair: "Fair",
+  poor: "Poor",
+};
+
+/** What the desk saved for a stay: photos, belongings, the doctor's report. */
+function Desk({ x }: { x: Data["visits"][number] }) {
+  if (!x.photos.length && !x.belongings.length && !x.reports.length)
+    return null;
+  const gone = x.status === "checked_out";
+  return (
+    <div className="mt-3 grid gap-3 border-t border-white/10 pt-3">
+      {x.photos.length > 0 && (
+        <div className="flex flex-wrap gap-2.5">
+          {x.photos.map((ph) => (
+            <figure key={ph.url} className="w-24">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={ph.url}
+                alt={`${ph.pet} at check-${ph.at}`}
+                draggable={false}
+                className="size-24 rounded-2xl border border-white/10 object-cover"
+              />
+              <figcaption className="mt-1 truncate text-[11.5px] text-ink-soft">
+                {ph.pet}, check-{ph.at}
+              </figcaption>
+            </figure>
+          ))}
+        </div>
+      )}
+      {x.belongings.length > 0 && (
+        <div>
+          <p className="text-[11.5px] text-ink-soft">
+            Came with
+            {x.returnedBy ? `, all handed back by ${x.returnedBy}` : ""}
+          </p>
+          <div className="mt-1.5 flex flex-wrap gap-1.5">
+            {x.belongings.map((b) => (
+              <span
+                key={b.name}
+                className={cn(
+                  "inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[12.5px] leading-none",
+                  b.back
+                    ? "bg-lawn/14 text-lawn"
+                    : gone
+                      ? "bg-terracotta/14 text-terracotta"
+                      : "bg-white/[0.07] text-ink",
+                )}
+              >
+                {b.name}
+                {b.back ? ", returned" : gone ? ", not returned" : ""}
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
+      {x.reports.map((r) => (
+        <div key={r.id} className="rounded-xl bg-white/[0.045] px-3.5 py-3">
+          <p className="flex items-baseline justify-between gap-3">
+            <span className="text-[14px] font-semibold text-ink">
+              Medical report, {r.pet}
+            </span>
+            <span
+              className={cn(
+                "shrink-0 text-[12.5px]",
+                r.signedAt ? "text-lawn" : "text-sunflower",
+              )}
+            >
+              {r.signedAt ? "Signed" : "Not signed yet"}
+            </span>
+          </p>
+          <dl className="mt-2 grid grid-cols-2 gap-x-4 gap-y-2 sm:grid-cols-3">
+            <Fact label="Weight">
+              {r.weightKg ? `${r.weightKg} kg` : undefined}
+            </Fact>
+            <Fact label="Temperature">{r.temperature}</Fact>
+            <Fact label="Condition">
+              {r.condition ? CONDITION[r.condition] : undefined}
+            </Fact>
+          </dl>
+          <dl className="mt-2 grid gap-2">
+            <Fact label="Findings">{r.findings}</Fact>
+            <Fact label="Treatment given">{r.treatment}</Fact>
+            <Fact label="Advice for home">{r.advice}</Fact>
+          </dl>
+          <p className="mt-2 text-[12.5px] text-ink-soft">
+            {r.signedAt
+              ? `Signed digitally by ${r.signedBy}, ${new Date(
+                  r.signedAt,
+                ).toLocaleString("en-IN", {
+                  day: "numeric",
+                  month: "short",
+                  year: "numeric",
+                  hour: "numeric",
+                  minute: "2-digit",
+                })}`
+              : `Written by ${r.writtenBy}`}
+          </p>
+        </div>
+      ))}
+    </div>
   );
 }
 

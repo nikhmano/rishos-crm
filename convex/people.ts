@@ -150,8 +150,7 @@ export async function everyone(ctx: QueryCtx, today: string) {
   const numOf = (code?: string) =>
     code ? Number(code.replace(/\D/g, "")) : Infinity;
   converted.sort(
-    (a, b) =>
-      numOf(a.code) - numOf(b.code) || b.date.localeCompare(a.date),
+    (a, b) => numOf(a.code) - numOf(b.code) || b.date.localeCompare(a.date),
   );
   not.sort((a, b) => b.date.localeCompare(a.date));
   return { converted, not };
@@ -278,12 +277,14 @@ export const profile = query({
       return null;
     };
 
-    const rows = (cid
+    const rows = cid
       ? await ctx.db
           .query("pets")
-          .withIndex("by_customer", (q) => q.eq("customerId", cid).eq("archived", false))
+          .withIndex("by_customer", (q) =>
+            q.eq("customerId", cid).eq("archived", false),
+          )
           .take(50)
-      : []);
+      : [];
     const pets = await Promise.all(
       rows.map(async (p) => ({
         id: p._id as string,
@@ -315,12 +316,12 @@ export const profile = query({
     );
     const span = (from: string, to: string) => Math.max(1, diffDays(from, to));
     const stays = (
-      (cid
-      ? await ctx.db
-          .query("bookings")
-          .withIndex("by_customer", (q) => q.eq("customerId", cid))
-          .take(500)
-      : [])
+      cid
+        ? await ctx.db
+            .query("bookings")
+            .withIndex("by_customer", (q) => q.eq("customerId", cid))
+            .take(500)
+        : []
     )
       .filter((b) => b.status !== "cancelled")
       .sort((a, b) => b.checkIn.localeCompare(a.checkIn));
@@ -330,12 +331,12 @@ export const profile = query({
 
     // Every payment of theirs: against a stay, or straight to the customer.
     const money = new Map<string, Doc<"payments">>();
-    for (const pay of (cid
+    for (const pay of cid
       ? await ctx.db
           .query("payments")
           .withIndex("by_customer", (q) => q.eq("customerId", cid))
           .take(500)
-      : []))
+      : [])
       money.set(pay._id, pay);
     const paidOn = new Map<string, number>();
     for (const b of stays) {
@@ -349,32 +350,63 @@ export const profile = query({
         rows.reduce((n, pay) => n + pay.amountPaise, 0),
       );
     }
-    const refunds = (cid
+    const refunds = cid
       ? await ctx.db
           .query("refunds")
           .withIndex("by_customer", (q) => q.eq("customerId", cid))
           .take(100)
-      : []);
-    const invoices = (cid
+      : [];
+    const invoices = cid
       ? await ctx.db
           .query("invoices")
           .withIndex("by_customer", (q) => q.eq("customerId", cid))
           .take(200)
-      : []);
-    const packs = (cid
+      : [];
+    const packs = cid
       ? await ctx.db
           .query("packSales")
           .withIndex("by_customer", (q) => q.eq("customerId", cid))
           .take(100)
-      : []);
+      : [];
 
     const time = (ms?: number) =>
       ms === undefined
         ? undefined
         : new Date(ms + 5.5 * 36e5).toISOString().slice(11, 16);
-    const visits = stays.map((b) => {
+    const visits = [];
+    for (const b of stays) {
       const paid = paidOn.get(b._id) ?? 0;
-      return {
+      // What the desk saved at check-in and check-out.
+      const photos = [];
+      for (const k of b.pics ?? []) {
+        const url = await ctx.storage.getUrl(k.photoId);
+        if (url)
+          photos.push({
+            url,
+            at: k.at,
+            pet: petName.get(k.petId) ?? "a pet",
+            by: k.by,
+          });
+      }
+      const reports = (
+        await ctx.db
+          .query("medicalReports")
+          .withIndex("by_booking", (q) => q.eq("bookingId", b._id))
+          .take(20)
+      ).map((r) => ({
+        id: r._id as string,
+        pet: petName.get(r.petId) ?? "a pet",
+        weightKg: r.weightKg,
+        temperature: r.temperature,
+        condition: r.condition,
+        findings: r.findings,
+        treatment: r.treatment,
+        advice: r.advice,
+        writtenBy: r.writtenByName,
+        signedBy: r.signedByName,
+        signedAt: r.signedAt,
+      }));
+      visits.push({
         id: b._id as string,
         from: b.checkIn,
         to: b.checkOut,
@@ -400,12 +432,18 @@ export const profile = query({
           name: e.name,
           rupees: e.amountPaise / 100,
         })),
-        belongings: (b.belongings ?? []).map((x) => x.name),
+        belongings: (b.belongings ?? []).map((x) => ({
+          name: x.name,
+          back: !!x.back,
+        })),
+        returnedBy: b.belongingsBack?.by,
+        photos,
+        reports,
         cameAt: time(b.checkedInAt),
         leftAt: time(b.checkedOutAt),
         notes: b.notes,
-      };
-    });
+      });
+    }
 
     // What they asked before they booked: every lead from this number.
     const asks = (
