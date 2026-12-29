@@ -32,7 +32,6 @@ import { useMe } from "./me";
 
 import { MonthReport } from "./month-report";
 import { ParentMix } from "./parent-mix";
-import { VisitApprovals } from "./visit-approvals";
 import { RequestsWaiting } from "./requests/waiting";
 import { Scribble } from "./scribble";
 import { HeaderTools } from "./header-tools";
@@ -143,7 +142,6 @@ export function Home() {
               />
               <div className="lg:flex-1" />
               <RequestsWaiting className="mt-14 max-w-[680px] sm:mt-20" />
-              <VisitApprovals className="mt-14 max-w-[680px] sm:mt-20" />
             </div>
             <Today date={date} spaced />
           </>
