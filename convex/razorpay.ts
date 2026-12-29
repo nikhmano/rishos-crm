@@ -310,7 +310,9 @@ export const create = internalAction({
     try {
       let razorpayId: string;
       let url: string;
-      if (r.kind === "qr" && test) {
+      // The QR code is a payment link: scanning it opens Razorpay's page,
+      // where the parent pays by UPI or card.
+      if (r.kind === "qr") {
         const pl = await rzp<PaymentLink>("payment_links/", {
           method: "POST",
           body: {
@@ -328,22 +330,6 @@ export const create = internalAction({
         });
         razorpayId = pl.id;
         url = pl.short_url;
-      } else if (r.kind === "qr") {
-        const qr = await rzp<QrCode>("payments/qr_codes", {
-          method: "POST",
-          body: {
-            type: "upi_qr",
-            name: "Risho's Paw Lounge",
-            usage: "single_use",
-            fixed_amount: true,
-            payment_amount: r.amountPaise,
-            description: forWhat(r.pets, r.items),
-            close_by: Math.floor(r.expiresAt / 1000),
-            notes,
-          },
-        });
-        razorpayId = qr.id;
-        url = qr.image_url;
       } else {
         const sentTo = r.sentTo!;
         const pl = await rzp<PaymentLink>("payment_links/", {

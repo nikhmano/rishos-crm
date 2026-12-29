@@ -4,7 +4,7 @@ import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
-import { Banknote, QrCode, Search, Send } from "lucide-react";
+import { Banknote, QrCode, Search } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
@@ -155,8 +155,8 @@ function StayPayment({
   // Paid in cash or some other way: note it down instead of asking Razorpay.
   const [manual, setManual] = useState(way === "record");
   const [requestId, setRequestId] = useState<Id<"payRequests"> | undefined>();
-  const [method, setMethod] = useState<Method | "credit">("upi");
-  const [transId, setTransId] = useState("");
+  const [method, setMethod] = useState<Method | "credit">("cash");
+  const [transId] = useState("");
   const [paidOn, setPaidOn] = useState(today);
   const [dayOpen, setDayOpen] = useState(false);
   const [note, setNote] = useState("");
@@ -445,23 +445,6 @@ function StayPayment({
             <>
               <div>
                 <p className="mb-2.5 text-[13px] font-semibold text-ink">
-                  Paid by
-                </p>
-                <MethodChoice
-                  value={method}
-                  onChange={setMethod}
-                  creditPaise={credit ?? 0}
-                />
-              </div>
-
-              <TransIdField
-                method={method}
-                value={transId}
-                onChange={setTransId}
-              />
-
-              <div>
-                <p className="mb-2.5 text-[13px] font-semibold text-ink">
                   Paid on
                 </p>
                 <Popover open={dayOpen} onOpenChange={setDayOpen}>
@@ -561,88 +544,43 @@ function StayPayment({
           >
             Done
           </button>
-        ) : afterBooking && chosen ? (
-          <div className="grid gap-2">
-            <div className="grid grid-cols-3 gap-2">
-              <button
-                type="button"
-                disabled={!ready || saving}
-                onClick={() => void ask("qr")}
-                className={cn(
-                  outline,
-                  "h-14 flex-col gap-1 rounded-xl text-[13.5px]",
-                )}
-              >
-                <QrCode className="size-5" />
-                UPI QR
-              </button>
-              <button
-                type="button"
-                disabled={!ready || saving}
-                onClick={() => void ask("link")}
-                className={cn(
-                  outline,
-                  "h-14 flex-col gap-1 rounded-xl text-[13.5px]",
-                )}
-              >
-                <Send className="size-5" />
-                Payment link
-              </button>
-              <button
-                type="button"
-                disabled={!ready || saving}
-                onClick={() => {
-                  setMethod("cash");
-                  setManual(true);
-                }}
-                className={cn(
-                  outline,
-                  "h-14 flex-col gap-1 rounded-xl text-[13.5px]",
-                )}
-              >
-                <Banknote className="size-5" />
-                Cash
-              </button>
-            </div>
-          </div>
         ) : (
           <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={chosen ? () => setManual(true) : onDone}
-              className={cn(quiet, "mr-auto px-2.5 whitespace-nowrap")}
-            >
-              {chosen ? "Paid another way" : "Cancel"}
-            </button>
+            {!chosen && (
+              <button
+                type="button"
+                onClick={onDone}
+                className={cn(quiet, "mr-auto px-2.5")}
+              >
+                Cancel
+              </button>
+            )}
             {chosen && (
               <>
-                {way !== "link" && (
-                  <button
-                    type="button"
-                    disabled={!ready || saving}
-                    onClick={() => void ask("qr")}
-                    className={cn(
-                      way === "qr"
-                        ? primary
-                        : cn(outline, "h-10 rounded-xl px-3.5 text-[14px]"),
-                      "whitespace-nowrap",
-                    )}
-                  >
-                    <QrCode className="size-4" />
-                    UPI QR code
-                  </button>
-                )}
-                {way !== "qr" && (
-                  <button
-                    type="button"
-                    disabled={!ready || saving}
-                    onClick={() => void ask("link")}
-                    className={cn(primary, "whitespace-nowrap")}
-                  >
-                    <Send className="size-4" />
-                    Send payment link
-                  </button>
-                )}
+                <button
+                  type="button"
+                  disabled={!ready || saving}
+                  onClick={() => {
+                    setMethod("cash");
+                    setManual(true);
+                  }}
+                  className={cn(
+                    outline,
+                    "h-10 flex-1 rounded-xl px-3.5 text-[14px] whitespace-nowrap",
+                  )}
+                >
+                  <Banknote className="size-4" />
+                  Cash
+                </button>
+                <button
+                  type="button"
+                  disabled={!ready || saving}
+                  onClick={() => void ask("qr")}
+                  className={cn(primary, "flex-1 whitespace-nowrap")}
+                >
+                  <QrCode className="size-4" />
+                  Show QR code
+                </button>
               </>
             )}
           </div>

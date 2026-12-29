@@ -215,7 +215,7 @@ export function PayRequest({
             <span className="relative size-2 rounded-full bg-sunflower" />
           </span>
           {r.kind === "qr"
-            ? "Waiting for them to scan and pay"
+            ? "Scan to pay by UPI or card"
             : "Waiting for them to pay"}
         </p>
         <p className="mt-1 text-[12.5px] text-ink-soft/80">
