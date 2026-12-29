@@ -962,8 +962,13 @@ export default defineSchema({
     token: v.string(),
     bookingId: v.id("bookings"),
     petId: v.id("pets"),
-    at: v.union(v.literal("in"), v.literal("out")),
+    // A desk photo says check-in or check-out; a schedule photo names its
+    // slot and day, and ticks that slot once the photo is in.
+    at: v.optional(v.union(v.literal("in"), v.literal("out"))),
+    task: v.optional(v.string()),
+    date: v.optional(v.string()),
     by: v.string(),
+    byId: v.optional(v.string()),
     expiresAt: v.number(),
     usedAt: v.optional(v.number()),
   }).index("by_token", ["token"]),

@@ -4,6 +4,9 @@ import type { MutationCtx, QueryCtx } from "./_generated/server";
 import type { Id } from "./_generated/dataModel";
 import { requireStaff } from "./lib/auth";
 import { todayIst } from "./lib/dates";
+import { SCHEDULE, mediaOf } from "./lib/schedule";
+import { mediaValidator } from "./schema";
+import { tickWithPhoto } from "./checks";
 import { boardSizeFromKg, extrasQuote, priceItem } from "./lib/prices";
 import { settledOnStay } from "./lib/stayMoney";
 
@@ -218,7 +221,9 @@ export const addExtra = mutation({
         0,
       ).lines[0];
     } catch (err) {
-      throw new ConvexError(err instanceof Error ? err.message : "Can't add that.");
+      throw new ConvexError(
+        err instanceof Error ? err.message : "Can't add that.",
+      );
     }
     if ((b.extras ?? []).length >= 60)
       throw new ConvexError("That's a lot of add-ons on one stay.");
@@ -362,6 +367,36 @@ export const newSnap = mutation({
   },
 });
 
+/** The same ticket, for a schedule slot that needs a photo before its tick. */
+export const newSlotSnap = mutation({
+  args: {
+    bookingId: v.id("bookings"),
+    petId: v.id("pets"),
+    date: v.string(),
+    task: v.string(),
+  },
+  handler: async (ctx, { bookingId, petId, date, task }) => {
+    const me = await requireStaff(ctx);
+    const b = await stayOf(ctx, bookingId);
+    if (!b.petIds.includes(petId))
+      throw new ConvexError("That pet isn't on this stay.");
+    if (!mediaOf(task))
+      throw new ConvexError("That slot doesn't take a photo.");
+    const token = (crypto.randomUUID() + crypto.randomUUID()).replace(/-/g, "");
+    await ctx.db.insert("snaps", {
+      token,
+      bookingId,
+      petId,
+      task,
+      date,
+      by: me.name,
+      byId: me.id,
+      expiresAt: Date.now() + SNAP_MINUTES * 60_000,
+    });
+    return token;
+  },
+});
+
 async function liveSnap(ctx: QueryCtx | MutationCtx, token: string) {
   if (!/^[a-f0-9]{64}$/.test(token)) return null;
   const snap = await ctx.db
@@ -379,7 +414,12 @@ export const snap = query({
     const s = await liveSnap(ctx, token);
     if (!s) return null;
     const pet = await ctx.db.get("pets", s.petId);
-    return { pet: pet?.name ?? "the pet", at: s.at };
+    return {
+      pet: pet?.name ?? "the pet",
+      kind: (s.task && mediaOf(s.task)) || ("photo" as const),
+      at: s.at ?? null,
+      slot: SCHEDULE.find((t) => t.key === s.task)?.title ?? null,
+    };
   },
 });
 
@@ -395,12 +435,35 @@ export const snapUploadUrl = mutation({
 
 /** Saves the phone's photo on the stay and spends the ticket. */
 export const snapSave = mutation({
-  args: { token: v.string(), photoId: v.id("_storage") },
-  handler: async (ctx, { token, photoId }) => {
+  args: {
+    token: v.string(),
+    photoId: v.id("_storage"),
+    // A schedule slot sends the whole file's details, photo or video.
+    media: v.optional(mediaValidator),
+  },
+  handler: async (ctx, { token, photoId, media }) => {
     const s = await liveSnap(ctx, token);
     if (!s) {
       await ctx.storage.delete(photoId);
       throw new ConvexError("This code has expired. Scan a new one.");
+    }
+    if (s.task && s.date) {
+      // A schedule slot: off to the parent's app, and the slot is ticked.
+      if (!media || media.storageId !== photoId)
+        throw new ConvexError("That didn't upload. Try again.");
+      await tickWithPhoto(
+        ctx,
+        { id: s.byId ?? s.by, name: s.by },
+        {
+          bookingId: s.bookingId,
+          petId: s.petId,
+          date: s.date,
+          task: s.task,
+        },
+        media,
+      );
+      await ctx.db.patch("snaps", s._id, { usedAt: Date.now() });
+      return;
     }
     const meta = await ctx.db.system.get("_storage", photoId);
     if (!meta) throw new ConvexError("The photo didn't upload. Try again.");
@@ -408,15 +471,16 @@ export const snapSave = mutation({
       await ctx.storage.delete(photoId);
       throw new ConvexError("That file isn't a photo we can keep.");
     }
+    const at = s.at ?? "in";
     const b = await ctx.db.get("bookings", s.bookingId);
     if (!b) throw new ConvexError("That stay is gone.");
     const same = (k: { petId: Id<"pets">; at: "in" | "out" }) =>
-      k.petId === s.petId && k.at === s.at;
+      k.petId === s.petId && k.at === at;
     const old = (b.pics ?? []).filter(same);
     await ctx.db.patch("bookings", b._id, {
       pics: [
         ...(b.pics ?? []).filter((k) => !same(k)),
-        { petId: s.petId, at: s.at, photoId, by: s.by },
+        { petId: s.petId, at, photoId, by: s.by },
       ],
     });
     for (const k of old) await ctx.storage.delete(k.photoId);

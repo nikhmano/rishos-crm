@@ -5,6 +5,7 @@ import { useMutation, useQuery } from "convex/react";
 import { Camera, Check } from "lucide-react";
 import { api } from "@/convex/_generated/api";
 import { errorText } from "@/lib/convex-error";
+import { kindOf, prepare } from "@/lib/media";
 import { shrinkPhoto } from "@/lib/media/photo";
 
 /** The phone's side of the desk QR code: open the camera, take one photo. */
@@ -18,18 +19,28 @@ export function Snap({ token }: { token: string }) {
 
   async function send(file: File | undefined) {
     if (!file) return;
+    if (info?.slot && kindOf(file) !== info.kind)
+      return setError(`This needs a ${info.kind}.`);
     setState("busy");
     setError("");
     try {
-      const { blob } = await shrinkPhoto(file);
-      const res = await fetch(await uploadUrl({ token }), {
-        method: "POST",
-        headers: { "Content-Type": blob.type },
-        body: blob,
-      });
-      if (!res.ok) throw new Error("The photo didn't upload. Try again.");
-      const { storageId } = await res.json();
-      await save({ token, photoId: storageId });
+      if (info?.slot) {
+        // A schedule slot: photo or video, sent whole to the parent's app.
+        const media = await prepare(file, info.kind, {
+          uploadUrl: () => uploadUrl({ token }),
+        });
+        await save({ token, photoId: media.storageId, media });
+      } else {
+        const { blob } = await shrinkPhoto(file);
+        const res = await fetch(await uploadUrl({ token }), {
+          method: "POST",
+          headers: { "Content-Type": blob.type },
+          body: blob,
+        });
+        if (!res.ok) throw new Error("The photo didn't upload. Try again.");
+        const { storageId } = await res.json();
+        await save({ token, photoId: storageId });
+      }
       setState("done");
     } catch (err) {
       setError(errorText(err));
@@ -45,10 +56,12 @@ export function Snap({ token }: { token: string }) {
             <Check className="size-8" strokeWidth={2.5} />
           </span>
           <p className="mt-5 font-heading text-[24px] font-semibold">
-            Photo sent
+            {info?.kind === "video" ? "Video sent" : "Photo sent"}
           </p>
           <p className="mt-1.5 text-[15px] text-ink-soft">
-            It is on the computer now. You can close this page.
+            {info?.slot
+              ? "It went to the parent and the slot is ticked. You can close this page."
+              : "It is on the computer now. You can close this page."}
           </p>
         </div>
       ) : info === undefined ? (
@@ -65,15 +78,22 @@ export function Snap({ token }: { token: string }) {
       ) : (
         <div className="w-full max-w-sm">
           <p className="font-hand text-[26px] leading-none text-sunflower">
-            {info.at === "in" ? "checking in" : "going home"}
+            {info.slot
+              ? info.slot.toLowerCase()
+              : info.at === "in"
+                ? "checking in"
+                : "going home"}
           </p>
           <p className="mt-2 font-heading text-[28px] leading-tight font-semibold">
-            Take {info.pet}&apos;s photo
+            {info.kind === "video"
+              ? "Record a short video of"
+              : "Take a photo of"}{" "}
+            {info.pet}
           </p>
           <input
             ref={input}
             type="file"
-            accept="image/*"
+            accept={info.kind === "video" ? "video/*" : "image/*"}
             capture="environment"
             className="hidden"
             onChange={(e) => void send(e.target.files?.[0])}

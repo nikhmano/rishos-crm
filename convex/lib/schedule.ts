@@ -31,7 +31,7 @@ export const SCHEDULE = [
     at: 480,
     title: "Breakfast + meds",
     detail: "Breakfast and morning meds",
-    media: "video",
+    media: "photo",
   },
   {
     key: "play_am",
@@ -68,7 +68,7 @@ export const SCHEDULE = [
     at: 1080,
     title: "Dinner + meds",
     detail: "Dinner and evening meds (log it)",
-    media: "video",
+    media: "photo",
   },
   {
     key: "clean_pm",

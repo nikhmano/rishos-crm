@@ -154,6 +154,9 @@ export function NewBooking({
     "pay" | "amount" | "percent" | "auto" | null
   >(null);
   const [saving, setSaving] = useState(false);
+  // What went wrong or changed, said inside the form: a toast would sit
+  // behind it where nobody sees it.
+  const [said, setSaid] = useState<{ text: string; bad: boolean } | null>(null);
   // After Book: a tick draws itself over the form, then the panel closes.
   const [booked, setBooked] = useState<string | null>(null);
   // Two pages: the details, then the price. Next goes from one to the other.
@@ -539,6 +542,7 @@ export function NewBooking({
       return;
     }
     setSaving(true);
+    setSaid(null);
     try {
       const id = await save({
         owner: owner ? { customerId: owner._id } : { name, phone },
@@ -599,7 +603,7 @@ export function NewBooking({
       setBooked(`${joinNames(pets.map((p) => p.name))}, ${stayText()}`);
       setPaying(id);
     } catch (err) {
-      toast.error(errorText(err));
+      setSaid({ text: errorText(err), bad: true });
     } finally {
       setSaving(false);
     }
@@ -2270,9 +2274,10 @@ export function NewBooking({
                                                   setPartOn(false);
                                                   setPart("");
                                                   setShown(null);
-                                                  toast(
-                                                    "Nothing paid now, so it's Pay at pickup.",
-                                                  );
+                                                  setSaid({
+                                                    text: "Nothing paid now, so it's Pay at pickup.",
+                                                    bad: false,
+                                                  });
                                                   return;
                                                 }
                                                 // Paying it all now is just Full
@@ -2286,9 +2291,10 @@ export function NewBooking({
                                                   setPartOn(false);
                                                   setPart("");
                                                   setShown(null);
-                                                  toast(
-                                                    "That's the whole amount, so it's Full payment.",
-                                                  );
+                                                  setSaid({
+                                                    text: "That's the whole amount, so it's Full payment.",
+                                                    bad: false,
+                                                  });
                                                   return;
                                                 }
                                                 setPart(now);
@@ -2406,6 +2412,26 @@ export function NewBooking({
           </div>
         </div>
 
+        {said && (
+          <p
+            role={said.bad ? "alert" : "status"}
+            className={cn(
+              "flex items-start gap-3 border-t px-6 py-3 text-[14px] leading-snug font-medium",
+              said.bad
+                ? "border-terracotta/40 bg-terracotta/12 text-terracotta"
+                : "border-sunflower/30 bg-sunflower/10 text-sunflower",
+            )}
+          >
+            <span className="min-w-0 flex-1">{said.text}</span>
+            <button
+              type="button"
+              onClick={() => setSaid(null)}
+              className="shrink-0 cursor-pointer text-[13px] underline-offset-[3px] hover:underline"
+            >
+              OK
+            </button>
+          </p>
+        )}
         <div className="flex items-center gap-3 border-t border-line px-6 py-4">
           {/* The booking so far, in one line: it fills in as you go. */}
           <p className="min-w-0 flex-1 truncate text-[13.5px] text-ink-soft">
