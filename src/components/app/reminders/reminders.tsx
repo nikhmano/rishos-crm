@@ -706,8 +706,8 @@ function Card({
       </AnimatePresence>
       <div
         className={cn(
-          "cursor-grab touch-none rounded-2xl border bg-white/[0.07] p-3 select-none",
-          late ? "border-terracotta/40" : "border-white/10",
+          // Late shows in the date, not as a red box round the whole card.
+          "group/card cursor-grab touch-none rounded-2xl border border-white/10 bg-white/[0.06] p-3.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.07)] select-none",
           shut && "opacity-70",
         )}
       >
@@ -715,11 +715,11 @@ function Card({
           <span
             aria-hidden
             className={cn(
-              "grid size-6 shrink-0 place-items-center rounded-full",
+              "grid size-7 shrink-0 place-items-center rounded-full",
               kind.tone,
             )}
           >
-            <Icon className="size-3" />
+            <Icon className="size-3.5" />
           </span>
           <span className="min-w-0 truncate text-[12px] font-medium text-ink-soft">
             {r.custom
@@ -732,12 +732,12 @@ function Card({
           </span>
           <span
             className={cn(
-              "ml-auto shrink-0 -rotate-2 font-hand text-[18px] leading-none whitespace-nowrap",
+              "ml-auto shrink-0 rounded-full px-2 py-1 text-[12px] leading-none font-medium whitespace-nowrap tabular-nums",
               late
-                ? "text-terracotta"
+                ? "bg-terracotta/14 text-terracotta"
                 : r.date === today
-                  ? "text-sunflower"
-                  : "text-ink-soft",
+                  ? "bg-sunflower/14 text-sunflower"
+                  : "bg-white/[0.07] text-ink-soft",
             )}
           >
             {r.date === today
@@ -747,10 +747,10 @@ function Card({
                 : dayMonth(r.date)}
           </span>
         </div>
-        <div className="mt-2 flex items-center gap-1">
+        <div className="mt-2.5 flex items-center gap-1">
           <p
             className={cn(
-              "min-w-0 flex-1 truncate font-heading text-[16.5px] leading-tight font-semibold tracking-[-0.01em] text-ink",
+              "min-w-0 flex-1 truncate font-heading text-[17px] leading-tight font-semibold tracking-[-0.01em] text-ink",
               r.stage === "done" &&
                 !wish &&
                 "line-through decoration-ink-soft/50",
@@ -768,13 +768,22 @@ function Card({
             onClick={onDelete}
             aria-label="Delete reminder"
             title="Delete reminder"
-            className="-mr-1.5 grid size-7 shrink-0 cursor-pointer place-items-center rounded-lg text-ink-soft/60 hover:bg-surface-2 hover:text-terracotta"
+            className="-mr-1.5 grid size-7 shrink-0 cursor-pointer place-items-center rounded-lg text-ink-soft/60 opacity-0 transition-opacity group-hover/card:opacity-100 hover:text-terracotta focus-visible:opacity-100 max-md:opacity-100"
           >
             <Trash2 className="size-3.5" />
           </button>
         </div>
         {(r.custom || r.kind === "birthday") && r.owner && (
-          <p className="mt-1 text-[13.5px] leading-snug text-ink">{r.title}</p>
+          <p
+            className={cn(
+              "mt-1 leading-snug",
+              r.kind === "birthday" && !r.custom
+                ? "font-hand text-[21px] leading-none text-sunflower"
+                : "text-[13.5px] text-ink",
+            )}
+          >
+            {r.title}
+          </p>
         )}
         {r.custom && r.note && (
           <p className="mt-1 line-clamp-3 text-[12.5px] leading-snug text-ink-soft">

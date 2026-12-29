@@ -34,6 +34,8 @@ export function convexTokenFor(member: StaffMember, nowS: number): string {
     sub: member.id,
     name: member.name,
     access: member.access,
+    // Job title. Only used to tell a doctor from the rest of the team.
+    role: member.role,
     iat: nowS,
     exp: nowS + LIFETIME_S,
   });

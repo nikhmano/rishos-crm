@@ -289,10 +289,25 @@ export default defineSchema({
           name: v.string(),
           photoId: v.optional(v.id("_storage")),
           addedBy: v.string(),
+          // Ticked at check-out once it has gone home.
+          back: v.optional(v.boolean()),
         }),
       ),
     ),
     checkedInBy: v.optional(v.string()),
+    // A photo of each pet as it arrives and as it leaves, taken at the desk.
+    pics: v.optional(
+      v.array(
+        v.object({
+          petId: v.id("pets"),
+          at: v.union(v.literal("in"), v.literal("out")),
+          photoId: v.id("_storage"),
+          by: v.string(),
+        }),
+      ),
+    ),
+    // Ticked at check-out: everything the pet came with went home again.
+    belongingsBack: v.optional(v.object({ at: v.number(), by: v.string() })),
     // The 45-minute "settled in" photo: sent, or skipped with Not now.
     settleDone: v.optional(v.boolean()),
     checkedOutAt: v.optional(v.number()),
@@ -940,6 +955,38 @@ export default defineSchema({
     .index("by_status", ["status", "from"])
     .index("by_staff", ["staffId", "from"])
     .index("by_from", ["from"]),
+
+  // A short-lived ticket behind the QR code at the desk: scanning it lets a
+  // phone take one photo of one pet for one stay, with no sign-in.
+  snaps: defineTable({
+    token: v.string(),
+    bookingId: v.id("bookings"),
+    petId: v.id("pets"),
+    at: v.union(v.literal("in"), v.literal("out")),
+    by: v.string(),
+    expiresAt: v.number(),
+    usedAt: v.optional(v.number()),
+  }).index("by_token", ["token"]),
+
+  // The doctor's report for one pet on one stay. Only a doctor writes and
+  // signs it; once signed it is locked.
+  medicalReports: defineTable({
+    bookingId: v.id("bookings"),
+    petId: v.id("pets"),
+    weightKg: v.optional(v.number()),
+    temperature: v.optional(v.string()),
+    condition: v.optional(
+      v.union(v.literal("good"), v.literal("fair"), v.literal("poor")),
+    ),
+    findings: v.optional(v.string()),
+    treatment: v.optional(v.string()),
+    advice: v.optional(v.string()),
+    writtenBy: v.string(),
+    writtenByName: v.string(),
+    signedBy: v.optional(v.string()),
+    signedByName: v.optional(v.string()),
+    signedAt: v.optional(v.number()),
+  }).index("by_booking", ["bookingId"]),
 
   sheets: defineTable({
     bookingId: v.id("bookings"),

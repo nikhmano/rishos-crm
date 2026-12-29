@@ -1,20 +1,12 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { useMutation, useQuery } from "convex/react";
+import { useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
-import { Cat, Dog, DoorOpen, Phone, Warehouse } from "lucide-react";
-import { toast } from "sonner";
+import { Cat, Dog, Warehouse } from "lucide-react";
 import { api } from "@/convex/_generated/api";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Desk } from "./desk";
 import { HeaderTools } from "@/components/app/header-tools";
-import { errorText } from "@/lib/convex-error";
 import {
   addDays,
   dayMonth,
@@ -244,10 +236,8 @@ export function Checkouts() {
         )}
       </div>
 
-      <Sure
-        s={asking}
-        left={asking ? dueOf(asking) : undefined}
-        day={day}
+      <Desk
+        bookingId={asking?._id ?? null}
         coming={coming}
         onClose={() => setAsking(null)}
       />
@@ -276,60 +266,75 @@ function Card({
   // "yesterday" reads better small; a date keeps its capitals.
   const when = relativeDay(edge, day);
   const due = /\d/.test(when) ? when : when.toLowerCase();
+  const nights = stayLabel(s.checkIn, s.checkOut, s.service.unit)
+    .split(", ")
+    .at(-1);
   return (
-    <div className="flex h-full flex-col rounded-3xl border border-white/10 bg-white/[0.05] p-5 shadow-[inset_0_1px_0_rgba(255,255,255,0.07)] backdrop-blur-xl">
-      <p className="font-heading text-[20px] leading-tight font-semibold tracking-[-0.015em] text-ink">
-        {s.customer.name}
-      </p>
-      {s.customer.phone && (
-        <p className="mt-1 flex items-center gap-1.5 text-[13px] text-ink-soft tabular-nums">
-          <Phone className="size-3.5" strokeWidth={1.75} />
-          {formatPhone(s.customer.phone)}
-        </p>
-      )}
+    <div className="flex h-full flex-col rounded-3xl border border-white/10 bg-white/[0.05] p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.07)] backdrop-blur-xl">
+      <div className="flex items-start justify-between gap-3 px-1">
+        <div className="min-w-0">
+          <p className="truncate font-heading text-[19px] leading-tight font-semibold tracking-[-0.015em] text-ink">
+            {s.customer.name}
+          </p>
+          {s.customer.phone && (
+            <p className="mt-0.5 text-[13px] text-ink-soft tabular-nums">
+              {formatPhone(s.customer.phone)}
+            </p>
+          )}
+        </div>
+        {lateBy > 0 && (
+          <span className="shrink-0 -rotate-2 pt-0.5 font-hand text-[20px] leading-none whitespace-nowrap text-terracotta">
+            due {due}
+          </span>
+        )}
+      </div>
 
       <ul className="mt-3.5 grid gap-1.5">
         {s.pets.map((p) => {
           const Kind = p.species === "cat" ? Cat : Dog;
           return (
-            <li key={p._id} className="flex items-center gap-2 text-[14.5px]">
-              <Kind
-                className="size-4 shrink-0 text-sunflower"
-                strokeWidth={1.75}
-              />
-              <span className="font-medium text-ink">{p.name}</span>
+            <li
+              key={p._id}
+              className="flex items-center gap-2.5 rounded-2xl bg-white/[0.045] px-3 py-2"
+            >
+              <span className="grid size-7 shrink-0 place-items-center rounded-full bg-sunflower/14 text-sunflower">
+                <Kind className="size-4" strokeWidth={1.75} />
+              </span>
+              <span className="min-w-0 flex-1 truncate text-[15px] font-semibold text-ink">
+                {p.name}
+              </span>
               {p.breed && (
-                <span className="truncate text-ink-soft">{p.breed}</span>
+                <span className="max-w-[45%] shrink-0 truncate rounded-full bg-white/[0.07] px-2 py-[3px] text-[12px] leading-none text-ink-soft">
+                  {p.breed}
+                </span>
               )}
             </li>
           );
         })}
       </ul>
 
-      <div className="mt-4 grid gap-1.5 border-t border-white/10 pt-3.5 text-[13.5px] text-ink-soft">
-        <p className="flex items-center gap-2">
-          <Warehouse className="size-4 shrink-0" strokeWidth={1.75} />
-          {kennels.length > 0 ? names(kennels) : "No kennel on record"}
-        </p>
-        <p className="flex items-center gap-2">
-          <DoorOpen className="size-4 shrink-0" strokeWidth={1.75} />
-          <span>
-            {arriving ? "Comes" : "Came"} {dayMonth(s.checkIn)}, leaves{" "}
-            <span className="font-medium text-ink">{dayMonth(s.checkOut)}</span>
-            ,{" "}
-            {stayLabel(s.checkIn, s.checkOut, s.service.unit)
-              .split(", ")
-              .at(-1)}
+      {/* The stay as a ticket: in on the left, out on the right. */}
+      <div className="mt-4 grid gap-2.5 px-1">
+        <p className="flex items-center gap-2 text-[15px] font-medium text-ink tabular-nums">
+          <span className={cn(arriving && "text-sunflower")}>
+            {dayMonth(s.checkIn)}
+          </span>
+          <span className="h-px min-w-4 flex-1 bg-white/15" />
+          <span className="text-[12px] font-normal whitespace-nowrap text-ink-soft">
+            {nights}
+          </span>
+          <span className="h-px min-w-4 flex-1 bg-white/15" />
+          <span className={cn(!arriving && "text-sunflower")}>
+            {dayMonth(s.checkOut)}
           </span>
         </p>
-        {lateBy > 0 && (
-          <p className="font-medium text-terracotta">
-            Was due {arriving ? "in" : "out"} {due}
-          </p>
-        )}
+        <p className="flex items-center gap-2 text-[13px] text-ink-soft">
+          <Warehouse className="size-3.5 shrink-0" strokeWidth={1.75} />
+          {kennels.length > 0 ? names(kennels) : "No kennel on record"}
+        </p>
       </div>
 
-      <div className="mt-auto flex items-center justify-between gap-3 pt-4">
+      <div className="mt-auto flex items-center justify-between gap-3 px-1 pt-4">
         <Owed left={left} />
         <button
           type="button"
@@ -361,72 +366,5 @@ function Owed({ left }: { left: number | null | undefined }) {
     >
       {left > 0 ? `${formatInr(left)} to pay` : "Paid in full"}
     </span>
-  );
-}
-
-/** One press, then one confirm. */
-function Sure({
-  s,
-  left,
-  day,
-  coming,
-  onClose,
-}: {
-  day: string;
-  coming: boolean;
-  s: Stay | null;
-  left: number | null | undefined;
-  onClose: () => void;
-}) {
-  const checkOut = useMutation(api.bookings.checkOut);
-  const checkIn = useMutation(api.bookings.checkIn);
-  const [busy, setBusy] = useState(false);
-  const who = s ? names(s.pets.map((p) => p.name)) : "";
-  return (
-    <Dialog open={!!s} onOpenChange={(v) => !v && onClose()}>
-      <DialogContent className="gap-0 rounded-2xl p-6 sm:max-w-md">
-        <DialogHeader className="mb-5">
-          <DialogTitle className="font-heading text-[20px] font-semibold text-ink">
-            {coming ? "Check in" : "Check out"} {who}?
-          </DialogTitle>
-          <DialogDescription className="text-[14px] text-ink-soft">
-            {coming && s && s.checkIn > day
-              ? `Booked from ${dayMonth(s.checkIn)}, coming early. `
-              : ""}
-            {coming ? "They will show as staying from now. " : ""}
-            {!coming && s && s.checkOut > day
-              ? `Booked till ${dayMonth(s.checkOut)}, leaving early. `
-              : ""}
-            {left ? `${formatInr(left)} is still to pay on this stay. ` : ""}
-            {coming ? "" : "This action can't be undone."}
-          </DialogDescription>
-        </DialogHeader>
-        <div className="flex justify-end gap-2">
-          <button type="button" onClick={onClose} className={button.quiet}>
-            Cancel
-          </button>
-          <button
-            type="button"
-            disabled={busy}
-            className={coming ? button.primary : button.go}
-            onClick={async () => {
-              if (!s) return;
-              setBusy(true);
-              try {
-                if (coming) await checkIn({ bookingId: s._id });
-                else await checkOut({ bookingId: s._id });
-                toast(`${who} checked ${coming ? "in" : "out"}`);
-                onClose();
-              } catch (err) {
-                toast.error(errorText(err));
-              }
-              setBusy(false);
-            }}
-          >
-            {coming ? "Check in" : "Check out"}
-          </button>
-        </div>
-      </DialogContent>
-    </Dialog>
   );
 }

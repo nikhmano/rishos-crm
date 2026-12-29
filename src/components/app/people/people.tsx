@@ -89,10 +89,10 @@ export function People() {
     return (p: Person) =>
       (kind === "any" || p.kinds.includes(kind)) &&
       (!typed ||
-      p.name.toLowerCase().includes(typed) ||
-      p.pets.some((n) => n.toLowerCase().includes(typed)) ||
-      (digits.length >= 3 && p.phone.includes(digits)) ||
-      (!!p.code && p.code.toLowerCase().includes(typed.replace(/\s/g, ""))));
+        p.name.toLowerCase().includes(typed) ||
+        p.pets.some((n) => n.toLowerCase().includes(typed)) ||
+        (digits.length >= 3 && p.phone.includes(digits)) ||
+        (!!p.code && p.code.toLowerCase().includes(typed.replace(/\s/g, ""))));
   }, [typed, kind]);
 
   // An AI answer picks people from both piles, in the AI's order.
@@ -293,32 +293,32 @@ export function People() {
             </p>
           )}
         </div>
-          <div className="flex shrink-0 items-center gap-2">
-            <Pills
-              label="Dogs or cats"
-              className="shrink-0"
-              value={kind}
-              onChange={(k) => {
-                setKind(k);
-                clearAi();
-              }}
-              options={[
-                { value: "any", label: "Both" },
-                { value: "dog", label: "Dogs" },
-                { value: "cat", label: "Cats" },
-              ]}
-            />
-            <button
-              type="button"
-              onClick={save}
-              disabled={shown === 0}
-              title="Download this list as an Excel file"
-              className="inline-flex h-10 cursor-pointer items-center gap-2 rounded-full border border-white/10 bg-white/[0.06] px-4 text-[14px] font-medium text-ink backdrop-blur-xl transition-colors hover:border-sunflower/60 disabled:cursor-default disabled:opacity-40"
-            >
-              <Download className="size-4" strokeWidth={1.9} />
-              Download
-            </button>
-          </div>
+        <div className="flex shrink-0 items-center gap-2">
+          <Pills
+            label="Dogs or cats"
+            className="shrink-0"
+            value={kind}
+            onChange={(k) => {
+              setKind(k);
+              clearAi();
+            }}
+            options={[
+              { value: "any", label: "Both" },
+              { value: "dog", label: "Dogs" },
+              { value: "cat", label: "Cats" },
+            ]}
+          />
+          <button
+            type="button"
+            onClick={save}
+            disabled={shown === 0}
+            title="Download this list as an Excel file"
+            className="inline-flex h-10 cursor-pointer items-center gap-2 rounded-full border border-white/10 bg-white/[0.06] px-4 text-[14px] font-medium text-ink backdrop-blur-xl transition-colors hover:border-sunflower/60 disabled:cursor-default disabled:opacity-40"
+          >
+            <Download className="size-4" strokeWidth={1.9} />
+            Download
+          </button>
+        </div>
       </div>
 
       {all === undefined || asking ? (
@@ -471,112 +471,107 @@ function Rows({
   );
 }
 
-function Fact({
-  label,
-  children,
-  tone,
-}: {
-  label: string;
-  children: string;
-  tone?: string;
-}) {
-  return (
-    <div className="min-w-0">
-      <dt className="text-[11.5px] text-ink-soft">{label}</dt>
-      <dd
-        className={cn(
-          "truncate text-[14.5px] font-semibold tabular-nums",
-          tone ?? "text-ink",
-        )}
-      >
-        {children}
-      </dd>
-    </div>
-  );
-}
-
 function Card({ p, onOpen }: { p: Person; onOpen?: () => void }) {
   const stayed = p.visits > 0;
+  const tag =
+    "rounded-full bg-white/[0.07] px-2.5 py-1 text-[12.5px] leading-none whitespace-nowrap text-ink-soft tabular-nums";
   return (
-    <li
-      className={cn(
-        "relative rounded-3xl border border-white/10 bg-[#16202b]/75 px-5 py-4",
-      )}
-    >
-      <div className="flex items-baseline justify-between gap-3">
-        {p.code ? (
-          <p className="truncate font-heading text-[18px] font-semibold tracking-[-0.015em] text-ink">
-            {p.name}
+    <li className="relative flex flex-col rounded-3xl border border-white/10 bg-white/[0.05] p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.07)] backdrop-blur-xl">
+      <div className="flex items-center gap-3">
+        <span
+          aria-hidden
+          className={cn(
+            "grid size-11 shrink-0 place-items-center rounded-full font-heading text-[17px] font-semibold",
+            p.here ? "bg-lawn/16 text-lawn" : "bg-sunflower/14 text-sunflower",
+          )}
+        >
+          {p.name.trim().charAt(0).toUpperCase()}
+        </span>
+        <div className="min-w-0 flex-1">
+          {p.code ? (
+            <p className="truncate font-heading text-[18px] leading-tight font-semibold tracking-[-0.015em] text-ink">
+              {p.name}
+            </p>
+          ) : (
+            // Not converted: no ID to press, so the name opens the profile.
+            <button
+              type="button"
+              onClick={onOpen}
+              title="Open profile"
+              className="block max-w-full cursor-pointer truncate text-left font-heading text-[18px] leading-tight font-semibold tracking-[-0.015em] text-ink underline-offset-[3px] hover:text-sunflower hover:underline"
+            >
+              {p.name}
+            </button>
+          )}
+          <p className="mt-0.5 text-[13px] text-ink-soft tabular-nums">
+            {formatPhone(p.phone)}
           </p>
-        ) : (
-          // Not converted: no ID to press, so the name opens the profile.
+        </div>
+        {p.code && (
           <button
             type="button"
             onClick={onOpen}
             title="Open profile"
-            className="cursor-pointer truncate text-left font-heading text-[18px] font-semibold tracking-[-0.015em] text-ink underline-offset-[3px] hover:text-sunflower hover:underline"
+            className="shrink-0 cursor-pointer self-start rounded-full border border-sunflower/40 px-2.5 py-1 text-[12px] leading-none font-semibold tracking-wide text-sunflower tabular-nums transition-colors hover:bg-sunflower hover:text-black"
           >
-            {p.name}
+            {p.code}
           </button>
         )}
-        <p className="shrink-0 text-[13px] text-ink-soft tabular-nums">
-          {formatPhone(p.phone)}
-        </p>
       </div>
-      {p.code && (
-        <button
-          type="button"
-          onClick={onOpen}
-          title="Open profile"
-          className="cursor-pointer rounded text-[12px] font-semibold tracking-wide text-sunflower tabular-nums underline-offset-[3px] hover:underline"
-        >
-          {p.code}
-        </button>
-      )}
-      <p className="mt-0.5 truncate font-hand text-[20px] leading-tight text-ink-soft">
+
+      <p className="mt-3 truncate px-1 font-hand text-[22px] leading-tight text-ink">
         {p.pets.length ? p.pets.join(", ") : "no pet on file"}
       </p>
 
       {p.here ? (
-        <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2">
-          <Fact label="Goes home" tone="text-lawn">
-            {dayMonth(p.here.until)}
-          </Fact>
-          <Fact label="This visit">
+        <div className="mt-3 flex items-center justify-between gap-3 rounded-2xl bg-lawn/10 px-3.5 py-2.5">
+          <span className="text-[13px] text-ink-soft">
+            Goes home{" "}
+            <span className="text-[15px] font-semibold text-lawn">
+              {dayMonth(p.here.until)}
+            </span>
+          </span>
+          <span className="text-[13px] whitespace-nowrap text-ink-soft tabular-nums">
             {count(p.here.days, "day so far", "days so far")}
-          </Fact>
-          <Fact label="Times with us">
-            {count(p.visits, "visit", "visits")}
-          </Fact>
-          <Fact label="In all">{count(p.days, "day", "days")}</Fact>
-        </dl>
+          </span>
+        </div>
       ) : stayed ? (
-        <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2">
-          <Fact label="Last visit">{dayMonth(p.date)}</Fact>
-          <Fact label="Times with us">
-            {count(p.visits, "visit", "visits")}
-          </Fact>
-          <Fact label="In all">{count(p.days, "day", "days")}</Fact>
-          {p.next ? (
-            <Fact label="Coming next" tone="text-sunflower">
-              {dayMonth(p.next)}
-            </Fact>
-          ) : null}
-        </dl>
-      ) : p.next ? (
-        <p className="mt-3 text-[13.5px] text-sunflower">
-          First stay booked for {dayMonth(p.next)}
-        </p>
+        <div className="mt-3 flex items-center justify-between gap-3 rounded-2xl bg-white/[0.045] px-3.5 py-2.5">
+          <span className="text-[13px] text-ink-soft">
+            Last visit{" "}
+            <span className="text-[15px] font-semibold text-ink">
+              {dayMonth(p.date)}
+            </span>
+          </span>
+          {p.next && (
+            <span className="text-[13px] whitespace-nowrap text-sunflower">
+              back {dayMonth(p.next)}
+            </span>
+          )}
+        </div>
       ) : (
         <p
           className={cn(
-            "mt-3 text-[13.5px]",
+            "mt-3 rounded-2xl bg-white/[0.045] px-3.5 py-2.5 text-[13.5px]",
             p.where === "lost" ? "text-terracotta" : "text-sunflower",
           )}
         >
-          {WHERE[p.where ?? "on_file"]}, since {dayMonth(p.date)}
-          {p.why ? <span className="text-ink-soft"> · {p.why}</span> : null}
+          {p.next
+            ? `First stay booked for ${dayMonth(p.next)}`
+            : `${WHERE[p.where ?? "on_file"]}, since ${dayMonth(p.date)}`}
+          {!p.next && p.why ? (
+            <span className="text-ink-soft">, {p.why}</span>
+          ) : null}
         </p>
+      )}
+
+      {stayed && (
+        <div className="mt-3 flex flex-wrap gap-1.5 px-0.5">
+          <span className={tag}>{count(p.visits, "visit", "visits")}</span>
+          <span className={tag}>
+            {count(p.days, "day in all", "days in all")}
+          </span>
+        </div>
       )}
     </li>
   );

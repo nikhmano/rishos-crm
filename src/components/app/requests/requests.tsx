@@ -9,7 +9,6 @@ import {
   Copy,
   Dog,
   Moon,
-  Phone,
   Sun,
   UserRound,
   Waves,
@@ -435,61 +434,71 @@ function Ticket({
               {r.owner.name}
             </span>
             <span className="block truncate text-[13.5px] text-ink-soft">
-              {names(r.pets.map((p) => p.name))}
-              {r.known ? ", customer already" : ", new customer"}
+              <span className="tabular-nums">{formatPhone(r.phone)}</span>
+              {r.known ? ", regular" : ", new"}
             </span>
           </span>
         </span>
 
-        {/* Who is coming: every pet with what the form says about it. */}
+        {/* Who is coming: one quiet tile a pet, facts as small tags. */}
         <span className="mt-3.5 grid gap-2 px-4">
-          <span className="flex items-center gap-1.5 text-[13px] text-ink-soft tabular-nums">
-            <Phone className="size-3.5" strokeWidth={1.75} />
-            {formatPhone(r.phone)}
-          </span>
           {r.pets.map((p, i) => {
             const Kind = p.species === "dog" ? Dog : Cat;
+            const age = p.birthDate ? ageOf(p.birthDate) : "";
             const about = [
               p.breed,
               p.sex,
-              p.birthDate && ageOf(p.birthDate),
+              !/^0 /.test(age) && age,
               p.weightBand ?? (p.weightKg && `${p.weightKg} kg`),
               p.neutered === "yes" && "neutered",
-            ].filter(Boolean);
+              p.diet && { veg: "Veg", nonveg: "Non-veg", egg: "Egg" }[p.diet],
+            ].filter(Boolean) as string[];
             const care = [
               p.allergies &&
                 !/^(none|no|nil|na|n\/a)\.?$/i.test(p.allergies.trim()) &&
                 `Allergy: ${p.allergies}`,
               p.meds.length > 0 &&
                 `On ${p.meds.map((m) => m.name).join(", ")}`,
-              p.diet &&
-                { veg: "Veg", nonveg: "Non-veg", egg: "Egg" }[p.diet],
             ].filter(Boolean);
             return (
-              <span key={i} className="flex items-start gap-2">
-                <Kind
-                  className="mt-0.5 size-4 shrink-0 text-sunflower"
-                  strokeWidth={1.75}
-                />
-                <span className="min-w-0 text-[13.5px] leading-snug">
-                  <span className="font-medium text-ink">
-                    {p.name}, {p.species === "dog" ? "dog" : "cat"}
+              <span
+                key={i}
+                className="grid gap-2 rounded-2xl bg-white/[0.045] px-3 py-2.5"
+              >
+                <span className="flex items-center gap-2.5">
+                  <span className="grid size-7 shrink-0 place-items-center rounded-full bg-sunflower/14 text-sunflower">
+                    <Kind className="size-4" strokeWidth={1.75} />
                   </span>
-                  {about.length > 0 && (
-                    <span className="text-ink-soft"> {about.join(", ")}</span>
-                  )}
-                  {care.length > 0 && (
-                    <span className="block text-[12.5px] text-ink-soft">
-                      {care.join(". ")}
-                    </span>
-                  )}
+                  <span className="min-w-0 flex-1 truncate text-[15px] font-semibold text-ink">
+                    {p.name}
+                  </span>
+                  <span className="shrink-0 text-[12px] font-medium tracking-wide text-ink-soft uppercase">
+                    {p.species === "dog" ? "Dog" : "Cat"}
+                  </span>
                 </span>
+                {about.length > 0 && (
+                  <span className="flex flex-wrap gap-1.5">
+                    {about.map((t) => (
+                      <span
+                        key={t}
+                        className="rounded-full bg-white/[0.07] px-2 py-[3px] text-[12px] leading-none whitespace-nowrap text-ink-soft inline-block first-letter:uppercase"
+                      >
+                        {t}
+                      </span>
+                    ))}
+                  </span>
+                )}
+                {care.length > 0 && (
+                  <span className="text-[12.5px] leading-snug text-terracotta">
+                    {care.join(". ")}
+                  </span>
+                )}
               </span>
             );
           })}
         </span>
 
-        <span className="mt-4 grid gap-3 border-t border-white/10 px-4 pt-3.5">
+        <span className="mt-4 grid gap-3 px-4">
           {asks(r).map((x) => (
             <span key={x.what} className="grid gap-1.5">
               <span className="flex items-center gap-1.5 text-[12.5px] text-ink-soft">
