@@ -351,6 +351,12 @@ function NavList({
                       ) : (
                         <span className="truncate">{t.label}</span>
                       )}
+                      {t.href === "/reminders" && (
+                        <RemindersCount dot={!!folded} />
+                      )}
+                      {t.href === "/requests" && admin && (
+                        <RequestsCount dot={!!folded} />
+                      )}
                     </Link>
                   </li>
                 );
@@ -775,4 +781,36 @@ function RefreshAsk({ onRefresh }: { onRefresh: () => void }) {
   }, []);
 
   return null;
+}
+
+/** How many are waiting, on the right of a menu line. A dot when folded. */
+function NavCount({ n, dot }: { n: number | undefined; dot: boolean }) {
+  if (!n) return null;
+  return dot ? (
+    <span
+      aria-label={`${n} waiting`}
+      className="absolute top-1.5 right-1.5 size-2 rounded-full bg-sunflower"
+    />
+  ) : (
+    <span className="ml-auto grid h-[22px] min-w-[22px] shrink-0 place-items-center rounded-full bg-sunflower px-1.5 text-[12px] leading-none font-semibold text-black tabular-nums">
+      {n > 99 ? "99+" : n}
+    </span>
+  );
+}
+
+/** Reminders nobody has been told about yet, due today or overdue. */
+function RemindersCount({ dot }: { dot: boolean }) {
+  const day = today();
+  const rows = useQuery(api.reminders.list, { today: day });
+  return (
+    <NavCount
+      dot={dot}
+      n={rows?.filter((r) => r.stage === "pending" && r.date <= day).length}
+    />
+  );
+}
+
+/** Booking requests still waiting for a yes or no. */
+function RequestsCount({ dot }: { dot: boolean }) {
+  return <NavCount dot={dot} n={useQuery(api.bookingRequests.waiting, {})} />;
 }

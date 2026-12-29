@@ -333,6 +333,10 @@ export function Board({
   onMove: (r: Reminder, stage: Stage) => void;
 }) {
   const [over, setOver] = useState<Stage | null>(null);
+  // The column a card is being carried out of. Each column is frosted glass,
+  // which paints later columns on top, so this one is raised above the rest
+  // or the carried card slides underneath them.
+  const [lifted, setLifted] = useState<Stage | null>(null);
   // The card just dropped on Done, for its little green tick.
   const [landed, setLanded] = useState<string | null>(null);
   // Birthdays only need two columns: still to wish, and wished.
@@ -428,6 +432,7 @@ export function Board({
               className={cn(
                 // Frosted glass, not a hard-edged box.
                 "relative flex min-w-0 flex-col rounded-3xl border bg-white/[0.04] p-2 pt-1 backdrop-blur-xl",
+                lifted === col.stage ? "z-30" : "z-0",
                 over === col.stage
                   ? "border-sunflower/70 bg-sunflower/[0.05] shadow-[0_0_0_4px_rgba(242,194,48,0.08)]"
                   : "border-white/10",
@@ -488,9 +493,11 @@ export function Board({
                         onCarry={(x, y) =>
                           setOver(x === null ? null : columnAt(x, y!))
                         }
+                        onLift={(up) => setLifted(up ? col.stage : null)}
                         onDrop={(x, y) => {
                           const to = columnAt(x, y);
                           setOver(null);
+                          if (to && to !== col.stage) setLifted(null);
                           if (to) moveTo(r, to);
                         }}
                       />
@@ -598,8 +605,10 @@ function Card({
   onDelete,
   onSend,
   onCarry,
+  onLift,
   onDrop,
 }: {
+  onLift: (up: boolean) => void;
   r: Reminder;
   today: string;
   landed: boolean;
@@ -648,8 +657,14 @@ function Card({
       // Picked up: it lifts, tilts and casts a shadow, then springs home
       // if it isn't dropped on another column.
       style={{ x, y, rotate: swing, zIndex: z }}
-      onDragStart={() => z.set(50)}
-      onDragTransitionEnd={() => z.set(0)}
+      onDragStart={() => {
+        z.set(50);
+        onLift(true);
+      }}
+      onDragTransitionEnd={() => {
+        z.set(0);
+        onLift(false);
+      }}
       drag
       dragSnapToOrigin
       dragElastic={0.9}
@@ -657,6 +672,8 @@ function Card({
       // Let go anywhere else and it springs home with a wobble.
       dragTransition={{ bounceStiffness: 320, bounceDamping: 14 }}
       whileDrag={{
+        // Solid while carried, so what is underneath does not show through.
+        backgroundColor: "rgba(22,32,43,0.97)",
         scale: 1.06,
         boxShadow: "0 24px 48px -12px rgba(0,0,0,0.75)",
         cursor: "grabbing",
