@@ -297,7 +297,13 @@ export default defineSchema({
     checkedInBy: v.optional(v.string()),
     // A photo of each pet as it arrives and as it leaves, taken at the desk.
     // The desk asked the doctor for the medical report at check-out.
-    doctorAsk: v.optional(v.object({ at: v.number(), byName: v.string() })),
+    doctorAsk: v.optional(
+      v.object({
+        at: v.number(),
+        byName: v.string(),
+        by: v.optional(v.string()),
+      }),
+    ),
     pics: v.optional(
       v.array(
         v.object({
@@ -1037,6 +1043,10 @@ export default defineSchema({
     findings: v.optional(v.string()),
     treatment: v.optional(v.string()),
     advice: v.optional(v.string()),
+    // The doctor's own words, and the short note written from them for the
+    // parent. Both can be edited before signing.
+    plain: v.optional(v.string()),
+    parentNote: v.optional(v.string()),
     writtenBy: v.string(),
     writtenByName: v.string(),
     signedBy: v.optional(v.string()),

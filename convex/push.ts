@@ -217,6 +217,37 @@ export const doctorAsked = internalAction({
   },
 });
 
+/** The doctor signed: the desk and the pet's parent get the report. */
+export const reportSigned = internalAction({
+  args: { id: v.id("medicalReports") },
+  handler: async (ctx, { id }): Promise<Result> => {
+    const job = await ctx.runQuery(internal.desk.signedJob, { id });
+    if (!job) return null;
+    // Needs the "medical_report" template approved by Meta: {{1}} the
+    // parent's first name, {{2}} the pet, {{3}} the doctor's note.
+    if (job.phone)
+      await sendTemplate(env, job.phone, "medical_report", [
+        job.parent,
+        job.pet,
+        job.note,
+      ]);
+    if (job.desk.length > 0)
+      await deliver(ctx, job.desk, {
+        title: `${job.pet}'s report is signed`,
+        body: `${job.doctor} signed it. ${job.pet} is ready to check out.`,
+        tag: `report-desk-${id}`,
+        url: "/checkouts",
+      });
+    if (job.home.length === 0) return null;
+    return deliver(ctx, job.home, {
+      title: `${job.pet}'s health report`,
+      body: job.note,
+      tag: `report-${id}`,
+      url: "/pet",
+    });
+  },
+});
+
 /** A schedule box ticked after its deadline. */
 export const lateTick = internalAction({
   args: { checkId: v.id("dailyChecks") },

@@ -77,6 +77,7 @@ import type * as razorpay from "../razorpay.js";
 import type * as refunds from "../refunds.js";
 import type * as reminders from "../reminders.js";
 import type * as removals from "../removals.js";
+import type * as reportAi from "../reportAi.js";
 import type * as reports from "../reports.js";
 import type * as rooms from "../rooms.js";
 import type * as salaryPay from "../salaryPay.js";
@@ -172,6 +173,7 @@ declare const fullApi: ApiFromModules<{
   refunds: typeof refunds;
   reminders: typeof reminders;
   removals: typeof removals;
+  reportAi: typeof reportAi;
   reports: typeof reports;
   rooms: typeof rooms;
   salaryPay: typeof salaryPay;

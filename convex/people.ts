@@ -402,6 +402,7 @@ export const profile = query({
         findings: r.findings,
         treatment: r.treatment,
         advice: r.advice,
+        parentNote: r.parentNote,
         writtenBy: r.writtenByName,
         signedBy: r.signedByName,
         signedAt: r.signedAt,

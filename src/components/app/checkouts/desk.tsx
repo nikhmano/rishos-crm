@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { useMutation, useQuery } from "convex/react";
+import { useAction, useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import QRCode from "qrcode";
 import {
@@ -10,6 +10,7 @@ import {
   Plus,
   QrCode,
   ShieldCheck,
+  Sparkles,
   Stethoscope,
   X,
 } from "lucide-react";
@@ -952,6 +953,8 @@ function Report({
 }) {
   const save = useMutation(api.desk.saveReport);
   const sign = useMutation(api.desk.signReport);
+  const draft = useAction(api.reportAi.draft);
+  const [thinking, setThinking] = useState(false);
   const r = pet.report;
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -962,6 +965,8 @@ function Report({
     findings: r?.findings ?? "",
     treatment: r?.treatment ?? "",
     advice: r?.advice ?? "",
+    plain: r?.plain ?? "",
+    parentNote: r?.parentNote ?? "",
   });
   const signed = !!r?.signedAt;
 
@@ -977,6 +982,8 @@ function Report({
         findings: f.findings,
         treatment: f.treatment,
         advice: f.advice,
+        plain: f.plain,
+        parentNote: f.parentNote,
       });
       if (andSign) {
         await sign({ id });
@@ -987,6 +994,28 @@ function Report({
       toast.error(errorText(err));
     }
     setBusy(false);
+  }
+
+  // Plain words in, the laid-out report back. The doctor still reads and signs.
+  async function writeIt() {
+    setThinking(true);
+    try {
+      const d = await draft({ bookingId, petId: pet.id, notes: f.plain });
+      setF((old) => ({
+        ...old,
+        weightKg: d.weightKg ? String(d.weightKg) : old.weightKg,
+        temperature: d.temperature || old.temperature,
+        condition: d.condition ?? old.condition,
+        findings: d.findings,
+        treatment: d.treatment,
+        advice: d.advice,
+        parentNote: d.parentNote,
+      }));
+      toast("Report written. Read it once, then sign.");
+    } catch (err) {
+      toast.error(errorText(err));
+    }
+    setThinking(false);
   }
 
   const line = (label: string, value?: string | number) =>
@@ -1038,6 +1067,7 @@ function Report({
           {line("Findings", r.findings)}
           {line("Treatment given", r.treatment)}
           {line("Advice for home", r.advice)}
+          {line("Sent to the parent", r.parentNote)}
           {signed && (
             <p className="mt-2 inline-flex items-center gap-2 text-[13.5px] font-medium text-lawn">
               <ShieldCheck className="size-4" />
@@ -1056,6 +1086,41 @@ function Report({
 
       {open && doctor && !signed && (
         <div className="mt-4 grid gap-3 border-t border-white/10 pt-4">
+          <div className="grid gap-2 rounded-2xl bg-sunflower/[0.07] p-3.5">
+            <label className="grid gap-1.5 text-[13px] text-ink-soft">
+              <span className="flex items-baseline gap-2">
+                <span className="font-semibold text-ink">
+                  Say it in your own words
+                </span>
+                <span className="font-hand text-[18px] leading-none">
+                  the AI lays out the report
+                </span>
+              </span>
+              <textarea
+                rows={3}
+                maxLength={4000}
+                value={f.plain}
+                placeholder={`${pet.name} ate well, small tick on the left ear removed, weight 12.4, deworming due next week`}
+                onChange={(e) => setF({ ...f, plain: e.target.value })}
+                className={cn(field, "h-auto py-2")}
+              />
+            </label>
+            <button
+              type="button"
+              disabled={thinking || busy || f.plain.trim().length < 8}
+              onClick={writeIt}
+              className={cn(button.primary, "justify-self-start")}
+            >
+              <Sparkles
+                className={cn(
+                  "size-4",
+                  thinking && "motion-safe:animate-pulse",
+                )}
+                strokeWidth={2}
+              />
+              {thinking ? "Writing the report" : "Write the report"}
+            </button>
+          </div>
           <div className="grid grid-cols-2 gap-3">
             <label className="grid gap-1.5 text-[13px] text-ink-soft">
               Weight, kg
@@ -1117,6 +1182,16 @@ function Report({
               />
             </label>
           ))}
+          <label className="grid gap-1.5 text-[13px] text-ink-soft">
+            Message for the parent, sent when you sign
+            <textarea
+              rows={3}
+              maxLength={900}
+              value={f.parentNote}
+              onChange={(e) => setF({ ...f, parentNote: e.target.value })}
+              className={cn(field, "h-auto py-2")}
+            />
+          </label>
           <div className="flex justify-end gap-2">
             <button
               type="button"

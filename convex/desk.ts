@@ -18,8 +18,10 @@ import { staff } from "../src/lib/staff";
 const DOCTOR = /\b(vet|veterinarian|doctor|dr)\b/i;
 async function isDoctor(ctx: QueryCtx | MutationCtx) {
   const who = await ctx.auth.getUserIdentity();
-  const role = typeof who?.role === "string" ? who.role : "";
-  return DOCTOR.test(role);
+  if (!who) return false;
+  if (typeof who.role === "string" && DOCTOR.test(who.role)) return true;
+  // An older sign-in carries no job title: look the person up instead.
+  return (await doctors(ctx)).some((d) => d.id === who.subject);
 }
 
 /** Everyone on the team whose job title says doctor. */
@@ -82,6 +84,8 @@ export const stay = query({
                 findings: r.findings,
                 treatment: r.treatment,
                 advice: r.advice,
+                plain: r.plain,
+                parentNote: r.parentNote,
                 writtenByName: r.writtenByName,
                 signedByName: r.signedByName,
                 signedAt: r.signedAt,
@@ -291,6 +295,8 @@ const reportFields = {
   findings: v.optional(v.string()),
   treatment: v.optional(v.string()),
   advice: v.optional(v.string()),
+  plain: v.optional(v.string()),
+  parentNote: v.optional(v.string()),
 };
 
 /** The doctor writes the report. Saving does not sign it. */
@@ -309,6 +315,8 @@ export const saveReport = mutation({
       if ((t?.length ?? 0) > 1500) throw new ConvexError("That's too long.");
     if ((f.temperature?.length ?? 0) > 20)
       throw new ConvexError("Check the temperature.");
+    if ((f.plain?.length ?? 0) > 4000 || (f.parentNote?.length ?? 0) > 900)
+      throw new ConvexError("That's too long.");
     const clean = {
       weightKg: f.weightKg,
       temperature: f.temperature?.trim() || undefined,
@@ -316,6 +324,8 @@ export const saveReport = mutation({
       findings: f.findings?.trim() || undefined,
       treatment: f.treatment?.trim() || undefined,
       advice: f.advice?.trim() || undefined,
+      plain: f.plain?.trim() || undefined,
+      parentNote: f.parentNote?.trim().replace(/\s+/g, " ") || undefined,
     };
     const old = (
       await ctx.db
@@ -356,6 +366,60 @@ export const signReport = mutation({
       signedByName: me.name,
       signedAt: Date.now(),
     });
+    // The parent and whoever pushed it to the doctor both get the report.
+    await ctx.scheduler.runAfter(0, internal.push.reportSigned, { id });
+  },
+});
+
+/** For reportAi.draft: is this the doctor, and which pet is it about. */
+export const reportContext = internalQuery({
+  args: { bookingId: v.id("bookings"), petId: v.id("pets") },
+  handler: async (ctx, { bookingId, petId }) => {
+    await requireStaff(ctx);
+    const b = await stayOf(ctx, bookingId);
+    if (!b.petIds.includes(petId))
+      throw new ConvexError("That pet isn't on this stay.");
+    const p = await ctx.db.get("pets", petId);
+    return {
+      doctor: await isDoctor(ctx),
+      pet: p?.name ?? "the pet",
+      kind: [p?.species ?? "dog", p?.breed].filter(Boolean).join(", "),
+      from: b.checkIn,
+      to: b.checkOut,
+    };
+  },
+});
+
+/** For push.reportSigned: who hears that the doctor signed, and what. */
+export const signedJob = internalQuery({
+  args: { id: v.id("medicalReports") },
+  handler: async (ctx, { id }) => {
+    const r = await ctx.db.get("medicalReports", id);
+    if (!r?.signedAt) return null;
+    const b = await ctx.db.get("bookings", r.bookingId);
+    if (!b) return null;
+    const pet = (await ctx.db.get("pets", r.petId))?.name ?? "Your pet";
+    const parent = await ctx.db.get("customers", b.customerId);
+    const subs = await ctx.db.query("pushSubs").take(1000);
+    const pick = (keep: (s: (typeof subs)[number]) => boolean) =>
+      subs.filter(keep).map((s) => ({
+        _id: s._id,
+        endpoint: s.endpoint,
+        p256dh: s.p256dh,
+        auth: s.auth,
+      }));
+    const note =
+      r.parentNote ??
+      [r.findings, r.advice].filter(Boolean).join(" ").replace(/\s+/g, " ");
+    return {
+      pet,
+      doctor: r.signedByName ?? "the doctor",
+      note: note.slice(0, 900),
+      parent: (parent?.name ?? "").trim().split(/\s+/)[0] || "there",
+      phone: parent?.phone,
+      desk: b.doctorAsk?.by ? pick((s) => s.staffId === b.doctorAsk!.by) : [],
+      home: pick((s) => s.customerId === b.customerId),
+    };
   },
 });
 
@@ -368,7 +432,7 @@ export const pushToDoctor = mutation({
     if (b.status !== "checked_in")
       throw new ConvexError("Only a pet that is staying can go to the doctor.");
     await ctx.db.patch("bookings", bookingId, {
-      doctorAsk: { at: Date.now(), byName: me.name },
+      doctorAsk: { at: Date.now(), byName: me.name, by: me.id },
     });
     await ctx.scheduler.runAfter(0, internal.push.doctorAsked, { bookingId });
   },

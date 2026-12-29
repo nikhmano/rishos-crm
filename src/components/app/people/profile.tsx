@@ -682,6 +682,7 @@ function Desk({ x }: { x: Data["visits"][number] }) {
             <Fact label="Findings">{r.findings}</Fact>
             <Fact label="Treatment given">{r.treatment}</Fact>
             <Fact label="Advice for home">{r.advice}</Fact>
+            <Fact label="Sent to the parent">{r.parentNote}</Fact>
           </dl>
           <p className="mt-2 text-[12.5px] text-ink-soft">
             {r.signedAt
