@@ -13,6 +13,8 @@ const RULES = `You help the vet at Risho's Paw Lounge, a pet boarding lounge in 
 
 The vet gives you rough notes in plain English. Turn them into the report fields. Use only what the notes say: never add a finding, a number, a medicine or a diagnosis that is not in them. If the notes leave a field out, give an empty string (0 for weight, "unknown" for condition). Fix spelling and grammar, keep medicine names, doses and readings exactly as written, and add no units the vet did not write.
 
+- temperature: the reading as a bare number in degrees Celsius, no unit. A reading above 50 is Fahrenheit: convert it to Celsius, one decimal.
+- weightKg: the weight in kg.
 - findings: what the vet saw, in clear clinical sentences.
 - treatment: what was given or done at the lounge.
 - advice: what the parent should do at home, as short plain steps.
@@ -110,7 +112,7 @@ export const draft = action({
           out.weightKg < 150
             ? out.weightKg
             : null,
-        temperature: str(out.temperature, 20),
+        temperature: str(out.temperature, 20).replace(/[^\d.]/g, ""),
         condition:
           out.condition === "good" ||
           out.condition === "fair" ||

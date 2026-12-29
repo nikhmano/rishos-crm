@@ -673,7 +673,11 @@ function Desk({ x }: { x: Data["visits"][number] }) {
             <Fact label="Weight">
               {r.weightKg ? `${r.weightKg} kg` : undefined}
             </Fact>
-            <Fact label="Temperature">{r.temperature}</Fact>
+            <Fact label="Temperature">
+              {r.temperature && /^[\d.]+$/.test(r.temperature)
+                ? `${r.temperature} °C`
+                : r.temperature}
+            </Fact>
             <Fact label="Condition">
               {r.condition ? CONDITION[r.condition] : undefined}
             </Fact>

@@ -118,6 +118,14 @@ function Steps({
     }
   }, [withDoctor, signedAll]);
 
+  // The doctor's screen: once the desk takes the stay back, it closes.
+  const tookBack = !!reportOnly && !!d && !d.doctorAsk && !signedAll;
+  useEffect(() => {
+    if (!tookBack) return;
+    toast("The desk took this one back.");
+    onClose();
+  }, [tookBack, onClose]);
+
   async function toDoctor() {
     setBusy(true);
     try {
@@ -939,6 +947,10 @@ function Dues({
   );
 }
 
+/** A bare reading is in Celsius; older ones may carry their own unit. */
+const degrees = (t?: string) =>
+  t && /^[\d.]+$/.test(t.trim()) ? `${t.trim()} °C` : t;
+
 const CONDITION = { good: "Good", fair: "Fair", poor: "Poor" } as const;
 
 /** One pet's medical report. Only the doctor can write and sign it. */
@@ -960,7 +972,7 @@ function Report({
   const [busy, setBusy] = useState(false);
   const [f, setF] = useState({
     weightKg: r?.weightKg ? String(r.weightKg) : "",
-    temperature: r?.temperature ?? "",
+    temperature: (r?.temperature ?? "").replace(/[^\d.]/g, ""),
     condition: (r?.condition ?? "") as keyof typeof CONDITION | "",
     findings: r?.findings ?? "",
     treatment: r?.treatment ?? "",
@@ -1062,7 +1074,7 @@ function Report({
       {open && (signed || !doctor) && r && (
         <div className="mt-4 grid gap-1.5 border-t border-white/10 pt-4">
           {line("Weight", r.weightKg && `${r.weightKg} kg`)}
-          {line("Temperature", r.temperature)}
+          {line("Temperature", degrees(r.temperature))}
           {line("Condition", r.condition && CONDITION[r.condition])}
           {line("Findings", r.findings)}
           {line("Treatment given", r.treatment)}
@@ -1085,66 +1097,38 @@ function Report({
       )}
 
       {open && doctor && !signed && (
-        <div className="mt-4 grid gap-3 border-t border-white/10 pt-4">
-          <div className="grid gap-2 rounded-2xl bg-sunflower/[0.07] p-3.5">
-            <label className="grid gap-1.5 text-[13px] text-ink-soft">
-              <span className="flex items-baseline gap-2">
-                <span className="font-semibold text-ink">
-                  Say it in your own words
-                </span>
-                <span className="font-hand text-[18px] leading-none">
-                  the AI lays out the report
-                </span>
-              </span>
-              <textarea
-                rows={3}
-                maxLength={4000}
-                value={f.plain}
-                placeholder={`${pet.name} ate well, small tick on the left ear removed, weight 12.4, deworming due next week`}
-                onChange={(e) => setF({ ...f, plain: e.target.value })}
-                className={cn(field, "h-auto py-2")}
-              />
-            </label>
-            <button
-              type="button"
-              disabled={thinking || busy || f.plain.trim().length < 8}
-              onClick={writeIt}
-              className={cn(button.primary, "justify-self-start")}
-            >
-              <Sparkles
-                className={cn(
-                  "size-4",
-                  thinking && "motion-safe:animate-pulse",
-                )}
-                strokeWidth={2}
-              />
-              {thinking ? "Writing the report" : "Write the report"}
-            </button>
-          </div>
+        <div
+          aria-busy={thinking}
+          className={cn(
+            "mt-4 grid gap-3 border-t border-white/10 pt-4",
+            thinking && "ai-filling",
+          )}
+        >
           <div className="grid grid-cols-2 gap-3">
-            <label className="grid gap-1.5 text-[13px] text-ink-soft">
-              Weight, kg
-              <input
-                inputMode="decimal"
-                value={f.weightKg}
-                onChange={(e) =>
-                  setF({
-                    ...f,
-                    weightKg: e.target.value.replace(/[^\d.]/g, ""),
-                  })
-                }
-                className={field}
-              />
-            </label>
-            <label className="grid gap-1.5 text-[13px] text-ink-soft">
-              Temperature
-              <input
-                value={f.temperature}
-                maxLength={20}
-                onChange={(e) => setF({ ...f, temperature: e.target.value })}
-                className={field}
-              />
-            </label>
+            {(
+              [
+                ["weightKg", "Weight", "kg"],
+                ["temperature", "Temperature", "°C"],
+              ] as const
+            ).map(([k, label, unit]) => (
+              <label key={k} className="grid gap-1.5 text-[13px] text-ink-soft">
+                {label}
+                <span className="relative">
+                  <input
+                    inputMode="decimal"
+                    maxLength={6}
+                    value={f[k]}
+                    onChange={(e) =>
+                      setF({ ...f, [k]: e.target.value.replace(/[^\d.]/g, "") })
+                    }
+                    className={cn(field, "pr-12 tabular-nums")}
+                  />
+                  <span className="pointer-events-none absolute inset-y-0 right-3.5 flex items-center text-[14px] font-semibold text-ink-soft">
+                    {unit}
+                  </span>
+                </span>
+              </label>
+            ))}
           </div>
           <div className="grid gap-1.5 text-[13px] text-ink-soft">
             Condition
@@ -1182,16 +1166,60 @@ function Report({
               />
             </label>
           ))}
-          <label className="grid gap-1.5 text-[13px] text-ink-soft">
-            Message for the parent, sent when you sign
-            <textarea
-              rows={3}
-              maxLength={900}
-              value={f.parentNote}
-              onChange={(e) => setF({ ...f, parentNote: e.target.value })}
-              className={cn(field, "h-auto py-2")}
-            />
-          </label>
+          <div
+            className={cn(
+              "grid gap-2 rounded-2xl bg-sunflower/[0.07] p-3.5",
+              thinking && "ai-writing",
+            )}
+          >
+            <label className="grid gap-1.5 text-[13px] text-ink-soft">
+              <span className="flex items-baseline gap-2">
+                <span className="font-semibold text-ink">
+                  Say it in your own words
+                </span>
+                <span className="font-hand text-[18px] leading-none">
+                  the AI lays out the report
+                </span>
+              </span>
+              <textarea
+                rows={3}
+                maxLength={4000}
+                value={f.plain}
+                placeholder={`${pet.name} ate well, small tick on the left ear removed, weight 12.4, deworming due next week`}
+                onChange={(e) => setF({ ...f, plain: e.target.value })}
+                className={cn(field, "h-auto py-2")}
+              />
+            </label>
+            <button
+              type="button"
+              disabled={thinking || busy || f.plain.trim().length < 8}
+              onClick={writeIt}
+              className={cn(button.primary, "justify-self-start")}
+            >
+              <Sparkles
+                className={cn(
+                  "size-4",
+                  thinking && "motion-safe:animate-pulse",
+                )}
+                strokeWidth={2}
+              />
+              {thinking ? "Writing the report" : "Write the report"}
+            </button>
+          </div>
+          {/* Only the AI writes this, from the doctor's own words above. */}
+          <div className="grid gap-1.5 text-[13px] text-ink-soft">
+            Message for the parent, written by the AI and sent when you sign
+            <p
+              className={cn(
+                "min-h-11 rounded-xl border border-white/10 bg-white/[0.03] px-3.5 py-2.5 text-[15px] leading-snug",
+                f.parentNote ? "text-ink" : "text-ink-soft",
+                thinking && "ai-writing",
+              )}
+            >
+              {f.parentNote ||
+                "Nothing yet. Say it in your own words above and press Write the report."}
+            </p>
+          </div>
           <div className="flex justify-end gap-2">
             <button
               type="button"

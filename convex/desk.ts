@@ -309,6 +309,8 @@ export const saveReport = mutation({
     const b = await stayOf(ctx, bookingId);
     if (!b.petIds.includes(petId))
       throw new ConvexError("That pet isn't on this stay.");
+    if (!b.doctorAsk)
+      throw new ConvexError("The desk took this one back from you.");
     if (f.weightKg !== undefined && !(f.weightKg > 0 && f.weightKg < 150))
       throw new ConvexError("Check the weight.");
     for (const t of [f.findings, f.treatment, f.advice])

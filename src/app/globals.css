@@ -247,6 +247,66 @@
     clip-path: inset(0 0 100% 0 round 12px);
   }
 }
+/* While the AI writes the medical report: a gradient runs round the box
+   the doctor typed in, and a glow sweeps across the fields it is filling. */
+.ai-writing {
+  position: relative;
+}
+.ai-writing::before {
+  content: "";
+  position: absolute;
+  inset: -1.5px;
+  padding: 1.5px;
+  border-radius: inherit;
+  background: linear-gradient(
+    90deg,
+    #f2c230,
+    #e2734f,
+    #4fae4a,
+    #f2c230,
+    #e2734f,
+    #4fae4a,
+    #f2c230
+  );
+  background-size: 200% 100%;
+  animation: ai-flow 2.4s linear infinite;
+  mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  mask-composite: exclude;
+  pointer-events: none;
+}
+.ai-filling :is(input, textarea) {
+  background-image: linear-gradient(
+    100deg,
+    transparent 25%,
+    rgb(242 194 48 / 0.2) 42%,
+    rgb(226 115 79 / 0.2) 52%,
+    rgb(79 174 74 / 0.14) 60%,
+    transparent 75%
+  );
+  background-size: 250% 100%;
+  animation: ai-sweep 1.5s linear infinite;
+}
+@keyframes ai-flow {
+  to {
+    background-position: -200% 0;
+  }
+}
+@keyframes ai-sweep {
+  from {
+    background-position: 130% 0;
+  }
+  to {
+    background-position: -130% 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ai-writing::before,
+  .ai-filling :is(input, textarea) {
+    animation: none;
+  }
+}
 /* The heartbeat line while a check-out waits on the doctor. */
 @keyframes ecg {
   from {

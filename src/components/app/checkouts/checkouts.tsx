@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { Cat, Dog, Stethoscope, Warehouse } from "lucide-react";
@@ -61,6 +61,7 @@ function DoctorDesk() {
     hereIds.length > 0 ? { bookingIds: hereIds } : "skip",
   );
   const [open, setOpen] = useState<Stay | null>(null);
+  const close = useCallback(() => setOpen(null), []);
   const rows =
     board === undefined || (hereIds.length > 0 && asked === undefined)
       ? undefined
@@ -120,7 +121,7 @@ function DoctorDesk() {
         bookingId={open?._id ?? null}
         coming={false}
         reportOnly
-        onClose={() => setOpen(null)}
+        onClose={close}
       />
     </main>
   );
