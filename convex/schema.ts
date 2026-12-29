@@ -161,6 +161,8 @@ export default defineSchema({
   customers: defineTable({
     name: v.string(),
     phone: v.string(), // digits only, e.g. "9876543210"
+    // Customer ID, shown as RPLC001. Given once, never reused.
+    num: v.optional(v.number()),
     altPhone: v.optional(v.string()),
     email: v.optional(v.string()),
     address: v.optional(v.string()),
@@ -180,6 +182,7 @@ export default defineSchema({
     // new link is sent from their profile.
     appOff: v.optional(v.boolean()),
   })
+    .index("by_num", ["num"])
     .index("by_phone", ["phone"])
     .searchIndex("search_name", { searchField: "name" }),
 
@@ -558,18 +561,54 @@ export default defineSchema({
     .index("by_date", ["date", "time"])
     .index("by_enquiry", ["enquiryId"]),
 
+  // Reminders the team adds by hand. They sit on the Reminders board with the
+  // ones worked out from vaccines, grooming and birthdays.
+  customReminders: defineTable({
+    what: v.string(),
+    date: v.string(), // YYYY-MM-DD, the day it is due
+    petId: v.optional(v.id("pets")),
+    // Which pill it sits under on the board. Unset is "Others".
+    type: v.optional(
+      v.union(
+        v.literal("vaccine"),
+        v.literal("birthday"),
+        v.literal("deworming"),
+        v.literal("grooming"),
+      ),
+    ),
+    note: v.optional(v.string()),
+    addedBy: v.string(),
+    addedByName: v.string(),
+  }).index("by_date", ["date"]),
+
   // A reminder someone dealt with. Reminders themselves are worked out from
-  // vaccines, birthdays and money owed; this only remembers which are done.
-  // key: "vax:<vaccinationId>:<dueOn>", "bday:<petId>:<year>", "due:<bookingId>",
-  // "lead:<enquiryId>"
+  // care items and birthdays; this only remembers which are done.
+  // key: "care:<petId>:<item>:<last date>", "bday:<petId>:<year>". Older keys
+  // (vax:, due:, lead:, groom:) are from before and match nothing now.
   reminderDone: defineTable({
     key: v.string(),
     doneBy: v.string(),
     doneByName: v.string(),
-    // Where it sits on the Reminders board. Unset (older rows) means done.
-    stage: v.optional(v.union(v.literal("doing"), v.literal("done"))),
+    // Where it sits on the Reminders board. Unset (older rows) means done;
+    // "doing" is the old name for "sent".
+    stage: v.optional(
+      v.union(
+        v.literal("doing"),
+        v.literal("sent"),
+        v.literal("coming"),
+        v.literal("done"),
+        v.literal("no"),
+        // Taken off the board by hand. The reminder is worked out from the
+        // pet's records, so this row is what keeps it away.
+        v.literal("deleted"),
+      ),
+    ),
     at: v.optional(v.number()),
-  }).index("by_key", ["key"]),
+    // The number the reminder went to on WhatsApp, for matching the reply.
+    phone: v.optional(v.string()),
+  })
+    .index("by_key", ["key"])
+    .index("by_phone", ["phone", "stage"]),
 
   // The day's to-do board: pet care jobs and facility jobs.
   tasks: defineTable({

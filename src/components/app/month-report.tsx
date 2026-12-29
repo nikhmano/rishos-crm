@@ -752,8 +752,13 @@ function OutPart({
         {value}
       </p>
       <p className="mt-2 text-[13px] text-ink-soft">{label}</p>
-      <div className="mt-1 h-6">
-        {sub && <Scribble className="text-[19px]">{sub}</Scribble>}
+      {/* Wraps inside its own half, so it never runs into the next one. */}
+      <div className="mt-1 min-h-6">
+        {sub && (
+          <Scribble className="block text-[19px] leading-[1.15] whitespace-normal">
+            {sub}
+          </Scribble>
+        )}
       </div>
     </div>
   );
@@ -781,9 +786,9 @@ function Card({
   children: ReactNode;
 }) {
   return (
-    <section className="relative min-w-0 rounded-[22px] border border-line px-6 pt-7 pb-8 sm:px-8">
+    <section className="relative min-w-0 rounded-[22px] border border-white/10 bg-white/[0.05] shadow-[inset_0_1px_0_rgba(255,255,255,0.07)] backdrop-blur-xl px-6 pt-7 pb-8 sm:px-8 print:border-line print:bg-transparent print:shadow-none print:backdrop-blur-none">
       {note && (
-        <div className="absolute -top-[15px] right-6 bg-app px-2.5 sm:right-8">
+        <div className="absolute -top-[17px] right-6 rounded-full border border-white/10 bg-[#141a22]/80 px-3 py-0.5 backdrop-blur-xl sm:right-8 print:border-0 print:bg-app print:backdrop-blur-none">
           <Scribble tone="sun" className="text-[23px]" tilt={-2}>
             {note}
           </Scribble>

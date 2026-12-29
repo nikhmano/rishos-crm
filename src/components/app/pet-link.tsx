@@ -6,7 +6,8 @@ import { cn } from "@/lib/utils";
 import { useMe } from "@/components/app/me";
 
 /** Where a pet's profile lives. Every pet has one id, used everywhere. */
-export const petHref = (petId: string) => `/customers/${petId}`;
+// Opens the owner's profile on the Customers page, with this pet marked.
+export const petHref = (petId: string) => `/customers?pet=${petId}`;
 
 /**
  * A pet's name (or face) that opens their profile under Customers. It's a

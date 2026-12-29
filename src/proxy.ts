@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { ARCHIVED, STILL_OPEN } from "@/lib/archived";
 
 // Two addresses, one app:
 //   admin.rishospawlounge.pet   the team's CRM
@@ -18,6 +19,16 @@ export function proxy(request: NextRequest) {
   const host = (request.headers.get("host") ?? "").split(":")[0];
   const { pathname, search } = request.nextUrl;
   if (SHARED.test(pathname)) return NextResponse.next();
+
+  // The rebuild: only Home is open. Parents get a "back soon" page.
+  if (ARCHIVED) {
+    if (pathname === "/closed") return NextResponse.next();
+    if (host === PARENT || PARENT_PAGES.test(pathname))
+      return NextResponse.rewrite(new URL("/closed", request.url));
+    if (!STILL_OPEN.test(pathname))
+      return NextResponse.redirect(new URL("/home", request.url));
+    return NextResponse.next();
+  }
 
   const go = (to: string, path: string) =>
     NextResponse.redirect(new URL(`https://${to}${path}${search}`));

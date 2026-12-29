@@ -37,7 +37,7 @@ export function StayFields({
   const cards = [
     {
       key: "boarding" as const,
-      label: "Boarding",
+      label: "Boarding visa",
       text: "A sleepova wif us",
       Icon: Moon,
       start: (): Want => ({
@@ -54,7 +54,7 @@ export function StayFields({
     },
     {
       key: "daycare" as const,
-      label: "Day care",
+      label: "Day care visa",
       text: "Skool, but wif naps",
       Icon: Sun,
       start: (): Want => ({
@@ -72,7 +72,7 @@ export function StayFields({
       ? [
           {
             key: "pool" as const,
-            label: "Pool",
+            label: "Pool visa",
             text: "Splish, shake, repeet. Doggos only",
             Icon: Waves,
             start: (): Want => ({
@@ -120,7 +120,7 @@ export function StayFields({
       </div>
 
       {b && (
-        <Section title="Boarding">
+        <Section title="Boarding visa">
           <Who
             pets={pets}
             from={all}
@@ -181,7 +181,7 @@ export function StayFields({
       )}
 
       {c && (
-        <Section title="Day care">
+        <Section title="Day care visa">
           <Who
             pets={pets}
             from={all}
@@ -238,7 +238,7 @@ export function StayFields({
       )}
 
       {s && (
-        <Section title="Pool">
+        <Section title="Pool visa">
           <Who
             pets={pets}
             from={dogs}

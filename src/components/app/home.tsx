@@ -35,9 +35,8 @@ import { ParentMix } from "./parent-mix";
 import { VisitApprovals } from "./visit-approvals";
 import { RequestsWaiting } from "./requests/waiting";
 import { Scribble } from "./scribble";
-import { RefreshButton } from "./refresh";
+import { HeaderTools } from "./header-tools";
 import { PetLink } from "@/components/app/pet-link";
-import { QuickActions } from "@/components/app/quick-actions";
 import { PageHeader, PageTitle } from "@/components/app/page-header";
 
 type Board = FunctionReturnType<typeof api.today.board>;
@@ -104,8 +103,7 @@ export function Home() {
         </div>
         {me.access === "admin" && (
           <div className="flex shrink-0 items-center gap-2 print:hidden">
-            <RefreshButton />
-            <QuickActions />
+            <HeaderTools />
             {/* Opens the full business report for the days picked below,
                 every screen in the sidebar, ready to save as a PDF. */}
             <button
@@ -698,7 +696,7 @@ function PetTree({
 
   return (
     <div className="mt-6 grid max-w-[680px] sm:mt-10 grid-cols-[auto_minmax(56px,1fr)_minmax(0,auto)] items-center">
-      <div className="rounded-xl border border-line px-4 py-3 sm:px-5 sm:py-4">
+      <div className="rounded-2xl border border-white/10 bg-white/[0.05] px-4 py-3 backdrop-blur-xl sm:px-5 sm:py-4">
         <p className="font-heading text-[28px] leading-none font-semibold tracking-[-0.03em] text-ink tabular-nums sm:text-[34px]">
           <Odometer value={String(pets)} label={String(pets)} delay={0.15} />
         </p>
@@ -773,8 +771,8 @@ function PetTree({
           >
             <div
               className={cn(
-                "flex h-full items-center gap-3 rounded-xl border px-3.5 py-2.5 sm:px-4",
-                b.loose ? "border-dashed border-line" : "border-line",
+                "flex h-full items-center gap-3 rounded-xl border bg-white/[0.05] px-3.5 py-2.5 backdrop-blur-xl sm:px-4",
+                b.loose ? "border-dashed border-white/20" : "border-white/10",
               )}
             >
               <span
@@ -992,7 +990,7 @@ function Stage({ label, count, dogs, cats, color, pets }: StageProps) {
   const [open, setOpen] = useState(false);
   const reduce = useReducedMotion();
   return (
-    <div className="overflow-hidden rounded-xl border border-line">
+    <div className="overflow-hidden rounded-2xl border border-white/10 bg-white/[0.05] backdrop-blur-xl">
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
@@ -1176,7 +1174,7 @@ function GraphHover({
                 transition={glide}
               />
               <motion.span
-                className="absolute rounded-lg border border-line bg-surface px-2.5 py-1.5 text-[12.5px] whitespace-nowrap tabular-nums"
+                className="absolute rounded-lg border border-white/10 bg-[#141a22]/80 px-2.5 py-1.5 backdrop-blur-xl text-[12.5px] whitespace-nowrap tabular-nums"
                 style={{ y: "-100%" }}
                 initial={false}
                 animate={{
@@ -1268,7 +1266,7 @@ function RevenueGraph({
   const every = Math.ceil(pts.length / 6);
 
   return (
-    <div className="mt-12 max-w-[680px] sm:mt-20">
+    <div className="mt-12 max-w-[680px] rounded-[22px] border border-white/10 bg-white/[0.05] shadow-[inset_0_1px_0_rgba(255,255,255,0.07)] backdrop-blur-xl px-5 pt-6 pb-5 sm:mt-16 sm:px-7">
       <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-1">
         <h3 className="text-[17px] text-ink-soft">Revenue trend</h3>
         <Scribble tone="sun" className="text-[24px]" tilt={-3}>

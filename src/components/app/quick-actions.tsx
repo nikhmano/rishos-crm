@@ -5,13 +5,7 @@ import { useRouter } from "next/navigation";
 import { Popover } from "@base-ui/react/popover";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { Moving } from "@/components/still";
-import {
-  ArrowLeft,
-  CalendarPlus,
-  MapPin,
-  PawPrint,
-  type LucideIcon,
-} from "lucide-react";
+import { ArrowLeft, CalendarPlus, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { NewBooking } from "./bookings/new-booking";
 import { LeadForm, outline } from "./enquiries/shared";
@@ -23,7 +17,6 @@ type Entry = { panel: Panel; label: string; icon: LucideIcon };
 
 const PET: Entry[] = [
   { panel: "booking", label: "New booking", icon: CalendarPlus },
-  { panel: "visit", label: "New visit", icon: MapPin },
 ];
 
 // The Money menu was taken off Home; payments are taken from Payments.
@@ -37,7 +30,7 @@ const INK_S = 0.9;
 export function QuickActions() {
   return (
     <>
-      <Grow label="Pet" icon={PawPrint} items={PET} />
+      <Grow label="New booking" icon={CalendarPlus} items={PET} />
     </>
   );
 }
@@ -87,7 +80,8 @@ function Grow({
         // of the screen under it: the buttons at its foot stay in view.
         h: Math.min(820, window.innerHeight - b.bottom - 16),
       });
-      setPanel(null);
+      // With one thing on the menu, skip the menu and open its form.
+      setPanel(items.length === 1 ? items[0].panel : null);
     }
     setOpen(o);
   };

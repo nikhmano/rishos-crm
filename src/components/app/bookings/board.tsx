@@ -109,7 +109,9 @@ const MODES = [
 ] as const;
 type Mode = (typeof MODES)[number]["value"];
 
-export function Bookings() {
+export function Bookings({ kennels }: { kennels?: boolean } = {}) {
+  // The Kennels page is this same board, kept on its kennel view.
+  const base = kennels ? "/kennels" : "/bookings";
   // The tab, view and date live in the address as plain paths, so a refresh
   // lands here again: /bookings, /bookings/kennel/day, /bookings/table.
   const params = useParams<{ view?: string[] }>().view ?? [];
@@ -117,11 +119,13 @@ export function Bookings() {
   // without Next knowing, so after an in-place refresh (Cmd+R) Next's own
   // params still say /bookings and the tab would fall back to Manage.
   const [seg] = useState(() =>
-    (typeof window !== "undefined" &&
-    window.location.pathname.startsWith("/bookings")
+    (typeof window !== "undefined" && window.location.pathname.startsWith(base)
       ? window.location.pathname.split("/").slice(2).filter(Boolean)
       : params
-    ).map(decodeURIComponent),
+    )
+      .map(decodeURIComponent)
+      // /kennels/week reads the same as /bookings/kennel/week.
+      .flatMap((x, i) => (kennels && i === 0 ? ["kennel", x] : [x])),
   );
   const isDate = (d?: string) => !!d && /^\d{4}-\d{2}-\d{2}$/.test(d);
   const isView = (v?: string): v is View =>
@@ -131,7 +135,7 @@ export function Bookings() {
     seg[0] && !["kennel", "table"].includes(seg[0]) ? seg[0] : null,
   );
   const [mode, setMode] = useState<Mode>(() =>
-    seg[0] === "kennel"
+    kennels || seg[0] === "kennel"
       ? "board"
       : seg[0] === "table" || wanted
         ? "table"
@@ -145,17 +149,17 @@ export function Bookings() {
   );
   useEffect(() => {
     if (wanted) return; // keep the id until that stay is open
-    let path = "/bookings";
+    let path = base;
     if (mode === "table") path += "/table";
     if (mode === "board") {
-      path += "/kennel";
+      if (!kennels) path += "/kennel";
       const dated = anchor !== today();
       if (view !== "day" || dated) path += `/${view}`;
       if (dated) path += `/${anchor}`;
     }
     if (window.location.pathname !== path)
       window.history.replaceState(null, "", path);
-  }, [mode, view, anchor, wanted]);
+  }, [mode, view, anchor, wanted, base, kennels]);
   const [openKey, setOpenKey] = useState<string | null>(null);
   const [panelOpen, setPanelOpen] = useState(false);
   // Add booking drops down from its button, like the today lists.
@@ -246,11 +250,14 @@ export function Bookings() {
     <main className="animate-in fade-in mx-auto w-full max-w-[1120px] px-5 pt-4 pb-20 duration-500 sm:px-8 lg:pt-8">
       <PageHeader className="flex flex-wrap items-end justify-between gap-4">
         <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
-          <PageTitle>Lounge</PageTitle>
+          <PageTitle>{kennels ? "Kennels" : "Lounge"}</PageTitle>
           <div
             role="radiogroup"
             aria-label="Show bookings as"
-            className="flex rounded-xl border border-line p-1"
+            className={cn(
+              "flex rounded-xl border border-line p-1",
+              kennels && "hidden",
+            )}
           >
             {MODES.map((m) => (
               <button
@@ -308,7 +315,7 @@ export function Bookings() {
         </div>
       </PageHeader>
 
-      <LoungeStats data={list} today={t} />
+      <LoungeStats data={list} today={t} onOpen={open} />
 
       {mode === "manage" ? (
         <Manage data={todays} date={t} onOpen={open} />
@@ -320,7 +327,7 @@ export function Bookings() {
         />
       ) : (
         <section aria-label="Kennel board" className="mt-10">
-          <div className="flex min-h-10 flex-wrap items-center justify-between gap-3">
+          <div className="flex min-h-10 flex-wrap items-center justify-between gap-3 rounded-[26px] border border-white/10 bg-white/[0.06] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] backdrop-blur-2xl px-3 py-2 lg:rounded-full">
             <div className="flex items-center gap-2">
               <button
                 type="button"
@@ -636,15 +643,25 @@ function Grid({
         el.style.height = "";
         return;
       }
+      // Measure at its natural height, so what sits above and below is true
+      // even after the numbers on top have loaded in.
+      el.style.height = "";
       const top = el.getBoundingClientRect().top + window.scrollY;
       const below =
         document.documentElement.scrollHeight -
         (el.getBoundingClientRect().bottom + window.scrollY);
-      el.style.height = `${Math.max(360, window.innerHeight - top - below)}px`;
+      el.style.height = `${Math.max(240, window.innerHeight - top - below)}px`;
     };
     fit();
     window.addEventListener("resize", fit);
-    return () => window.removeEventListener("resize", fit);
+    // The page around the board changes size as it loads: fit again each time,
+    // so the page itself never needs to scroll.
+    const watch = new ResizeObserver(fit);
+    watch.observe(document.body);
+    return () => {
+      window.removeEventListener("resize", fit);
+      watch.disconnect();
+    };
   }, []);
 
   // Month view opens scrolled so today sits near the left.
@@ -668,6 +685,11 @@ function Grid({
     setDrag(null);
     setOver(null);
     if (!s || !fits(room)) return;
+    // A pet moves between kennels; it is never taken out of one.
+    if (!room) {
+      if (s.roomId) toast.error("Every pet stays in a kennel.");
+      return;
+    }
     const back = s.roomId as Id<"rooms"> | null;
     const put = (friends?: boolean) =>
       assign({
@@ -683,15 +705,17 @@ function Grid({
           ? `${s.petName} moved to ${room.name}`
           : `${s.petName} has no kennel now`,
         {
-          action: {
-            label: "Undo",
-            onClick: () =>
-              void assign({
-                bookingId: s.bookingId,
-                petId: s.petId,
-                roomId: back,
-              }),
-          },
+          action: back
+            ? {
+                label: "Undo",
+                onClick: () =>
+                  void assign({
+                    bookingId: s.bookingId,
+                    petId: s.petId,
+                    roomId: back,
+                  }),
+              }
+            : undefined,
         },
       );
     } catch (err) {
@@ -802,7 +826,7 @@ function Grid({
             style={{ width: labelW }}
           />
           <div
-            className={cn("flex shrink-0", !dayW && "flex-1")}
+            className={cn("flex shrink-0 bg-app", !dayW && "flex-1")}
             style={{ width: dayW }}
           >
             {days.map((d) => {
@@ -1060,10 +1084,15 @@ function StayPanel({
   };
 
   const options = [
-    {
-      value: "none",
-      label: s.species === "cat" ? "No room yet" : "No kennel yet",
-    },
+    // Only while the pet has none: once in a kennel it can only move.
+    ...(s.roomId
+      ? []
+      : [
+          {
+            value: "none",
+            label: s.species === "cat" ? "No room yet" : "No kennel yet",
+          },
+        ]),
     ...rooms
       .filter((r) => s.species === "other" || r.species === s.species)
       .sort((a, b) => a.sortOrder - b.sortOrder)
@@ -1140,7 +1169,7 @@ function StayPanel({
             items={options}
             value={s.roomId ?? "none"}
             onValueChange={(v) => {
-              if (!v) return;
+              if (!v || v === "none") return;
               const roomId = v === "none" ? null : (v as Id<"rooms">);
               const name = options.find((o) => o.value === v)?.label;
               void run(
@@ -1327,9 +1356,11 @@ function AdmissionRow({
 function LoungeStats({
   data,
   today: t,
+  onOpen,
 }: {
   data: FunctionReturnType<typeof api.rooms.table> | undefined;
   today: string;
+  onOpen: (key: string) => void;
 }) {
   const stays = data?.stays ?? [];
   const here = stays.filter((s) => s.status === "checked_in");
@@ -1338,13 +1369,37 @@ function LoungeStats({
     (s) => s.status === "booked" && s.checkIn >= t && s.checkIn <= week[6],
   );
   const leaving = here.filter((s) => s.checkOut <= t);
-  const kennels = data?.rooms.length ?? 0;
-  const used = new Set(here.map((s) => s.roomId).filter(Boolean)).size;
+  // Kennels are the dog kennels. The cat spaces are counted apart.
+  const dogRooms = new Set(
+    (data?.rooms ?? []).filter((r) => r.species === "dog").map((r) => r._id),
+  );
+  const kennels = dogRooms.size;
+  const used = new Set(
+    here.map((s) => s.roomId).filter((id) => id && dogRooms.has(id)),
+  ).size;
   const day = (d: string) =>
     new Date(`${d}T00:00:00Z`).toLocaleDateString("en-IN", {
       weekday: "short",
       timeZone: "UTC",
     });
+  const roomName = new Map((data?.rooms ?? []).map((r) => [r._id, r.name]));
+  const short = (d: string) =>
+    new Date(`${d}T00:00:00Z`).toLocaleDateString("en-IN", {
+      weekday: "short",
+      day: "numeric",
+      month: "short",
+      timeZone: "UTC",
+    });
+  type Stay = (typeof stays)[number];
+  const row = (s: Stay, side: string) => ({
+    key: s.key,
+    title: s.petName,
+    sub: `${s.owner}, ${s.service}`,
+    side,
+    onOpen: () => onOpen(s.key),
+  });
+  const kennel = (s: Stay) =>
+    (s.roomId && roomName.get(s.roomId)) || "No kennel yet";
   return (
     <Stats
       loading={data === undefined}
@@ -1352,6 +1407,7 @@ function LoungeStats({
         {
           label: "In the lounge",
           value: here.length,
+          list: here.map((s) => row(s, kennel(s))),
           icon: PawPrint,
           split: [
             {
@@ -1369,6 +1425,9 @@ function LoungeStats({
         {
           label: "Arriving this week",
           value: coming.length,
+          list: [...coming]
+            .sort((a, b) => a.checkIn.localeCompare(b.checkIn))
+            .map((s) => row(s, short(s.checkIn))),
           hint: `${coming.filter((s) => s.checkIn === t).length} today`,
           icon: CalendarClock,
           tone: "#4fae4a",
@@ -1380,6 +1439,7 @@ function LoungeStats({
         {
           label: "Going home today",
           value: leaving.length,
+          list: leaving.map((s) => row(s, kennel(s))),
           hint: leaving.length
             ? leaving
                 .slice(0, 3)
@@ -1392,6 +1452,9 @@ function LoungeStats({
         {
           label: "Kennels in use",
           value: kennels ? `${used} of ${kennels}` : used,
+          list: here
+            .filter((s) => s.roomId && dogRooms.has(s.roomId))
+            .map((s) => ({ ...row(s, ""), title: kennel(s), sub: s.petName })),
           hint: kennels ? `${Math.max(0, kennels - used)} free` : undefined,
           icon: BedDouble,
           tone: "#6cc4d8",

@@ -1,10 +1,9 @@
 "use client";
 
-import { useState } from "react";
-import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useEffect, useState } from "react";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { useMutation, useQuery } from "convex/react";
-import { ChevronLeft, MessageCircle, Printer } from "lucide-react";
+import { ChevronLeft, Download } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
@@ -18,6 +17,7 @@ import { Empty, Shimmer, formatPhone } from "../kit";
 import { outline, primary, quiet } from "../enquiries/shared";
 import { RecordPayment, methodLabel, petsText } from "../payments/record";
 import { StatePill, invoiceNo } from "./shared";
+import { SendInvoice } from "./send";
 
 const LOUNGE = {
   name: "Risho's Paw Lounge",
@@ -37,6 +37,15 @@ const longDate = (iso: string) =>
 export function InvoiceView() {
   const { id } = useParams<{ id: string }>();
   const inv = useQuery(api.invoices.get, { id });
+  const router = useRouter();
+  // Opened with Download from a customer's profile: go straight to saving.
+  const wantsPdf = useSearchParams().get("download") === "1";
+  const loaded = !!inv;
+  useEffect(() => {
+    if (!wantsPdf || !loaded) return;
+    const t = setTimeout(() => window.print(), 600);
+    return () => clearTimeout(t);
+  }, [wantsPdf, loaded]);
   const issue = useMutation(api.invoices.issue);
   const voidIt = useMutation(api.invoices.voidInvoice);
   const [panel, setPanel] = useState(false);
@@ -69,13 +78,14 @@ export function InvoiceView() {
           box-shadow: none !important;
         }
       }`}</style>
-      <Link
-        href="/invoices"
-        className="mb-5 inline-flex items-center gap-1 text-[13.5px] font-medium text-ink-soft hover:text-ink print:hidden"
+      <button
+        type="button"
+        onClick={() => router.back()}
+        className="mb-5 inline-flex cursor-pointer items-center gap-1 text-[13.5px] font-medium text-ink-soft hover:text-ink print:hidden"
       >
         <ChevronLeft className="size-4" />
-        Invoices
-      </Link>
+        Back
+      </button>
       {children}
     </main>
   );
@@ -94,24 +104,6 @@ export function InvoiceView() {
   const date = inv.issuedOn ?? today(new Date(inv.createdAt));
   const owner = inv.customer?.name ?? "Removed customer";
   const open = inv.status !== "void";
-
-  const whatsapp = () => {
-    const phone = inv.customer?.phone.replace(/\D/g, "") ?? "";
-    const to = phone.length === 10 ? `91${phone}` : phone;
-    const first = owner.split(" ")[0];
-    const lines = [
-      `Hi ${first}, this is ${LOUNGE.name}.`,
-      `Invoice ${number}${inv.pets.length ? ` for ${petsText(inv.pets)}` : ""} comes to ${formatInr(inv.totalPaise)}.`,
-      inv.duePaise > 0
-        ? `${formatInr(inv.duePaise)} is still due.${inv.paidPaise > 0 ? ` We've received ${formatInr(inv.paidPaise)}, thank you.` : ""}`
-        : "It's all paid. Thank you!",
-    ];
-    window.open(
-      `https://wa.me/${to}?text=${encodeURIComponent(lines.join("\n"))}`,
-      "_blank",
-      "noopener",
-    );
-  };
 
   return shell(
     <>
@@ -152,22 +144,18 @@ export function InvoiceView() {
             </button>
           )}
           {open && inv.customer && (
-            <button
-              type="button"
-              onClick={whatsapp}
+            <SendInvoice
+              id={id}
               className={cn(outline, "h-10 rounded-xl px-3.5 text-[14px]")}
-            >
-              <MessageCircle className="size-4" />
-              WhatsApp
-            </button>
+            />
           )}
           <button
             type="button"
             onClick={() => window.print()}
             className={cn(outline, "h-10 rounded-xl px-3.5 text-[14px]")}
           >
-            <Printer className="size-4" />
-            Print
+            <Download className="size-4" />
+            Download PDF
           </button>
           {open &&
             (sure ? (

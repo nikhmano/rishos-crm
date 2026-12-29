@@ -30,6 +30,7 @@ import type { DataModel } from "./dataModel.js";
 type Env = {
   readonly CONVEX_CLOUD_URL: string;
   readonly CONVEX_SITE_URL: string;
+  readonly ANTHROPIC_API_KEY: string | undefined;
   readonly CLERK_JWT_ISSUER_DOMAIN: string | undefined;
   readonly EMAIL_FROM: string | undefined;
   readonly RAZORPAY_KEY_ID: string | undefined;
@@ -43,6 +44,10 @@ type Env = {
   readonly VAPID_PUBLIC_KEY: string | undefined;
   readonly VAPID_SUBJECT: string | undefined;
   readonly WEBSITE_LEADS_SECRET: string | undefined;
+  readonly WHATSAPP_APP_SECRET: string | undefined;
+  readonly WHATSAPP_PHONE_NUMBER_ID: string | undefined;
+  readonly WHATSAPP_TOKEN: string | undefined;
+  readonly WHATSAPP_VERIFY_TOKEN: string | undefined;
 };
 
 /**

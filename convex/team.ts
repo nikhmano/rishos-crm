@@ -43,7 +43,8 @@ export const add = mutation({
     phone: v.string(),
     photoId: v.optional(v.id("_storage")),
     birthday: v.string(), // MM-DD
-    pin: v.string(),
+    // Left out for someone who doesn't use the app: they can't sign in.
+    pin: v.optional(v.string()),
     access: v.union(v.literal("admin"), v.literal("staff")),
   },
   handler: async (ctx, args) => {
@@ -57,7 +58,7 @@ export const add = mutation({
       throw new ConvexError("Full timers are paid by the month.");
     if (args.kind === "freelancer" && args.payUnit === "month")
       throw new ConvexError("Freelancers are paid by the day or the job.");
-    if (!/^\d{4}$/.test(args.pin))
+    if (args.pin !== undefined && !/^\d{4}$/.test(args.pin))
       throw new ConvexError("Their PIN is 4 digits.");
     if (!/^(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(args.birthday))
       throw new ConvexError("Pick their birthday.");
@@ -75,13 +76,15 @@ export const add = mutation({
       active: true,
       createdBy: admin.id,
     });
-    // Their own PIN from day one. Only a hash is kept.
-    const salt = crypto.getRandomValues(new Uint8Array(16));
-    await ctx.db.insert("staffPins", {
-      staffId: id,
-      hash: await hashPasscode(args.pin, salt),
-      salt: hex(salt),
-    });
+    // Their own PIN from day one, if they use the app. Only a hash is kept.
+    if (args.pin !== undefined) {
+      const salt = crypto.getRandomValues(new Uint8Array(16));
+      await ctx.db.insert("staffPins", {
+        staffId: id,
+        hash: await hashPasscode(args.pin, salt),
+        salt: hex(salt),
+      });
+    }
     await ctx.db.insert("staffInfo", { staffId: id, birthday: args.birthday });
     return id;
   },

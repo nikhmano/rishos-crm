@@ -42,6 +42,7 @@ import {
 } from "./draft";
 import { Mascot, type Mood } from "./mascot";
 import { Runner } from "./runner";
+import { Pass, Visas } from "./travel";
 import {
   PhoneBox,
   Section,
@@ -53,9 +54,9 @@ import {
 import { PetFields, PetTabs } from "./pets";
 import { StayFields } from "./stay";
 
-// Paws and bones, scattered faintly over the cream.
+// Paws, a bone and a little plane, scattered faintly over the cream.
 const PATTERN = `url("data:image/svg+xml,${encodeURIComponent(
-  `<svg xmlns="http://www.w3.org/2000/svg" width="240" height="240" fill="#ebe4d0"><g id="p" transform="translate(44 52) rotate(-20)"><ellipse cy="9" rx="13" ry="11"/><ellipse cx="-16" cy="-5" rx="5.5" ry="7.5"/><ellipse cx="-6" cy="-13" rx="5.5" ry="8"/><ellipse cx="6" cy="-13" rx="5.5" ry="8"/><ellipse cx="16" cy="-5" rx="5.5" ry="7.5"/></g><g transform="translate(166 178) rotate(24)"><ellipse cy="9" rx="13" ry="11"/><ellipse cx="-16" cy="-5" rx="5.5" ry="7.5"/><ellipse cx="-6" cy="-13" rx="5.5" ry="8"/><ellipse cx="6" cy="-13" rx="5.5" ry="8"/><ellipse cx="16" cy="-5" rx="5.5" ry="7.5"/></g><g transform="translate(172 58) rotate(35)"><rect x="-16" y="-5" width="32" height="10"/><circle cx="-17" cy="-6" r="7"/><circle cx="-17" cy="6" r="7"/><circle cx="17" cy="-6" r="7"/><circle cx="17" cy="6" r="7"/></g><g transform="translate(52 176) rotate(-38)"><rect x="-16" y="-5" width="32" height="10"/><circle cx="-17" cy="-6" r="7"/><circle cx="-17" cy="6" r="7"/><circle cx="17" cy="-6" r="7"/><circle cx="17" cy="6" r="7"/></g></svg>`,
+  `<svg xmlns="http://www.w3.org/2000/svg" width="240" height="240" fill="#ebe4d0"><g id="p" transform="translate(44 52) rotate(-20)"><ellipse cy="9" rx="13" ry="11"/><ellipse cx="-16" cy="-5" rx="5.5" ry="7.5"/><ellipse cx="-6" cy="-13" rx="5.5" ry="8"/><ellipse cx="6" cy="-13" rx="5.5" ry="8"/><ellipse cx="16" cy="-5" rx="5.5" ry="7.5"/></g><g transform="translate(166 178) rotate(24)"><ellipse cy="9" rx="13" ry="11"/><ellipse cx="-16" cy="-5" rx="5.5" ry="7.5"/><ellipse cx="-6" cy="-13" rx="5.5" ry="8"/><ellipse cx="6" cy="-13" rx="5.5" ry="8"/><ellipse cx="16" cy="-5" rx="5.5" ry="7.5"/></g><g transform="translate(172 58) rotate(35)"><rect x="-16" y="-5" width="32" height="10"/><circle cx="-17" cy="-6" r="7"/><circle cx="-17" cy="6" r="7"/><circle cx="17" cy="-6" r="7"/><circle cx="17" cy="6" r="7"/></g><g transform="translate(52 176) rotate(-38)"><ellipse rx="4.5" ry="21"/><path d="M0 -7 L23 6 V11 L0 4 L-23 11 V6 Z"/><path d="M0 12 L9 19 V23 L0 20 L-9 23 V19 Z"/></g></svg>`,
 )}")`;
 
 /** What the front desk pet has to say about where they are. */
@@ -72,26 +73,26 @@ function chatter(
       : "Hmm. I sniffs sumthing missing, hooman.";
   switch (step) {
     case "phone":
-      return "I wud call u myself, but. Paws. No thumbs.";
+      return "Welcome to check-in. I is the pilot. No thumbs tho.";
     case "you":
-      return "Furst, the hooman. Who is boss of treatos?";
+      return "Furst, the hooman. Who carries the luggage?";
     case "shots":
       return cat
         ? "Needles. I shall remember who signed this."
-        : "Pokes? I was very brave. I only cried a smol bit.";
+        : "Evry poke gets a stamp. I cried a smol bit for mine.";
     case "food":
       return cat
-        ? "Dinner is at six. Not one minute past."
-        : "Nom noms? I is suddenly very availabul.";
+        ? "Dinner is served at six. Not one minute past."
+        : "In-flight nom noms? I is suddenly very availabul.";
     case "pets": {
       const name = pet.name.trim();
-      if (!pet.species) return "Doggo or catto? No preshur. I is only a doggo.";
+      if (!pet.species) return "Passport pls. Doggo or catto? No preshur.";
       if (cat)
         return name
-          ? `${name}. Acceptable. I run this form now.`
+          ? `${name}. Acceptable. I shall fly first class.`
           : "I've taken over from the dog. Carry on.";
       if (name && pet.breed)
-        return `${name}! We is best frens now. I has decided.`;
+        return `${name}! Window seat, next to me. I has decided.`;
       return "A doggo! Heckin good choice. Best one.";
     }
     case "stay":
@@ -109,26 +110,26 @@ function chatter(
           : "Day care. Like skool, but with bettr naps.";
       return cat
         ? "Choose. I'll be judging."
-        : "Pick all of dem. Trust me, I is a profeshunal.";
+        : "Evry visit is a visa. Pick all of dem, I is a profeshunal.";
     case "review":
       return cat
-        ? "I read it. It's fine."
-        : "I chekked it twice. Wif my snoot.";
+        ? "Security. I read it. It's fine."
+        : "Security chek. I sniffed it twice.";
     case "terms":
       return cat
         ? "Read it. I'll sit on it if you don't."
-        : "I ated the last copy. Pls read dis one, hooman.";
+        : "Customs ated the last copy. Pls read dis one, hooman.";
   }
 }
 
 const NEXT_TEXT: Record<Exclude<StepId, "terms">, string> = {
-  phone: "Lez go",
+  phone: "Check in",
   you: "Yep, I'm the hooman",
   pets: "That's my floof",
-  shots: "All poked",
+  shots: "All stamped",
   food: "Belly sorted",
-  stay: "Much fun, yes",
-  review: "All gud, hooman",
+  stay: "Visas pls",
+  review: "To the gate",
 };
 
 const ease = [0.16, 1, 0.3, 1] as const;
@@ -338,7 +339,7 @@ export function BookingForm() {
       return;
     }
     if (!agreed) return;
-    if (d.kind === "visit" && !d.pay) {
+    if (d.kind === "visit" && !(d.pay ?? "now")) {
       setError("Pick how you'd like to pay.");
       return;
     }
@@ -376,7 +377,7 @@ export function BookingForm() {
       if (due) {
         setBill({ ...due, state: "open" });
         void checkout(due);
-      } else if (d.kind === "visit" && d.pay === "now") {
+      } else if (d.kind === "visit" && (d.pay ?? "now") === "now") {
         setBill({ orderId: "", keyId: "", amountPaise: 0, state: "later" });
       }
       window.history.replaceState(null, "", window.location.pathname);
@@ -424,7 +425,7 @@ export function BookingForm() {
               sent
                 ? kind === "cat"
                   ? "Good. I'll allow it."
-                  : "Bestest. Form. Evar. When we plays?"
+                  : "Bags packed. Snoot reddy. When we flies?"
                 : found
                   ? "U came back! I waited by the door. Whole time."
                   : chatter(step, d, p, missing)
@@ -447,6 +448,7 @@ export function BookingForm() {
               sent={sent}
               bill={bill}
               onPay={() => bill && void checkout(bill)}
+              still={!!reduce}
             />
           ) : (
             <form onSubmit={next} noValidate>
@@ -504,9 +506,10 @@ export function BookingForm() {
                     />
                   ) : (
                     <>
-                      <Title text="Ur floof needs a holiday">
-                        Sleepovas, day care or a splish splosh. Leave ur number
-                        and one of our hoomans will call u.
+                      <Title text="Ur floof is going places">
+                        Sleepovas, day care or a splish splosh: evry visit gets
+                        a visa. Leave ur number at check-in and one of our
+                        hoomans will call u.
                       </Title>
                       <PhoneBox
                         id="bf-phone"
@@ -520,7 +523,7 @@ export function BookingForm() {
 
                 {step === "you" && (
                   <>
-                    <Title text="Who's the hooman?">
+                    <Title text="Who's the hooman at check-in?">
                       Takes 10 minutes, or one gud belly rub. Keep the vaccine
                       booklet close, fren.
                     </Title>
@@ -570,12 +573,12 @@ export function BookingForm() {
                     <Title
                       text={
                         step === "shots"
-                          ? `${p.name.trim() || "Ur floof"}'s pokes`
+                          ? `Stamps for ${p.name.trim() || "ur floof"}'s pokes`
                           : step === "food"
-                            ? `${p.name.trim() || "Ur floof"}'s nom noms`
+                            ? `${p.name.trim() || "Ur floof"}'s in-flight nom noms`
                             : p.name.trim()
-                              ? `All about ${p.name.trim()}`
-                              : "Now, the real customer"
+                              ? `${p.name.trim()}'s passport`
+                              : "Now, the passport"
                       }
                     />
                     <div className={d.pets.length > 1 ? "mb-8" : undefined}>
@@ -630,8 +633,8 @@ export function BookingForm() {
 
                 {step === "stay" && (
                   <>
-                    <Title text="Pick the zoomies">
-                      One, two or all of dem.
+                    <Title text="Pick ur visas">
+                      Evry visit is a visa. One, two or all of dem.
                     </Title>
                     <StayFields
                       pets={d.pets}
@@ -645,7 +648,8 @@ export function BookingForm() {
 
                 {step === "review" && (
                   <>
-                    <Title text="Quick sniff chek" />
+                    <Title text="Sniff chek at security" />
+                    <Pass d={d} />
                     <Review
                       d={d}
                       onEdit={(to, i) => {
@@ -680,7 +684,7 @@ export function BookingForm() {
                           className="mt-4 grid gap-3 sm:grid-cols-2"
                         >
                           {PAY_WAYS.map((w) => {
-                            const on = d.pay === w.value;
+                            const on = (d.pay ?? "now") === w.value;
                             const dark = w.value === "now";
                             return (
                               <button
@@ -693,13 +697,15 @@ export function BookingForm() {
                                 }}
                                 className={cn(
                                   "flex min-h-[68px] cursor-pointer flex-col items-start justify-center rounded-2xl border-2 border-[#171717] px-4 py-3 text-left transition-colors active:translate-y-px",
+                                  // Pay now is a soft black, and goes to
+                                  // full black once it's picked.
                                   dark
-                                    ? "bg-[#171717] text-white"
-                                    : "bg-white text-ink hover:bg-surface-2",
-                                  on &&
-                                    (dark
-                                      ? "ring-4 ring-sunflower"
-                                      : "bg-sunflower hover:bg-sunflower"),
+                                    ? on
+                                      ? "bg-[#171717] text-white ring-4 ring-sunflower"
+                                      : "border-[#55555b] bg-[#55555b] text-white hover:bg-[#45454a]"
+                                    : on
+                                      ? "bg-sunflower text-ink"
+                                      : "bg-white text-ink hover:bg-surface-2",
                                 )}
                               >
                                 <span className="flex w-full items-center justify-between gap-2 text-[16px] font-semibold">
@@ -712,8 +718,9 @@ export function BookingForm() {
                                   )}
                                 </span>
                                 {"note" in w && (
-                                  <span className="mt-0.5 flex items-center gap-1 text-[12.5px] text-white/75">
-                                    <Lock className="size-3" /> {w.note}
+                                  <span className="mt-1.5 flex items-center gap-1.5 text-[12.5px] text-white/80">
+                                    <Lock className="size-3" /> Secured by
+                                    <RazorpayMark />
                                   </span>
                                 )}
                               </button>
@@ -748,12 +755,12 @@ export function BookingForm() {
                       : sending
                         ? "Fetching, wait pls..."
                         : d.kind === "visit"
-                          ? "Send my request"
+                          ? "Apply for the visa"
                           : "Save our details"}
                   </button>
                   {step === "terms" && d.kind === "visit" && (
                     <p className="text-[13px] text-ink-soft">
-                      {d.pay === "now"
+                      {(d.pay ?? "now") === "now"
                         ? "Razorpay opens next, on their secure page."
                         : "We'll call u to confirm."}
                     </p>
@@ -788,6 +795,23 @@ type RazorpayCtor = new (o: {
     razorpay_signature: string;
   }) => void;
 }) => { open: () => void };
+
+/** Razorpay's mark and name, as they ask for it beside a pay button. */
+function RazorpayMark() {
+  return (
+    <span className="inline-flex items-center gap-1 font-semibold tracking-[-0.01em] text-white italic">
+      <svg
+        viewBox="0 0 24 24"
+        aria-hidden
+        className="size-3.5 shrink-0"
+        fill="#3395ff"
+      >
+        <path d="M22.436 0l-11.91 7.773-1.174 4.276 6.625-4.297L11.65 24h4.391l6.395-24zM14.26 10.098L3.389 17.166 1.564 24h9.008l3.688-13.902Z" />
+      </svg>
+      Razorpay
+    </span>
+  );
+}
 
 /** Razorpay's checkout script, loaded the first time it's needed. */
 let razorpayLoading: Promise<void> | undefined;
@@ -1065,7 +1089,7 @@ function Terms({
   }, []);
   return (
     <>
-      <Title text="The boring but impawtant bit">
+      <Title text="Customs. Boring but impawtant">
         No jokes in here. Read to the end, then tick the box.
       </Title>
       <div
@@ -1120,25 +1144,28 @@ function Done({
   sent,
   bill,
   onPay,
+  still,
 }: {
   sent: Draft;
   bill: Bill | null;
   onPay: () => void;
+  still: boolean;
 }) {
   const first = sent.owner.name.trim().split(" ")[0];
   const sum = bill ? rupees(bill.amountPaise / 100) : "";
   return (
     <div role="status">
       <h1 className="font-heading text-[30px] leading-[1.1] font-semibold tracking-[-0.03em] text-balance text-ink sm:text-[36px]">
-        Fetched! Thank u, {first}
+        Visa applied! Thank u, {first}
       </h1>
       <p className="mt-3 max-w-[46ch] text-[16px] leading-relaxed text-ink-soft">
         {sent.kind === "visit"
-          ? `We'll check your dates and call ${formatPhone(digits(sent.owner.phone))} to confirm. The booking isn't fixed until then.`
-          : `We've saved your details for ${names(sent.pets.map((p) => p.name.trim()))}. Call us when you have dates.`}
+          ? `Our visa officer (a hooman) will check ur dates and call ${formatPhone(digits(sent.owner.phone))} to approve it. The booking isn't fixed until then.`
+          : `The passport for ${names(sent.pets.map((p) => p.name.trim()))} is on file. Call us when you have dates, and we'll sort the visa.`}
       </p>
+      <Visas sent={sent} still={still} />
       <p className="mt-4 max-w-[46ch] text-[16px] leading-relaxed text-ink-soft">
-        Bring the vaccine booklet and their favourite stinky toy at drop-off.
+        At the gate, bring the vaccine booklet and their favourite stinky toy.
       </p>
       {bill && (
         <div className="mt-8 border-t-2 border-[#171717] pt-6">
@@ -1164,14 +1191,15 @@ function Done({
               <p className="max-w-[46ch] text-[16px] leading-relaxed text-ink">
                 {bill.state === "open"
                   ? `Razorpay is opening for ${sum}.`
-                  : `Not paid yet. Ur request is in either way; pay ${sum} now, or at drop-off.`}
+                  : "Whoops, the payment didn't come in. No worries, u can also pay at the drop off."}
               </p>
               <button
                 type="button"
                 onClick={onPay}
                 className="mt-4 flex h-14 cursor-pointer items-center gap-2 rounded-full border-2 border-[#171717] bg-[#171717] px-8 text-[17px] font-semibold text-white active:translate-y-px"
               >
-                <Lock className="size-4" /> Pay {sum}
+                <Lock className="size-4" />{" "}
+                {bill.state === "open" ? `Pay ${sum}` : `Try again, ${sum}`}
               </button>
             </>
           )}

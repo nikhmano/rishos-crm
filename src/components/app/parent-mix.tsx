@@ -29,7 +29,10 @@ export function ParentMix({ date }: { date: string }) {
         : `${mix.repeatParents} of ${total} came back for more`;
 
   return (
-    <section aria-labelledby="parent-mix" className="mt-14 max-w-[360px]">
+    <section
+      aria-labelledby="parent-mix"
+      className="mt-14 max-w-[360px] rounded-[22px] border border-white/10 bg-white/[0.05] shadow-[inset_0_1px_0_rgba(255,255,255,0.07)] backdrop-blur-xl px-6 pt-6 pb-7"
+    >
       <h2 id="parent-mix" className="text-[17px] text-ink-soft">
         Parents this month
       </h2>

@@ -1,5 +1,6 @@
 "use client";
 
+import { lastPage } from "@/lib/kept";
 import {
   useEffect,
   useEffectEvent,
@@ -222,7 +223,9 @@ export function StaffSignIn() {
       setPhase("success");
       playChime();
       // Start loading Home while the tick plays.
-      router.prefetch("/home");
+      // Back to where they left off, or Home the first time.
+      const back = lastPage(staffId) ?? "/home";
+      router.prefetch(back);
       const card = formRef.current?.closest("section")?.getBoundingClientRect();
       if (fx && card) {
         await fx.ring({
@@ -234,7 +237,7 @@ export function StaffSignIn() {
       // never a blank page in between.
       setPhase("leaving");
       sessionStorage.setItem(ARRIVE_KEY, staffId);
-      router.replace("/home");
+      router.replace(back);
       return;
     }
 

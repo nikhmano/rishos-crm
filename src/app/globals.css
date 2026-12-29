@@ -279,7 +279,7 @@
 /* Space the app's own bars take up: the sidebar from tablets up, the top and tab bars on phones. */
 :root {
   --top-bar: 0px;
-  --side-bar: 232px;
+  --side-bar: 268px;
   --bottom-bar: 0px;
 }
 @media (max-width: 767px) {

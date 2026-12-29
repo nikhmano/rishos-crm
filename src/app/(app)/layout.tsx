@@ -11,6 +11,11 @@ import { PhoneInstall } from "@/components/phone-install";
 export default function SignedInLayout({ children }: { children: ReactNode }) {
   return (
     <div className="relative isolate flex min-h-[100dvh] flex-1 flex-col bg-app text-ink">
+      {/* The sky behind every page, kept faint so the words stay easy to read. */}
+      <div
+        aria-hidden
+        className="pointer-events-none fixed inset-0 -z-10 bg-[url(/brand/sky.webp)] bg-cover bg-center opacity-[0.16] print:hidden"
+      />
       <Suspense fallback={<Frame />}>
         <PhoneInstall>
           <Gate>{children}</Gate>
@@ -50,7 +55,7 @@ function Frame() {
   );
   return (
     <>
-      <aside className="fixed inset-y-0 left-0 hidden w-(--side-bar) flex-col border-r border-line bg-app md:flex">
+      <aside className="fixed inset-y-0 left-0 hidden w-(--side-bar) flex-col border-r border-white/10 bg-white/[0.045] backdrop-blur-2xl backdrop-saturate-150 md:flex">
         <div className="flex h-16 items-center px-5">{brand}</div>
       </aside>
       <header className="border-b border-line pt-[env(safe-area-inset-top)] md:hidden">

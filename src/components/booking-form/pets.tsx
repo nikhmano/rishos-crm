@@ -1,8 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Cat, Dog, Medal, Plus, Syringe, X } from "lucide-react";
-import { motion } from "motion/react";
+import { Cat, Dog, Plus, X } from "lucide-react";
 import {
   TICK_WAYS,
   coreVaccine,
@@ -16,6 +15,7 @@ import { cn } from "@/lib/utils";
 import { field } from "../app/kit";
 import { timeLabel } from "../app/enquiries/shared";
 import type { DraftPet, PetPart } from "./draft";
+import { Passport, Stamps } from "./travel";
 import {
   Field,
   PastDay,
@@ -136,7 +136,8 @@ export function PetFields({
     <div className="grid gap-11">
       {part === "pets" && (
         <>
-          <Section title="The floof basics">
+          <Passport pet={p} photo={photo?.url} />
+          <Section title="Passport details">
             <Field label="Whoof or meow?" error={err("species")}>
               <div role="group" className="grid grid-cols-2 gap-3">
                 {(
@@ -272,7 +273,7 @@ export function PetFields({
               }))}
             />
             <PhotoBox
-              label={`A photo of ${who}`}
+              label={`Passport photo of ${who}`}
               value={photo}
               onChange={onPhoto}
               error={err("photo")}
@@ -312,7 +313,7 @@ export function PetFields({
       )}
       {part === "shots" && (
         <>
-          <Bravery
+          <Stamps
             who={who}
             pokes={[
               ["Rabies", p.rabiesOn],
@@ -323,7 +324,7 @@ export function PetFields({
               ["Deworming", p.dewormedOn],
             ]}
           />
-          <Section title="Pokes, the brave bit">
+          <Section title="Pokes, for the stamps">
             <div className="grid items-start gap-4 sm:grid-cols-2">
               <PastDay
                 id={id("rabies")}
@@ -487,7 +488,7 @@ export function PetFields({
       )}
       {part === "food" && (
         <>
-          <Section title="Nom noms, the best bit">
+          <Section title="In-flight nom noms">
             <Pick
               label={`What does ${who} eat?`}
               value={p.diet}
@@ -613,65 +614,5 @@ function Rows<T>({
         )}
       </div>
     </Field>
-  );
-}
-
-/** A medal for every shot on record. Fills up as the dates go in. */
-function Bravery({
-  who,
-  pokes,
-}: {
-  who: string;
-  pokes: (readonly [string, string | undefined])[];
-}) {
-  const done = pokes.filter(([, d]) => d).length;
-  const all = done === pokes.length;
-  return (
-    <div className="-mt-2 rounded-[20px] border-2 border-[#171717] bg-sunflower/25 px-4 py-4 sm:px-5">
-      <div className="flex items-end justify-between gap-3">
-        <p className="font-heading text-[18px] font-semibold tracking-[-0.01em]">
-          Bravery medals
-        </p>
-        <p className="font-hand text-[21px] leading-none font-semibold text-[#171717]">
-          {all
-            ? "Bravest floof in India!"
-            : done === 0
-              ? "No tears yet"
-              : `${done} of ${pokes.length}, keep going`}
-        </p>
-      </div>
-      <ul className="mt-3 flex flex-wrap gap-x-3 gap-y-3">
-        {pokes.map(([name, on], i) => (
-          <li key={name} className="flex w-[58px] flex-col items-center gap-1">
-            <motion.span
-              initial={false}
-              animate={{
-                scale: on ? [1, 1.25, 1] : 1,
-                rotate: on ? (i % 2 ? 8 : -8) : 0,
-              }}
-              transition={{ duration: 0.35 }}
-              className={cn(
-                "grid size-11 place-items-center rounded-full border-2",
-                on
-                  ? "border-[#171717] bg-sunflower text-[#171717]"
-                  : "border-dashed border-[#b9b29c] bg-[#fffdf6] text-[#b9b29c]",
-              )}
-            >
-              {on ? (
-                <Medal className="size-5.5" strokeWidth={2.2} />
-              ) : (
-                <Syringe className="size-5" strokeWidth={2} />
-              )}
-            </motion.span>
-            <span className="text-center text-[11.5px] leading-tight text-ink/80">
-              {name}
-            </span>
-          </li>
-        ))}
-      </ul>
-      <p className="sr-only">
-        {done} of {pokes.length} shots added for {who}
-      </p>
-    </div>
   );
 }

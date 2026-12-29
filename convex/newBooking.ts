@@ -214,7 +214,8 @@ export const save = mutation({
     // Kennels last, so the stay's nights are known. A full kennel undoes everything.
     const rooms: { petId: Id<"pets">; roomId: Id<"rooms"> }[] = [];
     for (const [i, p] of args.pets.entries()) {
-      if (!p.roomId) continue;
+      // No pet is booked in without a kennel.
+      if (!p.roomId) throw new ConvexError("Pick a kennel for every pet.");
       // Patched one by one, so two pets in the cat room count against each other.
       const b = (await ctx.db.get("bookings", bookingId))!;
       await checkRoom(ctx, b, petIds[i], p.roomId);

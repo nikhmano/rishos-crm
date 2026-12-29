@@ -345,3 +345,34 @@ export const settleNudge = internalAction({
     });
   },
 });
+
+/** A reminder from the Reminders board, to the parent's app and WhatsApp. */
+export const reminderOut = internalAction({
+  args: {
+    key: v.string(),
+    name: v.string(),
+    text: v.string(),
+    phone: v.optional(v.string()),
+    subs: v.array(
+      v.object({
+        _id: v.id("pushSubs"),
+        endpoint: v.string(),
+        p256dh: v.string(),
+        auth: v.string(),
+      }),
+    ),
+  },
+  handler: async (ctx, a) => {
+    if (a.subs.length > 0)
+      await deliver(ctx, a.subs, {
+        title: "Risho's Paw Lounge",
+        body: a.text,
+        tag: `reminder-${a.key}`,
+        url: "/pet",
+      });
+    // Needs the "care_reminder" template approved by Meta: {{1}} the
+    // parent's first name, {{2}} the reminder.
+    if (a.phone)
+      await sendTemplate(env, a.phone, "care_reminder", [a.name, a.text]);
+  },
+});

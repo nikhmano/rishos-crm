@@ -1,19 +1,20 @@
 "use client";
 
-import { useTapped } from "@/lib/use-tapped";
-
-import { useState, type ComponentType } from "react";
+import { useEffect, useRef, useState, type ComponentType } from "react";
 import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import {
   Cake,
   Check,
-  IndianRupee,
   MessageCircle,
-  Play,
+  Pill,
+  Send,
+  Scissors,
+  StickyNote,
   Syringe,
+  Trash2,
   Undo2,
-  UserRound,
+  X,
 } from "lucide-react";
 import {
   AnimatePresence,
@@ -24,20 +25,30 @@ import {
   useVelocity,
 } from "motion/react";
 import { Moving } from "@/components/still";
+import { Pills } from "../pills";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { AddReminder } from "./add";
 import { toast } from "sonner";
 import { api } from "@/convex/_generated/api";
 import { errorText } from "@/lib/convex-error";
 import { dayMonth, today as todayIst } from "@/lib/day";
-import { formatInr } from "@/lib/inr";
 import { cn } from "@/lib/utils";
 import { Shimmer, formatPhone } from "../kit";
 import { useMe } from "../me";
-import { LinkedTitle } from "@/components/app/pet-link";
+import { PetLink } from "@/components/app/pet-link";
 import { PageHeader, PageTitle } from "@/components/app/page-header";
+import { useKept } from "@/lib/kept";
+import { HeaderTools } from "@/components/app/header-tools";
 
 type Reminder = FunctionReturnType<typeof api.reminders.list>[number];
 type Kind = Reminder["kind"];
-type Filter = "all" | Kind;
+type Filter = Kind;
 
 const KINDS: {
   value: Kind;
@@ -59,17 +70,22 @@ const KINDS: {
     tone: "bg-sunflower/15 text-sunflower",
   },
   {
-    value: "payment",
-    label: "Payments",
-    icon: IndianRupee,
-    tone: "bg-terracotta/15 text-terracotta",
-    admin: true,
+    value: "deworming",
+    label: "Deworming",
+    icon: Pill,
+    tone: "bg-surface-2 text-ink-soft",
   },
   {
-    value: "enquiry",
-    label: "Enquiries",
-    icon: UserRound,
-    tone: "bg-surface-2 text-ink-soft",
+    value: "grooming",
+    label: "Grooming",
+    icon: Scissors,
+    tone: "bg-terracotta/15 text-terracotta",
+  },
+  {
+    value: "custom",
+    label: "Custom",
+    icon: StickyNote,
+    tone: "bg-sunflower/15 text-sunflower",
   },
 ];
 
@@ -81,28 +97,31 @@ const petsText = (pets: string[]) =>
 
 /** A friendly WhatsApp message for the reminder, in the lounge's voice. */
 function message(r: Reminder, today: string): string {
-  const hi = `Hi ${firstName(r.owner)},`;
+  const hi = r.owner ? `Hi ${firstName(r.owner)},` : "Hi,";
   const pet = petsText(r.pets) || "your pet";
   const day = dayMonth(r.date);
   const late = r.date < today;
   const sign = "Risho's Paw Lounge";
+  if (r.custom)
+    return `${hi} a quick reminder from us${r.pets[0] ? ` about ${pet}` : ""}: ${r.title}. Reply here or call us and we'll sort it out. ${sign}`;
+  // Every care reminder ends by asking, kindly, whether they'd like to come.
+  const ask =
+    "Would you like to bring them in? A quick yes or no works for us, whenever you get a moment. Thank you.";
   switch (r.kind) {
     case "vaccine":
-      return late
-        ? `${hi} ${pet} was due for the ${r.vaccine} vaccine on ${day}. We can give it here at the lounge. Reply to book a slot. ${sign}`
-        : `${hi} ${pet} is due for the ${r.vaccine} vaccine on ${day}. We can give it here at the lounge. Reply to book a slot. ${sign}`;
+      return `${hi} a gentle reminder that ${pet} ${late ? "was" : "is"} due for the ${r.item} on ${day}. We can give it here at the lounge. ${ask} ${sign}`;
+    case "deworming":
+      return `${hi} a gentle reminder that ${pet} ${late ? "was" : "is"} due for deworming on ${day}${r.last ? `, three months after the last one on ${dayMonth(r.last)}` : ""}. We can do it here at the lounge. ${ask} ${sign}`;
     case "birthday":
       return late
         ? `${hi} belated birthday wishes to ${pet} from all of us. Hope ${pet} had a lovely day full of treats. ${sign}`
         : `${hi} happy birthday to ${pet} from all of us. Hope ${pet} has a lovely day full of treats. ${sign}`;
-    case "payment": {
-      const amount = formatInr(r.amountPaise ?? 0);
-      return r.when === "before"
-        ? `${hi} looking forward to having ${pet} with us on ${day}. ${amount} is due for the stay. You can pay by UPI or at check-in. ${sign}`
-        : `${hi} a gentle reminder that ${amount} is still due for ${pet}'s stay with us. You can pay by UPI or at the lounge. ${sign}`;
-    }
-    case "enquiry":
-      return `${hi} this is ${sign}. You had asked about a stay${r.pets.length ? ` for ${pet}` : ""}. Would you like to come and see the place? Reply with a day that suits you.`;
+    case "custom":
+      return "";
+    case "grooming":
+      return r.item === "Grooming"
+        ? `${hi} it's been a while since ${pet}'s last groom${r.last ? `, on ${dayMonth(r.last)}` : ""}, so a fresh bath and trim is due. ${ask} ${sign}`
+        : `${hi} a gentle reminder that ${pet} is due for ${(r.item ?? "a tidy up").toLowerCase()}${r.last ? `, last done on ${dayMonth(r.last)}` : ""}. ${ask} ${sign}`;
   }
 }
 
@@ -116,20 +135,48 @@ const COLUMNS: { stage: Stage; label: string; dot: string; empty: string }[] = [
     empty: "Nothing waiting.",
   },
   {
-    stage: "doing",
-    label: "Doing",
+    stage: "sent",
+    label: "Reminder sent",
     dot: "bg-sunflower",
-    empty: "Drag a card here when you start on it.",
+    empty: "Messaged, waiting to hear.",
+  },
+  {
+    stage: "coming",
+    label: "Client coming",
+    dot: "bg-[#6aa8e8]",
+    empty: "Parents who said yes.",
   },
   { stage: "done", label: "Done", dot: "bg-lawn", empty: "Nothing done yet." },
+  {
+    stage: "no",
+    label: "Client said no",
+    dot: "bg-ink-soft/60",
+    empty: "Nobody has said no.",
+  },
+];
+
+/** Nothing more to do on these. */
+const closed = (s: Stage) => s === "done" || s === "no";
+
+const WISH_COLUMNS: typeof COLUMNS = [
+  { ...COLUMNS[0], empty: "No birthdays waiting." },
+  {
+    stage: "done",
+    label: "Wished",
+    dot: "bg-lawn",
+    empty: "Nobody wished yet.",
+  },
 ];
 
 export function Reminders() {
   const me = useMe();
   const isAdmin = me.access === "admin";
   const [today] = useState(() => todayIst());
-  const [filter, setFilter] = useState<Filter>("all");
-  const { slide, tap } = useTapped();
+  const [filter, setFilter] = useKept<Filter>(
+    "reminders",
+    "vaccine",
+    KINDS.map((k) => k.value),
+  );
   const rows = useQuery(api.reminders.list, { today });
 
   const move = useMutation(api.reminders.move).withOptimisticUpdate(
@@ -150,66 +197,114 @@ export function Reminders() {
 
   const kinds = KINDS.filter((k) => !k.admin || isAdmin);
   const all = rows ?? [];
-  const shown = filter === "all" ? all : all.filter((r) => r.kind === filter);
-  const waiting = all.filter((r) => r.stage !== "done");
+  // The board changes once the pill has landed. Swapping the cards while the
+  // pill is still sliding made the slide stutter, so the board dims at once
+  // and shows the new cards a moment later.
+  const [boardFilter, setBoardFilter] = useState<Filter>(filter);
+  useEffect(() => {
+    const t = setTimeout(() => setBoardFilter(filter), 220);
+    return () => clearTimeout(t);
+  }, [filter]);
+  const shown = all.filter((r) => r.kind === boardFilter);
+  // Still needs a message: nobody has been told yet.
+  const unsent = all.filter((r) => r.stage === "pending");
+  const missed = unsent.filter((r) => r.date < today).length;
+  const dueToday = unsent.filter((r) => r.date === today).length;
+  const ahead = unsent.filter((r) => r.date > today).length;
+  const coming = all.filter((r) => r.stage === "coming").length;
+
+  // Where the pinned title and pills end, so column headings stop below them.
+  const page = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const main = page.current;
+    const head = main?.querySelector<HTMLElement>("[data-page-header]");
+    if (!main || !head) return;
+    const measure = () => {
+      // Just under the pinned island, with a little air.
+      const top = parseFloat(getComputedStyle(head).top) || 12;
+      main.style.setProperty("--head", `${top + head.offsetHeight + 6}px`);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(head);
+    window.addEventListener("resize", measure);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", measure);
+    };
+  }, []);
 
   return (
-    <main className="animate-in fade-in mx-auto w-full max-w-[1280px] px-5 pt-4 pb-20 duration-500 sm:px-8 lg:pt-8">
-      <PageHeader className="flex flex-wrap items-end justify-between gap-4">
+    <main
+      ref={page}
+      className="animate-in fade-in mx-auto w-full max-w-[1280px] px-5 pt-4 pb-20 duration-500 sm:px-8 lg:pt-8"
+    >
+      {/* The title and the pills stay put while the board scrolls. */}
+      <PageHeader keep className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <PageTitle>Reminders</PageTitle>
-        <div className="flex items-baseline gap-6 pb-1">
-          <Figure
-            value={rows && waiting.filter((r) => r.date < today).length}
-            label="missed"
-            tone="text-terracotta"
+        {/* Wide screens: one row. Narrower: the pills drop below and slide sideways. */}
+        <div className="order-last -ml-3 min-w-0 basis-full overflow-x-auto [scrollbar-width:none] lg:order-none lg:ml-0 lg:basis-auto [&::-webkit-scrollbar]:hidden">
+          <Pills
+            label="Show"
+            className="flex-nowrap"
+            value={filter}
+            onChange={setFilter}
+            options={[
+              ...kinds.map((k) => ({
+                value: k.value as Filter,
+                label: k.label,
+                count: rows && all.filter((r) => r.kind === k.value).length,
+              })),
+            ]}
           />
-          <Figure
-            value={rows && waiting.filter((r) => r.date === today).length}
-            label="today"
-            tone="text-sunflower"
-          />
-          <Figure
-            value={rows && waiting.filter((r) => r.date > today).length}
-            label="coming up"
-            tone="text-ink"
-          />
+        </div>
+        <div className="ml-auto flex items-center gap-2">
+          <AddReminder today={today} />
+          <HeaderTools />
         </div>
       </PageHeader>
 
-      <Moving>
-        <div
-          role="radiogroup"
-          aria-label="Show"
-          className="mt-8 flex w-fit flex-wrap gap-1 rounded-full border border-line bg-surface p-1"
-        >
-          <Chip
-            slide={slide}
-            on={filter === "all"}
-            onClick={() => {
-              tap();
-              setFilter("all");
-            }}
-            label="All"
-            count={rows?.length}
-          />
-          {kinds.map((k) => (
-            <Chip
-              key={k.value}
-              slide={slide}
-              on={filter === k.value}
-              onClick={() => {
-                tap();
-                setFilter(k.value);
-              }}
-              label={k.label}
-              count={rows && all.filter((r) => r.kind === k.value).length}
-            />
-          ))}
-        </div>
-      </Moving>
+      {/* One sentence says where things stand. */}
+      <div className="mt-5 max-w-[680px]">
+        {rows === undefined ? (
+          <Shimmer className="h-12 w-80 rounded-xl" />
+        ) : (
+          <>
+            <p className="font-heading text-[30px] leading-[1.12] font-semibold tracking-[-0.03em] text-ink sm:text-[38px]">
+              {missed > 0 ? (
+                <>
+                  <span className="text-terracotta tabular-nums">{missed}</span>{" "}
+                  {missed === 1 ? "reminder is" : "reminders are"} overdue.
+                </>
+              ) : dueToday > 0 ? (
+                <>
+                  <span className="text-sunflower tabular-nums">
+                    {dueToday}
+                  </span>{" "}
+                  to send today.
+                </>
+              ) : (
+                "Nothing overdue."
+              )}
+            </p>
+            <p className="mt-2 -rotate-1 font-hand text-[24px] leading-none text-ink-soft">
+              {[
+                missed > 0 && dueToday > 0 && `${dueToday} more due today`,
+                ahead > 0 && `${ahead} coming up in the next 30 days`,
+                coming > 0 &&
+                  `${coming} ${coming === 1 ? "parent has" : "parents have"} said yes`,
+              ]
+                .filter(Boolean)
+                .join(", ") || "all quiet for the next 30 days"}
+            </p>
+          </>
+        )}
+      </div>
 
       <Board
         rows={rows === undefined ? undefined : shown}
+        swap={boardFilter}
+        changing={filter !== boardFilter}
         today={today}
         onMove={(r, stage) =>
           move({ key: r.key, stage }).catch((err) =>
@@ -224,18 +319,65 @@ export function Reminders() {
 /** The three columns. Cards are carried between them, or moved by button. */
 export function Board({
   rows,
+  swap,
+  changing,
   today,
   onMove,
 }: {
   rows: Reminder[] | undefined;
+  /** Which filter the cards are for. A new one swaps the cards in one go. */
+  swap: string;
+  /** A new filter is on its way. */
+  changing: boolean;
   today: string;
   onMove: (r: Reminder, stage: Stage) => void;
 }) {
   const [over, setOver] = useState<Stage | null>(null);
   // The card just dropped on Done, for its little green tick.
   const [landed, setLanded] = useState<string | null>(null);
+  // Birthdays only need two columns: still to wish, and wished.
+  const wishes = swap === "birthday";
+  const columns = wishes ? WISH_COLUMNS : COLUMNS;
+  // Deleting asks twice: first which one, then "are you sure".
+  const [asking, setAsking] = useState<Reminder | null>(null);
+  const [sure, setSure] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const remove = useMutation(api.reminders.remove);
+  // "Send reminders" on Pending: the cards it would go out for, once asked.
+  const [sending, setSending] = useState<Reminder[] | null>(null);
+  const [busy, setBusy] = useState(false);
+  const sendAll = useMutation(api.reminders.sendAll);
+  const send = async (list: Reminder[] | null = sending) => {
+    if (!list || busy) return;
+    setBusy(true);
+    try {
+      const res = await sendAll({
+        today,
+        items: list.map((r) => ({ key: r.key, text: message(r, today) })),
+      });
+      const parts = [
+        `${res.sent} sent${res.sent ? `, ${res.app} to the app` : ""}`,
+        res.missed > 0 &&
+          `${res.missed} left in Pending: ${res.whatsapp ? "no phone or app to reach them on" : "WhatsApp isn't connected yet and they don't have the app"}`,
+      ].filter(Boolean);
+      (res.sent > 0 ? toast.success : toast.error)(parts.join(". "));
+    } catch (err) {
+      toast.error(errorText(err));
+    }
+    setBusy(false);
+    setSending(null);
+  };
+  const stopAsking = () => {
+    setAsking(null);
+    setSure(false);
+    setDeleting(false);
+  };
   const moveTo = (r: Reminder, stage: Stage) => {
     if (r.stage === stage) return;
+    // Bought at the lounge: it is done, and stays done.
+    if (r.paid) return;
+    // A birthday that has been wished stays wished.
+    if (r.kind === "birthday" && !r.custom && r.stage !== "pending") return;
     if (stage === "done") {
       setLanded(r.key);
       setTimeout(() => setLanded((k) => (k === r.key ? null : k)), 1400);
@@ -253,13 +395,28 @@ export function Board({
 
   return (
     <Moving>
-      <div className="mt-8 grid w-full items-start gap-4 md:grid-cols-3">
-        {COLUMNS.map((col) => {
+      <motion.div
+        key={swap}
+        initial={{ opacity: 0 }}
+        animate={{ opacity: changing ? 0.3 : 1 }}
+        transition={{ duration: 0.16, ease: "easeOut" }}
+        className={cn(
+          "mt-8 grid w-full items-stretch gap-4",
+          wishes
+            ? "max-w-[760px] sm:grid-cols-2"
+            : "md:grid-cols-3 xl:grid-cols-5 xl:gap-3",
+        )}
+      >
+        {columns.map((col) => {
           const cards = (rows ?? [])
-            .filter((r) => r.stage === col.stage)
-            // Done: the newest first. The rest: oldest date first.
+            .filter((r) =>
+              wishes && col.stage === "done"
+                ? r.stage !== "pending"
+                : r.stage === col.stage,
+            )
+            // Done and said no: the newest first. The rest: oldest date first.
             .sort((a, b) =>
-              col.stage === "done"
+              closed(col.stage)
                 ? b.date.localeCompare(a.date)
                 : a.date.localeCompare(b.date),
             );
@@ -269,16 +426,40 @@ export function Board({
               aria-label={col.label}
               data-stage={col.stage}
               className={cn(
-                "rounded-2xl border bg-surface/40 p-2.5",
+                // Frosted glass, not a hard-edged box.
+                "relative flex min-w-0 flex-col rounded-3xl border bg-white/[0.04] p-2 pt-1 backdrop-blur-xl",
                 over === col.stage
                   ? "border-sunflower/70 bg-sunflower/[0.05] shadow-[0_0_0_4px_rgba(242,194,48,0.08)]"
-                  : "border-line",
+                  : "border-white/10",
               )}
             >
-              <h2 className="flex items-center gap-2 px-2 pt-1.5 pb-3 text-[14.5px] font-semibold text-ink">
-                <span className={cn("size-2 rounded-full", col.dot)} />
+              <span
+                aria-hidden
+                className={cn(
+                  "absolute inset-x-5 top-[-1px] z-[11] h-[3px] rounded-b-full",
+                  col.dot,
+                )}
+              />
+              <h2 className="sticky top-[var(--head,0px)] z-10 -mx-2 mb-2 flex h-11 items-center gap-2 rounded-2xl bg-[#141a22]/85 px-4 backdrop-blur-2xl font-heading text-[15px] font-semibold tracking-[-0.01em] text-ink">
                 {col.label}
-                <span className="ml-auto rounded-full bg-surface-2 px-2 py-0.5 text-[12px] font-medium text-ink-soft tabular-nums">
+                {col.stage === "pending" && cards.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setSending(cards)}
+                    aria-label="Send reminders"
+                    className="ml-auto inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-lg bg-sunflower px-2.5 whitespace-nowrap font-sans text-[12.5px] font-semibold tracking-normal text-black hover:bg-[#e0b320]"
+                  >
+                    <Send className="size-3.5" /> Send
+                    <span className="min-[1700px]:hidden">all</span>
+                    <span className="max-[1699px]:hidden">reminders</span>
+                  </button>
+                )}
+                <span
+                  className={cn(
+                    "rounded-full bg-surface-2 px-2 py-0.5 font-sans text-[12px] font-medium tracking-normal text-ink-soft tabular-nums",
+                    !(col.stage === "pending" && cards.length > 0) && "ml-auto",
+                  )}
+                >
                   {rows ? cards.length : "–"}
                 </span>
               </h2>
@@ -289,11 +470,11 @@ export function Board({
                   ))}
                 </div>
               ) : cards.length === 0 ? (
-                <p className="rounded-xl border border-dashed border-line/80 px-4 py-8 text-center text-[13px] text-ink-soft">
-                  {col.empty}
+                <p className="grid min-h-[132px] flex-1 place-items-center rounded-2xl bg-white/[0.03] px-4 py-6 text-center font-hand text-[20px] leading-tight text-ink-soft">
+                  {col.empty.toLowerCase().replace(/\.$/, "")}
                 </p>
               ) : (
-                <ul className="grid gap-2.5">
+                <ul className="grid grid-cols-[minmax(0,1fr)] gap-2.5">
                   <AnimatePresence initial={false}>
                     {cards.map((r) => (
                       <Card
@@ -302,6 +483,8 @@ export function Board({
                         today={today}
                         landed={landed === r.key}
                         onMove={(stage) => moveTo(r, stage)}
+                        onDelete={() => setAsking(r)}
+                        onSend={() => send([r])}
                         onCarry={(x, y) =>
                           setOver(x === null ? null : columnAt(x, y!))
                         }
@@ -318,76 +501,92 @@ export function Board({
             </section>
           );
         })}
-      </div>
+      </motion.div>
+      <Dialog
+        open={!!sending}
+        onOpenChange={(o) => !o && !busy && setSending(null)}
+      >
+        <DialogContent className="gap-0 rounded-2xl p-6 sm:max-w-sm">
+          <DialogHeader className="mb-5">
+            <DialogTitle className="font-heading text-[20px] font-semibold text-ink">
+              Send {sending?.length}{" "}
+              {sending?.length === 1 ? "reminder" : "reminders"}?
+            </DialogTitle>
+            <DialogDescription className="text-[14px] text-ink-soft">
+              Each parent gets a WhatsApp message and a notification in the app.
+              The ones that go out move to Reminder sent.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setSending(null)}
+              disabled={busy}
+              className="inline-flex h-9 cursor-pointer items-center rounded-lg px-3.5 text-[14px] font-medium text-ink-soft hover:bg-surface-2 hover:text-ink"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              onClick={() => send()}
+              disabled={busy}
+              className="inline-flex h-9 cursor-pointer items-center rounded-lg bg-sunflower px-3.5 text-[14px] font-semibold text-black hover:bg-[#e0b320] disabled:opacity-40"
+            >
+              Send
+            </button>
+          </div>
+        </DialogContent>
+      </Dialog>
+      <Dialog
+        open={!!asking}
+        onOpenChange={(o) => !o && !deleting && stopAsking()}
+      >
+        <DialogContent className="gap-0 rounded-2xl p-6 sm:max-w-sm">
+          <DialogHeader className="mb-5">
+            <DialogTitle className="font-heading text-[20px] font-semibold text-ink">
+              {sure ? "Are you sure?" : "Delete this reminder?"}
+            </DialogTitle>
+            <DialogDescription className="text-[14px] text-ink-soft">
+              {sure
+                ? "It can't be brought back once it's deleted."
+                : asking &&
+                  `${asking.pets[0] ? `${asking.pets[0]}, ` : ""}${(asking.custom ? asking.title : (asking.item ?? asking.title)).toLowerCase()}, due ${dayMonth(asking.date)}. It goes off the board for everyone.`}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={stopAsking}
+              disabled={deleting}
+              className="inline-flex h-9 cursor-pointer items-center rounded-lg px-3.5 text-[14px] font-medium text-ink-soft hover:bg-surface-2 hover:text-ink"
+            >
+              {sure ? "Keep it" : "Cancel"}
+            </button>
+            <button
+              type="button"
+              disabled={deleting}
+              onClick={() => {
+                if (!sure) return setSure(true);
+                if (!asking) return;
+                setDeleting(true);
+                remove({ key: asking.key })
+                  .then(() => toast.success("Reminder deleted"))
+                  .catch((err) => toast.error(errorText(err)))
+                  .finally(stopAsking);
+              }}
+              className={cn(
+                "inline-flex h-9 cursor-pointer items-center rounded-lg px-3.5 text-[14px] font-semibold disabled:opacity-40",
+                sure
+                  ? "bg-[#e5484d] text-white hover:bg-[#e5484d]/90"
+                  : "text-[#ff6369] hover:bg-surface-2",
+              )}
+            >
+              {sure ? "Yes, delete it" : "Delete"}
+            </button>
+          </div>
+        </DialogContent>
+      </Dialog>
     </Moving>
-  );
-}
-
-function Figure({
-  value,
-  label,
-  tone,
-}: {
-  value?: number;
-  label: string;
-  tone: string;
-}) {
-  return (
-    <span className="flex items-baseline gap-1.5">
-      <span
-        className={cn(
-          "font-heading text-[20px] font-semibold tabular-nums",
-          value ? tone : "text-ink-soft",
-        )}
-      >
-        {value === undefined ? "–" : value}
-      </span>
-      <span className="text-[13.5px] text-ink-soft">{label}</span>
-    </span>
-  );
-}
-
-function Chip({
-  on,
-  onClick,
-  label,
-  count,
-  slide,
-}: {
-  on: boolean;
-  onClick: () => void;
-  label: string;
-  count?: number;
-  slide: ReturnType<typeof useTapped>["slide"];
-}) {
-  return (
-    <button
-      type="button"
-      role="radio"
-      aria-checked={on}
-      onClick={onClick}
-      className={cn(
-        "relative inline-flex h-8 cursor-pointer items-center gap-2 rounded-full px-3.5 text-[13px] font-medium whitespace-nowrap",
-        on ? "text-black" : "text-ink-soft hover:text-ink",
-      )}
-    >
-      {on && (
-        <motion.span
-          layoutId="reminder-kind"
-          transition={slide}
-          className="absolute inset-0 rounded-full bg-sunflower"
-        />
-      )}
-      <span className="relative">{label}</span>
-      <span
-        className={cn(
-          "relative min-w-[1ch] tabular-nums",
-          on ? "text-black/60" : "text-ink-soft",
-        )}
-      >
-        {count ?? ""}
-      </span>
-    </button>
   );
 }
 
@@ -396,6 +595,8 @@ function Card({
   today,
   landed,
   onMove,
+  onDelete,
+  onSend,
   onCarry,
   onDrop,
 }: {
@@ -403,6 +604,8 @@ function Card({
   today: string;
   landed: boolean;
   onMove: (stage: Stage) => void;
+  onDelete: () => void;
+  onSend: () => void;
   onCarry: (x: number | null, y?: number) => void;
   onDrop: (x: number, y: number) => void;
 }) {
@@ -421,9 +624,13 @@ function Card({
   const wa = r.phone
     ? `https://wa.me/91${r.phone}?text=${encodeURIComponent(message(r, today))}`
     : undefined;
-  const late = r.date < today && r.stage !== "done";
+  const wish = r.kind === "birthday" && !r.custom;
+  const shut = closed(r.stage) || (wish && r.stage !== "pending");
+  const late = r.date < today && !shut;
   const small =
     "inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg px-2.5 text-[12.5px] font-medium transition-colors";
+  const icon =
+    "grid size-8 shrink-0 cursor-pointer place-items-center rounded-lg transition-colors";
 
   return (
     <motion.li
@@ -482,122 +689,187 @@ function Card({
       </AnimatePresence>
       <div
         className={cn(
-          "cursor-grab touch-none rounded-xl border bg-surface p-3.5 select-none",
-          late ? "border-terracotta/40" : "border-line",
-          r.stage === "done" && "opacity-70",
+          "cursor-grab touch-none rounded-2xl border bg-white/[0.07] p-3 select-none",
+          late ? "border-terracotta/40" : "border-white/10",
+          shut && "opacity-70",
         )}
       >
         <div className="flex items-center gap-2">
           <span
             aria-hidden
             className={cn(
-              "grid size-7 shrink-0 place-items-center rounded-full",
+              "grid size-6 shrink-0 place-items-center rounded-full",
               kind.tone,
             )}
           >
-            <Icon className="size-3.5" />
+            <Icon className="size-3" />
           </span>
-          <span className="text-[12px] font-medium text-ink-soft">
-            {kind.label.replace(/s$/, "")}
+          <span className="min-w-0 truncate text-[12px] font-medium text-ink-soft">
+            {r.custom
+              ? r.type
+                ? `Custom, ${KINDS.find((k) => k.value === r.type)
+                    ?.label.replace(/s$/, "")
+                    .toLowerCase()}`
+                : "Custom"
+              : (r.item ?? kind.label.replace(/s$/, ""))}
           </span>
           <span
             className={cn(
-              "ml-auto rounded-full px-2 py-0.5 text-[11.5px] font-medium tabular-nums",
+              "ml-auto shrink-0 -rotate-2 font-hand text-[18px] leading-none whitespace-nowrap",
               late
-                ? "bg-terracotta/14 text-terracotta"
+                ? "text-terracotta"
                 : r.date === today
-                  ? "bg-sunflower/14 text-sunflower"
-                  : "bg-surface-2 text-ink-soft",
+                  ? "text-sunflower"
+                  : "text-ink-soft",
             )}
           >
             {r.date === today
-              ? "Today"
+              ? "today"
               : late
-                ? `${dayMonth(r.date)}, missed`
+                ? `late, ${dayMonth(r.date)}`
                 : dayMonth(r.date)}
           </span>
         </div>
-        <p
-          className={cn(
-            "mt-2.5 text-[14px] leading-snug font-medium text-ink",
-            r.stage === "done" && "line-through decoration-ink-soft/50",
-          )}
-        >
-          <LinkedTitle text={r.title} names={r.pets} ids={r.petIds} />
-        </p>
-        <p className="mt-1 truncate text-[12.5px] text-ink-soft">
-          {r.owner}
-          {r.phone && (
-            <span className="tabular-nums">, {formatPhone(r.phone)}</span>
-          )}
-        </p>
-        <div className="mt-3 flex flex-wrap items-center gap-1.5">
-          {wa && r.stage !== "done" && (
+        <div className="mt-2 flex items-center gap-1">
+          <p
+            className={cn(
+              "min-w-0 flex-1 truncate font-heading text-[16.5px] leading-tight font-semibold tracking-[-0.01em] text-ink",
+              r.stage === "done" &&
+                !wish &&
+                "line-through decoration-ink-soft/50",
+            )}
+          >
+            {/* The parent's name leads, and opens their profile. */}
+            {r.owner ? (
+              <PetLink petId={r.petIds[0]}>{r.owner}</PetLink>
+            ) : (
+              r.title
+            )}
+          </p>
+          <button
+            type="button"
+            onClick={onDelete}
+            aria-label="Delete reminder"
+            title="Delete reminder"
+            className="-mr-1.5 grid size-7 shrink-0 cursor-pointer place-items-center rounded-lg text-ink-soft/60 hover:bg-surface-2 hover:text-terracotta"
+          >
+            <Trash2 className="size-3.5" />
+          </button>
+        </div>
+        {(r.custom || r.kind === "birthday") && r.owner && (
+          <p className="mt-1 text-[13.5px] leading-snug text-ink">{r.title}</p>
+        )}
+        {r.custom && r.note && (
+          <p className="mt-1 line-clamp-3 text-[12.5px] leading-snug text-ink-soft">
+            {r.note}
+          </p>
+        )}
+        {r.phone && (
+          <p className="mt-1 text-[12.5px] text-ink-soft tabular-nums">
+            {formatPhone(r.phone)}
+          </p>
+        )}
+        {r.last && (
+          <p className="mt-0.5 truncate text-[12.5px] text-ink-soft">
+            Last {dayMonth(r.last)}
+            {r.last.slice(0, 4) !== today.slice(0, 4) &&
+              ` ${r.last.slice(0, 4)}`}
+            , {r.from === "lounge" ? "at the lounge" : "parent told us"}
+          </p>
+        )}
+        {r.stage !== "pending" && (
+          <p className="mt-0.5 truncate text-[12.5px] text-ink-soft">
+            <span className={r.auto ? "text-lawn" : "text-sunflower"}>
+              {r.auto ? "Auto" : "Manual"}
+            </span>
+            {r.paid
+              ? `, paid here ${dayMonth(r.paid)}`
+              : r.auto
+                ? ", WhatsApp reply"
+                : r.by
+                  ? `, by ${r.by}`
+                  : ""}
+          </p>
+        )}
+        <div className="mt-3 flex items-center gap-1.5">
+          {wa && !shut && (
             <a
               href={wa}
               target="_blank"
               rel="noreferrer"
+              aria-label="Message on WhatsApp"
+              title="Message on WhatsApp"
               className={cn(
-                small,
+                icon,
                 "border border-line text-ink-soft hover:text-ink",
               )}
             >
-              <MessageCircle className="size-3.5" />
-              WhatsApp
+              <MessageCircle className="size-4" />
             </a>
+          )}
+          {!shut && (r.stage === "sent" || r.stage === "coming") && (
+            <button
+              type="button"
+              onClick={() => onMove("no")}
+              aria-label="Client said no"
+              title="Client said no"
+              className={cn(
+                icon,
+                "border border-line text-ink-soft hover:text-terracotta",
+              )}
+            >
+              <X className="size-4" />
+            </button>
           )}
           {r.stage === "pending" && (
             <button
               type="button"
-              onClick={() => onMove("doing")}
+              onClick={wish ? () => onMove("done") : onSend}
               className={cn(
                 small,
-                "ml-auto bg-sunflower/12 text-sunflower hover:bg-sunflower/20",
+                "h-8 flex-1 justify-center",
+                wish
+                  ? "bg-lawn/12 text-lawn hover:bg-lawn/20"
+                  : "bg-sunflower/12 text-sunflower hover:bg-sunflower/20",
               )}
             >
-              <Play className="size-3.5" />
-              Start
+              {wish ? (
+                <Check className="size-3.5" />
+              ) : (
+                <Send className="size-3.5" />
+              )}
+              {wish ? "Wished?" : "Send"}
             </button>
           )}
-          {r.stage === "doing" && (
-            <>
-              <button
-                type="button"
-                onClick={() => onMove("pending")}
-                aria-label="Back to Pending"
-                className={cn(small, "text-ink-soft hover:bg-surface-2")}
-              >
-                <Undo2 className="size-3.5" />
-              </button>
-              <button
-                type="button"
-                onClick={() => onMove("done")}
-                className={cn(
-                  small,
-                  "ml-auto bg-lawn/12 text-lawn hover:bg-lawn/20",
-                )}
-              >
-                <Check className="size-3.5" />
-                Done
-              </button>
-            </>
-          )}
-          {r.stage === "done" && (
-            <>
-              {r.by && (
-                <span className="text-[12px] text-ink-soft">By {r.by}</span>
+          {!shut && (r.stage === "sent" || r.stage === "coming") && (
+            <button
+              type="button"
+              onClick={() => onMove(r.stage === "sent" ? "coming" : "done")}
+              className={cn(
+                small,
+                "h-8 flex-1 justify-center bg-lawn/12 text-lawn hover:bg-lawn/20",
               )}
-              <button
-                type="button"
-                onClick={() => onMove("pending")}
-                className={cn(
-                  small,
-                  "ml-auto text-ink-soft hover:bg-surface-2 hover:text-ink",
-                )}
-              >
-                <Undo2 className="size-3.5" />
-                Undo
-              </button>
+            >
+              <Check className="size-3.5" />
+              {r.stage === "sent" ? "Coming" : "Done"}
+            </button>
+          )}
+          {shut && (
+            <>
+              {!wish && !r.paid && (
+                <button
+                  type="button"
+                  onClick={() => onMove("pending")}
+                  aria-label="Back to Pending"
+                  title="Back to Pending"
+                  className={cn(
+                    icon,
+                    "ml-auto text-ink-soft hover:bg-surface-2 hover:text-ink",
+                  )}
+                >
+                  <Undo2 className="size-4" />
+                </button>
+              )}
             </>
           )}
         </div>

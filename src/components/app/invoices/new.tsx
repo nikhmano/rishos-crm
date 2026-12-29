@@ -54,8 +54,7 @@ export function NewInvoice({
     if (!ready || !customer) return;
     setSaving(true);
     try {
-      const { items, size, offer, offerId, customPaise, discount } =
-        total.args;
+      const { items, size, offer, offerId, customPaise, discount } = total.args;
       const id = await create({
         customerId: customer._id,
         petIds,

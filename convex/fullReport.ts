@@ -320,7 +320,81 @@ export const extras = query({
       packsPaise: packRows.reduce((s, p) => s + p.pricePaise, 0),
     };
 
+    /* In the lounge right now, and the kennels. ------------------------ */
+    const rooms = await ctx.db
+      .query("rooms")
+      .withIndex("by_active", (q) => q.eq("active", true))
+      .take(200);
+    const roomName = new Map(rooms.map((r) => [r._id, r.name]));
+    const hereRows = await ctx.db
+      .query("bookings")
+      .withIndex("by_status_checkIn", (q) => q.eq("status", "checked_in"))
+      .take(500);
+    const staying: {
+      pet: string;
+      species: string;
+      owner: string;
+      service: string;
+      kennel: string;
+      until: string;
+    }[] = [];
+    const used = new Set<Id<"rooms">>();
+    for (const b of hereRows) {
+      const owner = (await customerOf(b.customerId))?.name ?? "";
+      const service = (await ctx.db.get("services", b.serviceId))?.name ?? "";
+      for (const petId of b.petIds) {
+        const pet = await petOf(petId);
+        const room = b.rooms?.find((r) => r.petId === petId)?.roomId;
+        if (room) used.add(room);
+        staying.push({
+          pet: pet?.name ?? "A pet",
+          species: pet?.species ?? "other",
+          owner,
+          service,
+          kennel: (room && roomName.get(room)) ?? "",
+          until: b.checkOut,
+        });
+      }
+    }
+    staying.sort((a, b) => a.until.localeCompare(b.until));
+    const dogRooms = rooms.filter((r) => r.species === "dog");
+    const catRooms = rooms.filter((r) => r.species === "cat");
+    const now = {
+      staying,
+      dogs: staying.filter((p) => p.species === "dog").length,
+      cats: staying.filter((p) => p.species === "cat").length,
+      kennels: dogRooms.length,
+      kennelsUsed: dogRooms.filter((r) => used.has(r._id)).length,
+      catSpaces: catRooms.length,
+      catSpacesUsed: catRooms.filter((r) => used.has(r._id)).length,
+    };
+
+    /* Booking requests from the public link. --------------------------- */
+    const requestRows = await ctx.db
+      .query("bookingRequests")
+      .withIndex("by_creation_time", (q) =>
+        q.gte("_creationTime", start).lt("_creationTime", end),
+      )
+      .take(2000);
+    const waiting = await ctx.db
+      .query("bookingRequests")
+      .withIndex("by_status", (q) => q.eq("status", "new"))
+      .take(500);
+    const paidOnline = requestRows.filter((r) => r.paidPaise);
+    const requests = {
+      received: requestRows.length,
+      accepted: requestRows.filter((r) => r.status === "accepted").length,
+      declined: requestRows.filter((r) => r.status === "declined").length,
+      waitingNow: waiting.length,
+      profileOnly: requestRows.filter((r) => r.kind === "profile").length,
+      pets: requestRows.reduce((s, r) => s + r.pets.length, 0),
+      paidOnline: paidOnline.length,
+      paidOnlinePaise: paidOnline.reduce((s, r) => s + (r.paidPaise ?? 0), 0),
+    };
+
     return {
+      now,
+      requests,
       lounge,
       updates,
       team,

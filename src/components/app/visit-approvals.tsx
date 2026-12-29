@@ -37,7 +37,7 @@ export function VisitApprovals({ className }: { className?: string }) {
       aria-labelledby="visit-approvals"
       className={cn(
         // Left out of the downloaded PDF.
-        "overflow-hidden rounded-[22px] border border-line print:hidden",
+        "overflow-hidden rounded-[22px] border border-white/10 bg-white/[0.05] shadow-[inset_0_1px_0_rgba(255,255,255,0.07)] backdrop-blur-xl print:hidden",
         className,
       )}
     >

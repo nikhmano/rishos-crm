@@ -273,16 +273,30 @@ export function Leads() {
     bySource.set(k, (bySource.get(k) ?? 0) + 1);
   }
   const top = [...bySource].sort((a, b) => b[1] - a[1])[0];
+  // Pressing a number lists its leads; pressing a lead finds it in the sheet.
+  const listed = (list: Lead[]) =>
+    list.map((e) => ({
+      key: e._id,
+      title: e.name,
+      sub: [e.petName, formatPhone(e.phone)].filter(Boolean).join(", "),
+      side: relativeDay(dayOf(askedAt(e))),
+      onOpen: () => {
+        setFilter("all");
+        setSearch(e.phone);
+      },
+    }));
   const stats: Stat[] = [
     {
       label: "Open leads",
       value: all.length,
+      list: listed(all),
       hint: "Not paid yet",
       icon: Inbox,
     },
     {
       label: "New this week",
       value: fresh,
+      list: listed(all.filter((e) => dayOf(askedAt(e)) >= weekAgo)),
       hint: "Last 7 days",
       icon: UserPlus,
       tone: "#4fae4a",
@@ -297,6 +311,11 @@ export function Leads() {
     {
       label: "Visits coming up",
       value: comingVisits,
+      list: listed(
+        all.filter(
+          (e) => e.visitDate && e.visitDate >= today() && e.stage !== "lost",
+        ),
+      ),
       hint: "From today on",
       icon: MapPin,
       tone: "#6cc4d8",
@@ -304,6 +323,9 @@ export function Leads() {
     {
       label: "Most leads from",
       value: top ? top[0] : "None yet",
+      list: listed(
+        top ? all.filter((e) => sourceLabel(e.source) === top[0]) : [],
+      ),
       hint: top ? `${top[1]} ${top[1] === 1 ? "lead" : "leads"}` : undefined,
       icon: Megaphone,
       tone: "#f59e5b",

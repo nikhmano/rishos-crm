@@ -15,6 +15,7 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { SheetDescription, SheetTitle } from "@/components/ui/sheet";
+import { ARCHIVED } from "@/lib/archived";
 import { errorText } from "@/lib/convex-error";
 import { addDays, dayMonth, shortDay, stayLabel, today } from "@/lib/day";
 import { formatInr, parseRupees } from "@/lib/inr";
@@ -134,7 +135,8 @@ function StayPayment({
   const router = useRouter();
   // After Add booking, paying leads straight into the admission sheet.
   const toSheet = async () => {
-    if (!bookingId) return onDone();
+    // While the admission sheets are archived, stay on the page we booked from.
+    if (!bookingId || ARCHIVED) return onDone();
     try {
       const id = await openSheets({ bookingId });
       router.push(`/sheets/${id}`);

@@ -2,9 +2,7 @@
 
 import {
   createContext,
-  useContext,
   useEffect,
-  useLayoutEffect,
   useRef,
   useState,
   type ReactNode,
@@ -12,11 +10,8 @@ import {
 import { motion } from "motion/react";
 import { Moving } from "@/components/still";
 import { cn } from "@/lib/utils";
-import { usePhone } from "@/lib/use-phone";
 
-// The title tucks up and shrinks a little as the page scrolls.
 const SLIDE = { duration: 0.32, ease: [0.22, 1, 0.36, 1] } as const;
-const SMALL = 0.82;
 
 const Pinned = createContext(false);
 
@@ -28,9 +23,12 @@ const Pinned = createContext(false);
  */
 export function PageHeader({
   className,
+  keep,
   children,
 }: {
   className?: string;
+  /** Stays pinned on a phone even when it is tall. */
+  keep?: boolean;
   children: ReactNode;
 }) {
   // True once the page has scrolled past the header's resting place.
@@ -50,7 +48,7 @@ export function PageHeader({
     observer.observe(el);
     return () => observer.disconnect();
   }, []);
-  const pins = !(phone && tall);
+  const pins = keep || !(phone && tall);
   useEffect(() => {
     const el = mark.current;
     if (!el) return;
@@ -74,13 +72,15 @@ export function PageHeader({
             ref={box}
             data-page-header
             initial={false}
-            animate={{ y: pinned && pins ? (phone ? -14 : -20) : 0 }}
+            animate={{ y: 0 }}
             transition={SLIDE}
             className={cn(
-              "-mx-5 bg-app px-5 pt-6 pb-3 sm:-mx-8 sm:px-8 lg:pt-8 lg:pb-4",
+              // A floating island of frosted glass: rounded, with the sky
+              // showing through, blurred.
+              "-mx-2 rounded-[26px] border border-white/10 bg-white/[0.06] py-2 pr-2 pl-5 lg:rounded-full shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] backdrop-blur-2xl backdrop-saturate-150 sm:-mx-3 sm:pl-6 print:border-0 print:bg-transparent",
               // Pinned to the top while the page scrolls.
               pins &&
-                "sticky top-[calc(4rem+1px+env(safe-area-inset-top))] z-20 md:top-0 print:static",
+                "sticky top-[calc(4rem+1px+env(safe-area-inset-top))] z-20 max-md:rounded-t-none max-md:border-t-0 md:top-3 print:static",
               className,
             )}
           >
@@ -92,7 +92,7 @@ export function PageHeader({
   );
 }
 
-/** The page's big title. Shrinks with its PageHeader, pulling what's beside it along. */
+/** The page's title, inside its PageHeader island. */
 export function PageTitle({
   className,
   children,
@@ -100,39 +100,14 @@ export function PageTitle({
   className?: string;
   children: ReactNode;
 }) {
-  const pinned = useContext(Pinned);
-  const phone = usePhone();
-  const ref = useRef<HTMLHeadingElement>(null);
-  const [width, setWidth] = useState(0);
-  // Scaling doesn't change the space a title takes, so give back what it loses
-  // and the switch or button next to it stays close.
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const measure = () => setWidth(el.offsetWidth);
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, []);
-
   return (
-    <motion.h1
-      ref={ref}
-      initial={false}
-      animate={{
-        scale: pinned ? SMALL : 1,
-        marginRight: pinned ? -width * (1 - SMALL) : 0,
-      }}
-      // Phones: the margin snaps (it moves the whole header row, which
-      // stutters mid-scroll); only the scale slides.
-      transition={phone ? { ...SLIDE, marginRight: { duration: 0 } } : SLIDE}
+    <h1
       className={cn(
-        "origin-left font-heading text-[28px] leading-tight font-semibold tracking-[-0.025em] text-ink sm:text-[34px]",
+        "font-heading text-[21px] leading-tight font-semibold tracking-[-0.02em] text-ink sm:text-[23px]",
         className,
       )}
     >
       {children}
-    </motion.h1>
+    </h1>
   );
 }

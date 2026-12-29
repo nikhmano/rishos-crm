@@ -317,7 +317,10 @@ export const create = mutation({
         `That number is already saved for ${existing.name}.`,
       );
     }
-    return await ctx.db.insert("customers", { ...fields, createdBy: me.id });
+    return await ctx.db.insert("customers", {
+      ...fields,
+      createdBy: me.id,
+    });
   },
 });
 

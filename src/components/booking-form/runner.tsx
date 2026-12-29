@@ -7,7 +7,7 @@ const INK = "#171717";
 
 /**
  * How far along the form they are: a little dog runs along a line of treats
- * and eats one at every step. The bowl at the end is for sending the form.
+ * and eats one at every step. The plane at the end is for sending the form.
  */
 export function Runner({
   at,
@@ -51,7 +51,7 @@ export function Runner({
       <div className="absolute inset-x-[-14px] bottom-[5px] border-b-2 border-dashed border-[#d8d1bd]" />
       {Array.from({ length: stops }, (_, i) =>
         i === stops - 1 ? (
-          <Bowl key={i} left={left(i)} full={at < i} kind={kind} />
+          <Plane key={i} left={left(i)} off={at >= i} />
         ) : (
           <motion.svg
             key={i}
@@ -125,45 +125,41 @@ function Fish() {
   );
 }
 
-function Bowl({
-  left,
-  full,
-  kind,
-}: {
-  left: string;
-  full: boolean;
-  kind: "dog" | "cat";
-}) {
+/** The plane at the end of the run. It waits until they get there. */
+function Plane({ left, off }: { left: string; off: boolean }) {
   return (
-    <svg
-      viewBox="0 0 34 24"
+    <motion.svg
+      viewBox="0 0 36 24"
       aria-hidden
+      initial={false}
+      // Nose up once the last step is reached: ready for take-off.
+      animate={{ rotate: off ? -14 : 0, y: off ? -4 : 0 }}
+      transition={{ duration: 0.3, delay: off ? 0.45 : 0 }}
       style={{ left }}
-      className="absolute bottom-[4px] -ml-[6px] w-[30px]"
+      className="absolute bottom-[6px] -ml-[8px] w-[34px]"
     >
-      {full && kind === "cat" && (
-        <path
-          d="M7 11 C10 3 19 3 23 8 L28 4 V12 Z"
-          fill="#6fb7d6"
-          {...line}
-          strokeWidth={2}
-        />
-      )}
-      {full && kind === "dog" && (
-        <path
-          d="M8 12 C8 3 14 3 15 9 C16 2 23 2 23 9 C25 5 28 8 27 12 Z"
-          fill="#c9632f"
-          {...line}
-          strokeWidth={2}
-        />
-      )}
       <path
-        d="M3 11 H31 L27 22 H7 Z"
+        d="M6 10 L3 2 H8 L13 9 Z"
         fill="#f2c230"
+        {...line}
+        strokeWidth={2}
+      />
+      <path
+        d="M3 14 C3 10 8 9 12 9 H26 C31 9 34 12 34 14 C34 16 31 18 26 18 H8 C5 18 3 16 3 14 Z"
+        fill="#fffdf6"
         {...line}
         strokeWidth={2.2}
       />
-    </svg>
+      <path
+        d="M15 15 L11 22 H16 L22 15 Z"
+        fill="#e2734f"
+        {...line}
+        strokeWidth={2}
+      />
+      <circle cx={19} cy={12.6} r={1.1} fill={INK} />
+      <circle cx={23.5} cy={12.6} r={1.1} fill={INK} />
+      <circle cx={28} cy={12.6} r={1.1} fill={INK} />
+    </motion.svg>
   );
 }
 

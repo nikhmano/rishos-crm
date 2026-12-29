@@ -121,15 +121,15 @@ export function RoomRack({
 
   return (
     <section aria-label="Kennels today" className="mt-5">
-      {/* The day at a glance: four numbers on one line, no boxes. */}
-      <div className="grid grid-cols-2 gap-y-6 border-y border-line/70 py-6 sm:grid-cols-4">
+      {/* The day at a glance: four numbers on one sheet of glass. */}
+      <div className="grid grid-cols-2 gap-y-6 rounded-[28px] border border-white/10 bg-white/[0.06] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] backdrop-blur-2xl px-5 py-6 sm:grid-cols-4 sm:px-7">
         {(["occupied", "arriving", "leaving", "vacant"] as const).map(
           (st, i) => (
             <div
               key={st}
               className={cn(
                 "px-1 sm:px-6",
-                i > 0 && "sm:border-l sm:border-line/70",
+                i > 0 && "sm:border-l sm:border-white/10",
                 i === 0 && "sm:pl-0",
               )}
             >

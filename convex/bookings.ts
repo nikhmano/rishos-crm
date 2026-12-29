@@ -1,4 +1,5 @@
 import { ConvexError, v } from "convex/values";
+import { giveCustomerNum } from "./lib/customerNum";
 import { internal } from "./_generated/api";
 import { mutation, query } from "./_generated/server";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
@@ -375,6 +376,8 @@ export async function insertBooking(
   // Unknown if the stay itself has no price yet.
   const totalPaise =
     stayPaise === undefined ? undefined : stayPaise + extrasPaise;
+  // Their first booking makes them a customer with an ID.
+  await giveCustomerNum(ctx, args.customerId);
   return await ctx.db.insert("bookings", {
     customerId: args.customerId,
     serviceId: args.serviceId,

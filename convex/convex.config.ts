@@ -28,6 +28,14 @@ const app = defineApp({
     VAPID_PRIVATE_KEY: v.optional(v.string()),
     // "mailto:..." the push services can reach us on.
     VAPID_SUBJECT: v.optional(v.string()),
+    // WhatsApp (Meta Cloud API). The token and number id send messages; the
+    // verify token and app secret let Meta tell us when a parent replies.
+    WHATSAPP_TOKEN: v.optional(v.string()),
+    WHATSAPP_PHONE_NUMBER_ID: v.optional(v.string()),
+    WHATSAPP_VERIFY_TOKEN: v.optional(v.string()),
+    WHATSAPP_APP_SECRET: v.optional(v.string()),
+    // The AI assistant on the Internal reporting menu (Claude API).
+    ANTHROPIC_API_KEY: v.optional(v.string()),
   },
 });
 

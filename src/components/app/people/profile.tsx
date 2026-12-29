@@ -1,0 +1,630 @@
+"use client";
+
+import { useEffect, type ReactNode } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useQuery } from "convex/react";
+import type { FunctionReturnType } from "convex/server";
+import { ArrowLeft, Download } from "lucide-react";
+import { api } from "@/convex/_generated/api";
+import { dayMonth, today } from "@/lib/day";
+import { cn } from "@/lib/utils";
+import { HeaderTools } from "../header-tools";
+import { CustomerValue } from "./value";
+import { SendInvoice } from "../invoices/send";
+import { PageHeader, PageTitle } from "../page-header";
+import { Shimmer, formatPhone } from "../kit";
+
+type Data = NonNullable<FunctionReturnType<typeof api.people.profile>>;
+type Pet = Data["pets"][number];
+
+const small =
+  "inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.06] px-3 text-[13px] font-medium text-ink hover:bg-white/[0.12]";
+const glass = "rounded-3xl border border-white/10 bg-[#16202b]/75";
+const count = (n: number, one: string, many: string) =>
+  `${n} ${n === 1 ? one : many}`;
+const rs = (n: number) => `Rs ${Math.round(n).toLocaleString("en-IN")}`;
+const date = (d?: string) =>
+  d ? dayMonth(d) + " " + d.slice(0, 4) : undefined;
+
+const STATUS: Record<string, { label: string; tone: string }> = {
+  booked: { label: "Booked", tone: "text-sunflower" },
+  checked_in: { label: "Staying", tone: "text-lawn" },
+  checked_out: { label: "Went home", tone: "text-ink-soft" },
+};
+const PAY: Record<string, string> = {
+  now: "Pay now",
+  dropoff: "Pay at dropoff",
+  pickup: "Pay at pick up",
+};
+const DIET: Record<string, string> = {
+  veg: "Veg",
+  nonveg: "Non-veg",
+  egg: "Veg and egg",
+};
+
+/** A customer's whole profile, on its own page at /customers/RPLC001. */
+export function Profile({ id }: { id: string }) {
+  const router = useRouter();
+  const p = useQuery(api.people.profile, { today: today(), id });
+
+  // Opened by a pet's name or an old link: settle on the customer ID.
+  const code = p?.code;
+  useEffect(() => {
+    if (code && id.toUpperCase() !== code)
+      router.replace(`/customers/${code}`, { scroll: false });
+  }, [code, id, router]);
+
+  return (
+    <main className="mx-auto w-full max-w-[1180px] px-5 pt-4 pb-28 sm:px-8 lg:pt-8">
+      <PageHeader keep className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <Link
+          href="/customers"
+          aria-label="Back to customers"
+          className="grid size-10 shrink-0 place-items-center rounded-full border border-white/10 bg-white/[0.06] text-ink hover:bg-white/[0.12]"
+        >
+          <ArrowLeft className="size-[18px]" />
+        </Link>
+        <PageTitle>{p ? p.name : "Customer"}</PageTitle>
+        {p?.code && (
+          <span className="rounded-full bg-sunflower px-3 py-1 text-[13px] font-semibold text-black tabular-nums">
+            {p.code}
+          </span>
+        )}
+        <div className="ml-auto flex items-center gap-2">
+          <HeaderTools />
+        </div>
+      </PageHeader>
+
+      {p === undefined ? (
+        <div className="mt-6 grid gap-3 lg:grid-cols-2">
+          <Shimmer className="h-48 rounded-3xl" />
+          <Shimmer className="h-48 rounded-3xl" />
+        </div>
+      ) : p === null ? (
+        <p className="mt-10 text-[15px] text-ink-soft">
+          Nobody has this customer ID.
+        </p>
+      ) : (
+        <Body p={p} />
+      )}
+    </main>
+  );
+}
+
+function Body({ p }: { p: Data }) {
+  return (
+    <>
+      <p className="mt-5 -rotate-[0.6deg] font-hand text-[22px] leading-none text-ink-soft">
+        {p.code ? "with us" : "on file"} since {date(p.since)}
+      </p>
+
+      <div className="mt-6">
+        <CustomerValue
+          payments={p.payments}
+          refunds={p.refunds}
+          visits={p.visits}
+        />
+      </div>
+
+      <div className="mt-3 grid gap-3 lg:grid-cols-[1.2fr_1fr]">
+        <section className={cn(glass, "px-6 py-5")}>
+          <Heading>Parent</Heading>
+          <dl className="mt-3 grid gap-x-6 gap-y-3 sm:grid-cols-2">
+            <Fact label="Phone">{formatPhone(p.phone)}</Fact>
+            <Fact label="Emergency contact name">{p.emergencyName}</Fact>
+            <Fact label="Emergency phone">
+              {p.emergencyPhone && formatPhone(p.emergencyPhone)}
+            </Fact>
+            <Fact label="Email">{p.email}</Fact>
+            <Fact label="Address" wide>
+              {p.address}
+            </Fact>
+            <Fact label="Parent app">
+              {p.usesApp ? "Signed in" : "Not signed in yet"}
+            </Fact>
+            <Fact label="Chose to pay">
+              {p.forms[0]?.pay && PAY[p.forms[0].pay]}
+            </Fact>
+            <Fact label="Agreed to the terms">
+              {p.forms[0] && `Yes, ${date(p.forms[0].sent)}`}
+            </Fact>
+            <Fact label="Tags" wide>
+              {p.tags.join(", ")}
+            </Fact>
+            <Fact label="Notes" wide>
+              {p.notes}
+            </Fact>
+          </dl>
+        </section>
+        <section className={cn(glass, "px-6 py-5")}>
+          <Heading>With the lounge</Heading>
+          <dl className="mt-3 grid grid-cols-2 gap-x-6 gap-y-3">
+            <Big label="Times with us">{count(p.times, "visit", "visits")}</Big>
+            <Big label="In all">{count(p.days, "day", "days")}</Big>
+            <Big label="Billed">{rs(p.billedRupees)}</Big>
+            <Big label="Paid">{rs(p.paidRupees)}</Big>
+            <Big
+              label="Still to pay"
+              tone={p.dueRupees ? "text-terracotta" : undefined}
+            >
+              {rs(p.dueRupees)}
+            </Big>
+            <Big label="Pets">{String(p.pets.length)}</Big>
+          </dl>
+        </section>
+      </div>
+
+      <Heading className="mt-9">Pets</Heading>
+      {p.pets.length === 0 ? (
+        <p className="mt-2 text-[14.5px] text-ink-soft">No pet on file.</p>
+      ) : (
+        <div className="mt-3 grid gap-3">
+          {p.pets.map((x) => (
+            <PetCard key={x.id} x={x} lit={x.name === p.openedPet} />
+          ))}
+        </div>
+      )}
+
+      <div className="mt-9">
+        <section>
+          <Heading>Visits</Heading>
+          {p.visits.length === 0 ? (
+            <p className="mt-2 text-[14.5px] text-ink-soft">No stay yet.</p>
+          ) : (
+            <ul className="mt-3 grid gap-2 lg:grid-cols-2">
+              {p.visits.map((x) => (
+                <li key={x.id} className={cn(glass, "rounded-2xl px-4 py-3")}>
+                  <Row
+                    left={`${dayMonth(x.from)}${x.to !== x.from ? ` to ${dayMonth(x.to)}` : ""}`}
+                    right={STATUS[x.status]}
+                  />
+                  <p className="mt-0.5 text-[13.5px] text-ink-soft">
+                    {x.service} · {x.pets.join(", ")} ·{" "}
+                    {count(
+                      x.days,
+                      x.status === "checked_in" ? "day so far" : "day",
+                      x.status === "checked_in" ? "days so far" : "days",
+                    )}
+                  </p>
+                  {x.billRupees !== undefined && (
+                    <p className="mt-1 text-[13.5px] text-ink tabular-nums">
+                      Bill {rs(x.billRupees)} · paid {rs(x.paidRupees)}
+                      {x.dueRupees ? (
+                        <span className="text-terracotta">
+                          {" "}
+                          · {rs(x.dueRupees)} to pay
+                        </span>
+                      ) : null}
+                    </p>
+                  )}
+                  {[
+                    x.kennels.length && `Kennel: ${x.kennels.join(", ")}`,
+                    x.addOns.length &&
+                      `Add-ons: ${x.addOns.map((a) => `${a.name} (${rs(a.rupees)})`).join(", ")}`,
+                    x.belongings.length &&
+                      `Came with: ${x.belongings.join(", ")}`,
+                    x.cameAt && `Checked in ${x.cameAt}`,
+                    x.leftAt && `Checked out ${x.leftAt}`,
+                    x.notes && `Note: ${x.notes}`,
+                  ]
+                    .filter(Boolean)
+                    .map((line) => (
+                      <p
+                        key={String(line)}
+                        className="mt-0.5 text-[12.5px] text-ink-soft"
+                      >
+                        {line}
+                      </p>
+                    ))}
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      </div>
+
+      <div className="mt-9 grid gap-8 lg:grid-cols-2">
+        <List
+          title="Payments"
+          none="No payment yet."
+          rows={p.payments.map((x) => ({
+            key: x.id,
+            left: rs(x.rupees),
+            right: {
+              label: dayMonth(x.on) + " " + x.on.slice(0, 4),
+              tone: "text-ink-soft",
+            },
+            lines: [
+              [METHOD[x.method] ?? x.method, x.ref, x.by && `taken by ${x.by}`]
+                .filter(Boolean)
+                .join(" · "),
+              x.note,
+            ],
+          }))}
+        />
+        <List
+          title="Reminders"
+          none="Nothing on the reminders board for them."
+          rows={p.reminders.map((x) => ({
+            key: x.key,
+            left: x.item ?? x.title,
+            right: {
+              label: dayMonth(x.date),
+              tone: x.date < today() ? "text-terracotta" : "text-ink-soft",
+            },
+            lines: [
+              [x.pets.join(", "), STAGE[x.stage] ?? x.stage]
+                .filter(Boolean)
+                .join(" · "),
+            ],
+          }))}
+        />
+        <List
+          title="Vaccine record"
+          none="No shot saved on their pets' records."
+          rows={p.shots.map((x) => ({
+            key: x.id,
+            left: `${x.vaccine}, ${x.pet}`,
+            right: x.dueOn
+              ? { label: `next ${date(x.dueOn)}`, tone: "text-sunflower" }
+              : undefined,
+            lines: [x.givenOn && `Given ${date(x.givenOn)}`, x.note],
+          }))}
+        />
+        {p.packs.length > 0 && (
+          <List
+            title="Packs"
+            none=""
+            rows={p.packs.map((x) => ({
+              key: x.id,
+              left: `${x.name}, ${x.pet}`,
+              right: { label: rs(x.rupees), tone: "text-ink-soft" },
+              lines: [
+                `${x.sessions} sessions · ${dayMonth(x.from)} to ${date(x.until)}`,
+              ],
+            }))}
+          />
+        )}
+        {p.invoices.length > 0 && (
+          <section>
+            <Heading>Invoices</Heading>
+            <ul className="mt-3 grid gap-2">
+              {p.invoices.map((x) => (
+                <li
+                  key={x.id}
+                  className={cn(
+                    glass,
+                    "flex flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl px-4 py-3",
+                  )}
+                >
+                  <Link
+                    href={`/invoices/${x.id}`}
+                    title="Open invoice"
+                    className="min-w-0 flex-1 underline-offset-[3px] hover:underline"
+                  >
+                    <span className="text-[15px] font-semibold text-ink tabular-nums">
+                      {x.number} · {rs(x.rupees)}
+                    </span>
+                    <span className="block text-[13px] text-ink-soft">
+                      {x.status === "draft" ? "Draft" : "Issued"}
+                      {x.on ? `, ${date(x.on)}` : ""}
+                    </span>
+                  </Link>
+                  <Link href={`/invoices/${x.id}?download=1`} className={small}>
+                    <Download className="size-4" />
+                    Download
+                  </Link>
+                  <SendInvoice id={x.id} short className={small} />
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+        {p.refunds.length > 0 && (
+          <List
+            title="Refunds and credit notes"
+            none=""
+            rows={p.refunds.map((x) => ({
+              key: x.id,
+              left: `${x.kind === "credit" ? "Credit note" : "Refund"} · ${rs(x.rupees)}`,
+              right: { label: date(x.on) ?? "", tone: "text-ink-soft" },
+              lines: [x.reason],
+            }))}
+          />
+        )}
+      </div>
+    </>
+  );
+}
+
+const METHOD: Record<string, string> = {
+  upi: "UPI",
+  cash: "Cash",
+  card: "Card",
+  bank: "Bank transfer",
+  credit: "From credit",
+};
+const STAGE: Record<string, string> = {
+  pending: "Pending",
+  sent: "Reminder sent",
+  coming: "Client coming",
+  done: "Done",
+  no: "Client said no",
+};
+
+function List({
+  title,
+  none,
+  rows,
+}: {
+  title: string;
+  none: string;
+  rows: {
+    key: string;
+    left: string;
+    right?: { label: string; tone: string };
+    lines: (string | false | undefined | null)[];
+  }[];
+}) {
+  return (
+    <section>
+      <Heading>{title}</Heading>
+      {rows.length === 0 ? (
+        <p className="mt-2 text-[14.5px] text-ink-soft">{none}</p>
+      ) : (
+        <ul className="mt-3 grid gap-2">
+          {rows.map((r) => (
+            <li key={r.key} className={cn(glass, "rounded-2xl px-4 py-3")}>
+              <Row left={r.left} right={r.right} />
+              {r.lines
+                .filter((l): l is string => !!l)
+                .map((l) => (
+                  <p key={l} className="mt-0.5 text-[13.5px] text-ink-soft">
+                    {l}
+                  </p>
+                ))}
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+function PetCard({ x, lit }: { x: Pet; lit: boolean }) {
+  const f = x.form;
+  const weight = x.weightKg
+    ? `${x.weightKg} kg`
+    : f?.weightKg
+      ? `${f.weightKg} kg`
+      : f?.weightBand;
+  const neutered =
+    f?.neutered === "unsure"
+      ? "Not sure"
+      : (x.neutered ?? (f?.neutered ? f.neutered === "yes" : undefined)) ===
+          undefined
+        ? undefined
+        : (x.neutered ?? f?.neutered === "yes")
+          ? "Yes"
+          : "No";
+  return (
+    <section
+      className={cn(
+        glass,
+        "px-6 py-5",
+        lit && "border-sunflower/50 bg-sunflower/[0.07]",
+      )}
+    >
+      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+        <h3 className="font-hand text-[30px] leading-none text-ink">
+          {x.name}
+        </h3>
+        {x.code && (
+          <span className="text-[12.5px] font-semibold text-sunflower tabular-nums">
+            {x.code}
+          </span>
+        )}
+        <span className="text-[14px] text-ink-soft">
+          {[x.species === "cat" ? "Cat" : "Dog", x.breed || f?.breed]
+            .filter(Boolean)
+            .join(", ")}
+        </span>
+      </div>
+
+      <dl className="mt-4 grid gap-x-6 gap-y-3 sm:grid-cols-2 lg:grid-cols-4">
+        <Fact label="Birthday">{date(x.born ?? f?.birthDate)}</Fact>
+        <Fact label="Sex">
+          {(x.sex ?? f?.sex) === "male"
+            ? "Male"
+            : (x.sex ?? f?.sex) === "female"
+              ? "Female"
+              : undefined}
+        </Fact>
+        <Fact label="Neutered">{neutered}</Fact>
+        <Fact label="Weight">{weight}</Fact>
+        <Fact label="Adopted">
+          {f?.adopted === undefined ? undefined : f.adopted ? "Yes" : "No"}
+        </Fact>
+        <Fact label="Blood group">{f?.bloodGroup}</Fact>
+        <Fact label="Microchip">{f?.microchip}</Fact>
+        <Fact label="Instagram">{f?.instagram}</Fact>
+        <Fact label="Photos on our pages">
+          {f ? (f.photoConsent ? "Allowed" : "Not allowed") : undefined}
+        </Fact>
+        <Fact label="Rabies">{date(f?.rabiesOn)}</Fact>
+        <Fact label={x.species === "cat" ? "Tricat" : "DHPPi"}>
+          {date(f?.coreOn)}
+        </Fact>
+        <Fact label="Kennel cough">{date(f?.kennelCoughOn)}</Fact>
+        <Fact label="Dewormed">{date(x.dewormedOn ?? f?.dewormedOn)}</Fact>
+        <Fact label="Tick and flea">
+          {[f?.tick, date(x.tickTreatedOn)].filter(Boolean).join(", ")}
+        </Fact>
+        <Fact label="Food">{DIET[f?.diet ?? x.diet ?? ""]}</Fact>
+        <Fact label="Allergies">{x.allergies ?? f?.allergies}</Fact>
+        <Fact label="Vet">
+          {[
+            x.vetName ?? f?.vetName,
+            (x.vetPhone ?? f?.vetPhone) &&
+              formatPhone((x.vetPhone ?? f?.vetPhone)!),
+          ]
+            .filter(Boolean)
+            .join(", ")}
+        </Fact>
+        <Fact label="Meals" wide>
+          {f?.meals.length
+            ? f.meals
+                .map((m) => [m.time, m.food, m.qty].filter(Boolean).join(" "))
+                .join(" · ")
+            : x.feeding}
+        </Fact>
+        <Fact label="Medicines" wide>
+          {f?.meds.length
+            ? f.meds
+                .map((m) => [m.name, m.dose, m.time].filter(Boolean).join(" "))
+                .join(" · ")
+            : x.medication}
+        </Fact>
+        <Fact label="Health notes" wide>
+          {x.medicalNotes}
+        </Fact>
+        <Fact label="Vaccine notes" wide>
+          {x.vaccinationNotes}
+        </Fact>
+        <Fact label="Behaviour" wide>
+          {x.behaviourNotes}
+        </Fact>
+      </dl>
+
+      {f && (f.photos.length > 0 || f.booklet.length > 0) && (
+        <div className="mt-5 flex flex-wrap gap-5">
+          <Pics label="Photos" urls={f.photos} alt={`${x.name}`} />
+          <Pics
+            label="Vaccine booklet"
+            urls={f.booklet}
+            alt={`${x.name}'s vaccine booklet`}
+          />
+        </div>
+      )}
+    </section>
+  );
+}
+
+function Pics({
+  label,
+  urls,
+  alt,
+}: {
+  label: string;
+  urls: string[];
+  alt: string;
+}) {
+  if (urls.length === 0) return null;
+  return (
+    <div>
+      <p className="text-[11.5px] text-ink-soft">{label}</p>
+      <div className="mt-1.5 flex flex-wrap gap-2">
+        {urls.map((u, i) => (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            key={u}
+            src={u}
+            alt={`${alt} ${i + 1}`}
+            draggable={false}
+            className="size-24 rounded-2xl border border-white/10 object-cover"
+          />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function Heading({
+  children,
+  className,
+}: {
+  children: ReactNode;
+  className?: string;
+}) {
+  return (
+    <h2
+      className={cn(
+        "font-heading text-[17px] font-semibold tracking-[-0.01em] text-ink",
+        className,
+      )}
+    >
+      {children}
+    </h2>
+  );
+}
+
+function Row({
+  left,
+  right,
+}: {
+  left: string;
+  right?: { label: string; tone: string };
+}) {
+  return (
+    <div className="flex items-baseline justify-between gap-3">
+      <span className="text-[15px] font-semibold text-ink tabular-nums">
+        {left}
+      </span>
+      {right && (
+        <span className={cn("shrink-0 text-[13px]", right.tone)}>
+          {right.label}
+        </span>
+      )}
+    </div>
+  );
+}
+
+/** One answer. An unanswered one shows as "not given", so gaps are plain. */
+function Fact({
+  label,
+  children,
+  wide,
+}: {
+  label: string;
+  children?: string | false;
+  wide?: boolean;
+}) {
+  return (
+    <div className={cn("min-w-0", wide && "sm:col-span-2")}>
+      <dt className="text-[11.5px] text-ink-soft">{label}</dt>
+      <dd
+        className={cn(
+          "text-[14.5px] break-words",
+          children ? "font-medium text-ink" : "text-ink-soft/60",
+        )}
+      >
+        {children || "not given"}
+      </dd>
+    </div>
+  );
+}
+
+function Big({
+  label,
+  children,
+  tone,
+}: {
+  label: string;
+  children: string;
+  tone?: string;
+}) {
+  return (
+    <div>
+      <dt className="text-[11.5px] text-ink-soft">{label}</dt>
+      <dd
+        className={cn(
+          "font-heading text-[22px] font-semibold tracking-[-0.02em] tabular-nums",
+          tone ?? "text-ink",
+        )}
+      >
+        {children}
+      </dd>
+    </div>
+  );
+}

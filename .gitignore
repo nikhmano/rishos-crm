@@ -46,3 +46,8 @@ next-env.d.ts
 
 # Convex local database
 .convex/
+
+# kept out of iCloud sync
+*.nosync
+/node_modules*
+/.next*

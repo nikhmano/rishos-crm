@@ -1,10 +1,16 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import type { LucideIcon } from "lucide-react";
 import { animate, motion, useMotionValue, useTransform } from "motion/react";
 import { Moving } from "@/components/still";
 import { cn } from "@/lib/utils";
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetTitle,
+} from "@/components/ui/sheet";
 import { Shimmer } from "./kit";
 
 export type Stat = {
@@ -21,6 +27,21 @@ export type Stat = {
   split?: { label: string; n: number; color: string }[];
   /** Show the split's key as shares (for money) rather than counts. */
   share?: boolean;
+  /**
+   * What the number is counting. With this, the tile can be pressed and the
+   * rows open in a side panel.
+   */
+  list?: StatRow[];
+};
+
+export type StatRow = {
+  key: string;
+  title: string;
+  sub?: string;
+  /** A short note at the right: a date, a kennel. */
+  side?: string;
+  /** Pressing the row, e.g. to open that stay. */
+  onOpen?: () => void;
 };
 
 /** The few numbers that matter on a page, in a row above its list. */
@@ -33,21 +54,108 @@ export function Stats({
   loading?: boolean;
   className?: string;
 }) {
+  const [open, setOpen] = useState<string | null>(null);
+  const shown = stats.find((s) => s.label === open);
   return (
     <Moving>
+      <Sheet open={!!shown?.list} onOpenChange={(on) => !on && setOpen(null)}>
+        <SheetContent
+          side="right"
+          className="w-full gap-0 overflow-y-auto border-line bg-app p-0 data-[side=right]:sm:max-w-[440px]"
+        >
+          <div className="border-b border-line px-6 pt-7 pb-5">
+            <SheetTitle className="font-heading text-[24px] leading-tight font-semibold tracking-[-0.02em] text-ink">
+              {shown?.label}
+            </SheetTitle>
+            <SheetDescription className="mt-1 text-[14px] text-ink-soft">
+              {shown?.list?.length === 1
+                ? "1 on this list"
+                : `${shown?.list?.length ?? 0} on this list`}
+            </SheetDescription>
+          </div>
+          {shown?.list?.length === 0 ? (
+            <p className="px-6 py-8 text-[14.5px] text-ink-soft">
+              Nothing here right now.
+            </p>
+          ) : (
+            <ul className="px-3 py-3">
+              {shown?.list?.map((r) => {
+                const body = (
+                  <>
+                    <span className="min-w-0">
+                      <span className="block truncate text-[15px] font-semibold text-ink">
+                        {r.title}
+                      </span>
+                      {r.sub && (
+                        <span className="block truncate text-[13.5px] text-ink-soft">
+                          {r.sub}
+                        </span>
+                      )}
+                    </span>
+                    {r.side && (
+                      <span className="shrink-0 text-[13px] text-ink-soft tabular-nums">
+                        {r.side}
+                      </span>
+                    )}
+                  </>
+                );
+                const row =
+                  "flex w-full items-center justify-between gap-4 rounded-xl px-3 py-3 text-left";
+                return (
+                  <li key={r.key}>
+                    {r.onOpen ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setOpen(null);
+                          r.onOpen?.();
+                        }}
+                        className={cn(
+                          row,
+                          "cursor-pointer transition-colors hover:bg-surface",
+                        )}
+                      >
+                        {body}
+                      </button>
+                    ) : (
+                      <div className={row}>{body}</div>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </SheetContent>
+      </Sheet>
       <ul
         aria-label="At a glance"
         className={cn("mt-8 grid grid-cols-2 gap-3 lg:grid-cols-4", className)}
       >
         {stats.map((s, i) => (
-          <Tile key={s.label} s={s} i={i} loading={loading} />
+          <Tile
+            key={s.label}
+            s={s}
+            i={i}
+            loading={loading}
+            onOpen={s.list && !loading ? () => setOpen(s.label) : undefined}
+          />
         ))}
       </ul>
     </Moving>
   );
 }
 
-function Tile({ s, i, loading }: { s: Stat; i: number; loading?: boolean }) {
+function Tile({
+  s,
+  i,
+  loading,
+  onOpen,
+}: {
+  s: Stat;
+  i: number;
+  loading?: boolean;
+  onOpen?: () => void;
+}) {
   const Icon = s.icon;
   const tone = s.tone ?? "#f2c230";
   return (
@@ -61,8 +169,20 @@ function Tile({ s, i, loading }: { s: Stat; i: number; loading?: boolean }) {
         damping: 28,
       }}
       whileHover={{ y: -2 }}
-      className="relative min-w-0 overflow-hidden rounded-2xl bg-surface px-5 py-4"
+      className={cn(
+        "relative min-w-0 overflow-hidden rounded-3xl border border-white/10 bg-white/[0.05] shadow-[inset_0_1px_0_rgba(255,255,255,0.07)] backdrop-blur-xl px-5 py-4",
+        onOpen && "transition-colors hover:bg-surface-2",
+      )}
     >
+      {onOpen && (
+        // The whole tile is the button; it sits over the numbers.
+        <button
+          type="button"
+          onClick={onOpen}
+          aria-label={`${s.label}: see the list`}
+          className="absolute inset-0 z-10 cursor-pointer rounded-2xl focus-visible:ring-2 focus-visible:ring-sunflower focus-visible:outline-none"
+        />
+      )}
       {/* A soft glow in the tile's own colour. */}
       <span
         aria-hidden

@@ -8,6 +8,8 @@
  * @module
  */
 
+import type * as assistant from "../assistant.js";
+import type * as assistantData from "../assistantData.js";
 import type * as attendance from "../attendance.js";
 import type * as belongings from "../belongings.js";
 import type * as bookingPay from "../bookingPay.js";
@@ -25,6 +27,7 @@ import type * as enquiries from "../enquiries.js";
 import type * as expenses from "../expenses.js";
 import type * as fullReport from "../fullReport.js";
 import type * as http from "../http.js";
+import type * as invoiceSend from "../invoiceSend.js";
 import type * as invoices from "../invoices.js";
 import type * as leadAlerts from "../leadAlerts.js";
 import type * as leave from "../leave.js";
@@ -34,6 +37,7 @@ import type * as lib_auth from "../lib/auth.js";
 import type * as lib_bookingEstimate from "../lib/bookingEstimate.js";
 import type * as lib_bookingForm from "../lib/bookingForm.js";
 import type * as lib_clean from "../lib/clean.js";
+import type * as lib_customerNum from "../lib/customerNum.js";
 import type * as lib_dates from "../lib/dates.js";
 import type * as lib_discount from "../lib/discount.js";
 import type * as lib_exam from "../lib/exam.js";
@@ -61,6 +65,8 @@ import type * as parentLinks from "../parentLinks.js";
 import type * as parentLogin from "../parentLogin.js";
 import type * as parents from "../parents.js";
 import type * as payments from "../payments.js";
+import type * as people from "../people.js";
+import type * as peopleAsk from "../peopleAsk.js";
 import type * as petHistory from "../petHistory.js";
 import type * as pets from "../pets.js";
 import type * as push from "../push.js";
@@ -94,6 +100,8 @@ import type {
 } from "convex/server";
 
 declare const fullApi: ApiFromModules<{
+  assistant: typeof assistant;
+  assistantData: typeof assistantData;
   attendance: typeof attendance;
   belongings: typeof belongings;
   bookingPay: typeof bookingPay;
@@ -111,6 +119,7 @@ declare const fullApi: ApiFromModules<{
   expenses: typeof expenses;
   fullReport: typeof fullReport;
   http: typeof http;
+  invoiceSend: typeof invoiceSend;
   invoices: typeof invoices;
   leadAlerts: typeof leadAlerts;
   leave: typeof leave;
@@ -120,6 +129,7 @@ declare const fullApi: ApiFromModules<{
   "lib/bookingEstimate": typeof lib_bookingEstimate;
   "lib/bookingForm": typeof lib_bookingForm;
   "lib/clean": typeof lib_clean;
+  "lib/customerNum": typeof lib_customerNum;
   "lib/dates": typeof lib_dates;
   "lib/discount": typeof lib_discount;
   "lib/exam": typeof lib_exam;
@@ -147,6 +157,8 @@ declare const fullApi: ApiFromModules<{
   parentLogin: typeof parentLogin;
   parents: typeof parents;
   payments: typeof payments;
+  people: typeof people;
+  peopleAsk: typeof peopleAsk;
   petHistory: typeof petHistory;
   pets: typeof pets;
   push: typeof push;

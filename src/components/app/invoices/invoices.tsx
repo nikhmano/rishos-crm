@@ -263,7 +263,9 @@ function invoiceStats(all: Row[], owed: number) {
     const key = d.toISOString().slice(0, 7);
     return {
       label: d.toLocaleDateString("en-IN", { month: "short", timeZone: "UTC" }),
-      n: live.filter((r) => monthKey(r.date ?? today(new Date(r.createdAt))) === key).length,
+      n: live.filter(
+        (r) => monthKey(r.date ?? today(new Date(r.createdAt))) === key,
+      ).length,
     };
   });
   const thisMonth = months[5].n;

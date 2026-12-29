@@ -118,6 +118,67 @@ export const table = query({
 });
 
 /** Most pets in one kennel at once: siblings, or friends put together. */
+/**
+ * The kennels for a stay that isn't booked yet, with the ones already
+ * taken on any of its nights marked. Used when a request is accepted.
+ */
+export const freeFor = query({
+  args: { from: v.string(), to: v.string(), phone: v.optional(v.string()) },
+  handler: async (ctx, { from, to, phone }) => {
+    await requireStaff(ctx);
+    if (!isIsoDate(from) || !isIsoDate(to) || to < from)
+      throw new ConvexError("Bad dates.");
+    // The family asking, if we know them: only their own pets may be joined.
+    const family = phone
+      ? (
+          await ctx.db
+            .query("customers")
+            .withIndex("by_phone", (q) => q.eq("phone", phone))
+            .first()
+        )?._id
+      : undefined;
+    const strangers = new Set<Id<"rooms">>();
+    const rooms = await ctx.db
+      .query("rooms")
+      .withIndex("by_active", (q) => q.eq("active", true))
+      .take(200);
+    const mine = new Set(stayDates(from, to, "night"));
+    // Who is already in each kennel on those nights.
+    const inside = new Map<Id<"rooms">, string[]>();
+    const others = await touching(
+      ctx,
+      from,
+      to === from ? to : addDays(to, -1),
+      {
+        unpaid: true,
+      },
+    );
+    for (const o of others) {
+      if (!o.rooms?.length) continue;
+      const unit = (await ctx.db.get("services", o.serviceId))?.unit ?? "night";
+      const nights = stayDates(o.checkIn, leavesOn(o, unit), unit);
+      if (!nights.some((d) => mine.has(d))) continue;
+      for (const r of o.rooms) {
+        const pet = await ctx.db.get("pets", r.petId);
+        const names = inside.get(r.roomId) ?? [];
+        inside.set(r.roomId, names);
+        if (!family || o.customerId !== family) strangers.add(r.roomId);
+        if (pet && !names.includes(pet.name)) names.push(pet.name);
+      }
+    }
+    // A kennel with another family's pet in it is not offered at all.
+    return rooms
+      .filter((r) => !strangers.has(r._id))
+      .map((r) => ({
+        _id: r._id,
+        name: r.name,
+        species: r.species,
+        taken: inside.has(r._id),
+        who: inside.get(r._id) ?? [],
+      }));
+  },
+});
+
 export const TOGETHER = 5;
 
 /** Puts a pet in a kennel or room, or takes it out (roomId null). */
@@ -138,8 +199,12 @@ export const assign = mutation({
       throw new ConvexError("That pet isn't on this booking.");
     const others = (b.rooms ?? []).filter((r) => r.petId !== petId);
 
+    // No pet is left without a kennel: it can move, never be taken out.
     if (roomId === null) {
-      await ctx.db.patch("bookings", bookingId, { rooms: others });
+      if (others.length !== (b.rooms ?? []).length)
+        throw new ConvexError(
+          "Every pet stays in a kennel. Move them to another one instead.",
+        );
       return;
     }
 
@@ -226,3 +291,56 @@ export async function checkRoom(
     });
   }
 }
+
+/**
+ * Gives a kennel to every pet on a live stay that has none: the first one
+ * free for all its nights, or the one its own family already has. Two at a
+ * time: run again with the `skip` it returns while `left` is above zero. Pets it can't place stay
+ * as they are and are counted in `stuck`.
+ */
+export const placeEveryone = internalMutation({
+  args: { skip: v.optional(v.number()) },
+  handler: async (ctx, { skip = 0 }) => {
+    const rooms = (
+      await ctx.db
+        .query("rooms")
+        .withIndex("by_active", (q) => q.eq("active", true))
+        .take(200)
+    ).sort((a, b) => a.sortOrder - b.sortOrder);
+    const live = (await ctx.db.query("bookings").take(4000))
+      .filter((b) => b.status === "booked" || b.status === "checked_in")
+      .sort((a, b) => a.checkIn.localeCompare(b.checkIn));
+    let placed = 0;
+    let stuck = 0;
+    let left = 0;
+    let seen = 0;
+    for (const b0 of live) {
+      for (const petId of b0.petIds) {
+        const b = (await ctx.db.get("bookings", b0._id))!;
+        if ((b.rooms ?? []).some((r) => r.petId === petId)) continue;
+        // Ones that could not be placed last time are passed over.
+        if (seen++ < skip) continue;
+        if (placed + stuck >= 2) {
+          left++;
+          continue;
+        }
+        let done = false;
+        for (const room of rooms) {
+          try {
+            await checkRoom(ctx, b, petId, room._id);
+          } catch {
+            continue;
+          }
+          await ctx.db.patch("bookings", b._id, {
+            rooms: [...(b.rooms ?? []), { petId, roomId: room._id }],
+          });
+          done = true;
+          break;
+        }
+        if (done) placed++;
+        else stuck++;
+      }
+    }
+    return { placed, stuck, left, skip: skip + stuck };
+  },
+});

@@ -365,3 +365,31 @@ export const sweepUnpaid = internalMutation({
       );
   },
 });
+
+/**
+ * Deletes live stays that have a pet with no kennel, with everything tied to
+ * them. Every pet stays in a kennel now; these are old imports to bring in
+ * again later. A few per call: run again while `left` is above zero.
+ */
+export const dropLoose = internalMutation({
+  args: {},
+  handler: async (ctx) => {
+    const live = [
+      ...(await ctx.db
+        .query("bookings")
+        .withIndex("by_status_checkIn", (q) => q.eq("status", "booked"))
+        .take(2000)),
+      ...(await ctx.db
+        .query("bookings")
+        .withIndex("by_status_checkIn", (q) => q.eq("status", "checked_in"))
+        .take(2000)),
+    ];
+    const loose = live.filter((b) => {
+      const placed = new Set((b.rooms ?? []).map((r) => r.petId));
+      return b.petIds.some((id) => !placed.has(id));
+    });
+    const now = loose.slice(0, 3);
+    for (const b of now) await deleteBookingDeep(ctx, b._id);
+    return { removed: now.length, left: loose.length - now.length };
+  },
+});

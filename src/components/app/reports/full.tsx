@@ -254,6 +254,81 @@ function Body({ m, x }: { m: Month; x: Extras }) {
         </div>
       </Part>
 
+      {/* In the lounge now ---------------------------------------------- */}
+      <Part
+        title="In the lounge now"
+        lead="Every pet on site as this report was made, and the kennels in use."
+      >
+        <Split>
+          <Rows
+            rows={[
+              ["Pets on site", String(x.now.staying.length)],
+              ["Dogs", String(x.now.dogs)],
+              ["Cats", String(x.now.cats)],
+            ]}
+          />
+          <Rows
+            rows={[
+              [
+                "Dog kennels in use",
+                `${x.now.kennelsUsed} of ${x.now.kennels}`,
+              ],
+              [
+                "Cat spaces in use",
+                `${x.now.catSpacesUsed} of ${x.now.catSpaces}`,
+              ],
+              [
+                "Pets with no kennel set",
+                String(x.now.staying.filter((p) => !p.kennel).length),
+              ],
+            ]}
+          />
+        </Split>
+        {x.now.staying.length === 0 ? (
+          <Quiet>No pets on site right now.</Quiet>
+        ) : (
+          <div className="mt-5">
+            <Grid
+              head={["Pet", "Parent", "Service", "Kennel", "Until"]}
+              rows={x.now.staying.map((p) => [
+                p.pet,
+                p.owner,
+                p.service,
+                p.kennel || "Not set",
+                dayMonth(p.until),
+              ])}
+            />
+          </div>
+        )}
+      </Part>
+
+      {/* Booking requests ------------------------------------------------ */}
+      <Part
+        title="Booking requests"
+        lead="Forms sent from the booking link in these days."
+      >
+        <Split>
+          <Rows
+            rows={[
+              ["Requests received", String(x.requests.received)],
+              ["Pets on those forms", String(x.requests.pets)],
+              ["Accepted", String(x.requests.accepted)],
+              ["Declined", String(x.requests.declined)],
+            ]}
+          />
+          <Rows
+            rows={[
+              ["Waiting for an answer now", String(x.requests.waitingNow)],
+              ["Profile only, no dates", String(x.requests.profileOnly)],
+              [
+                "Paid online with the form",
+                `${money(x.requests.paidOnlinePaise)} (${x.requests.paidOnline})`,
+              ],
+            ]}
+          />
+        </Split>
+      </Part>
+
       {/* Lounge ---------------------------------------------------------- */}
       <Part
         title="Lounge"

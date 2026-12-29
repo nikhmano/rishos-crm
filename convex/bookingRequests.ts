@@ -11,6 +11,7 @@ import {
 } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import { insertBooking } from "./bookings";
+import { checkRoom } from "./rooms";
 import { placeAdvances } from "./lib/advances";
 import { requireAdmin } from "./lib/auth";
 import {
@@ -614,8 +615,10 @@ export const accept = mutation({
         v.null(),
       ),
     ),
+    // By place in pets too: the kennel each boarder goes in, if picked now.
+    kennels: v.optional(v.array(v.union(v.id("rooms"), v.null()))),
   },
-  handler: async (ctx, { id, sizes }) => {
+  handler: async (ctx, { id, sizes, kennels }) => {
     const me = await requireAdmin(ctx);
     const r = await open(ctx, id);
     if (r.status !== "new")
@@ -760,23 +763,36 @@ export const accept = mutation({
       const b = w.boarding;
       if (!board) throw new ConvexError("Boarding isn't set up.");
       const extras = swims(b.pets, b.from, b.to);
-      bookingIds.push(
-        await insertBooking(ctx, me, {
-          customerId,
-          serviceId: board._id,
-          petIds: b.pets.map((i) => petIds[i]),
-          checkIn: b.from,
-          checkOut: b.to,
-          sizes: sizeOf,
-          extras,
-          boardingNights: diffDays(b.from, b.to),
-          notes: lines([
-            `Drop-off ${clock(b.inTime)}, pick-up ${clock(b.outTime)}`,
-            b.pickup && "Wants us to pick up from home",
-            poolNote(extras.length > 0),
-          ]),
-        }),
-      );
+      const stayId: Id<"bookings"> = await insertBooking(ctx, me, {
+        customerId,
+        serviceId: board._id,
+        petIds: b.pets.map((i) => petIds[i]),
+        checkIn: b.from,
+        checkOut: b.to,
+        sizes: sizeOf,
+        extras,
+        boardingNights: diffDays(b.from, b.to),
+        notes: lines([
+          `Drop-off ${clock(b.inTime)}, pick-up ${clock(b.outTime)}`,
+          b.pickup && "Wants us to pick up from home",
+          poolNote(extras.length > 0),
+        ]),
+      });
+      bookingIds.push(stayId);
+      // Kennels picked while accepting. A full one stops the whole accept.
+      for (const i of b.pets) {
+        const roomId = kennels?.[i];
+        // No pet is booked in without a kennel.
+        if (!roomId)
+          throw new ConvexError(`Pick a kennel for ${r.pets[i].name} first.`);
+        const stay = await ctx.db.get("bookings", stayId);
+        if (!stay) break;
+        // Sharing with a pet already in there was confirmed on screen.
+        await checkRoom(ctx, stay, petIds[i], roomId, true);
+        await ctx.db.patch("bookings", stayId, {
+          rooms: [...(stay.rooms ?? []), { petId: petIds[i], roomId }],
+        });
+      }
     }
     if (w.daycare) {
       const c = w.daycare;

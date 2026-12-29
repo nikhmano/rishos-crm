@@ -1,9 +1,13 @@
 "use client";
 
+import { ARCHIVED, OPEN_PAGES } from "@/lib/archived";
 import { NoKeyboard } from "@/components/no-keyboard";
-import { Still } from "@/components/still";
 import { SettlePrompt } from "./bookings/settle-prompt";
 import { RefreshPage } from "./refresh";
+import { Resume } from "./resume";
+import { SideSearch } from "./side-search";
+import { useKept } from "@/lib/kept";
+import { Moving, Still } from "@/components/still";
 import Link from "next/link";
 import {
   Fragment,
@@ -15,13 +19,14 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { animate } from "motion/react";
+import { animate, motion } from "motion/react";
 import {
   CalendarDays,
   Camera,
   ClipboardList,
   FileText,
   House,
+  Sparkles,
   IndianRupee,
   Inbox,
   LogOut,
@@ -33,6 +38,10 @@ import {
   UserCheck,
   Users,
   type LucideIcon,
+  ChevronLeft,
+  ChevronRight,
+  DoorOpen,
+  Warehouse,
 } from "lucide-react";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import {
@@ -100,7 +109,7 @@ export function AppShell({ me, children }: { me: Me; children: ReactNode }) {
         <Sidebar me={me} admin={admin} date={date} />
 
         {/* Phones: who we are on the left, you on the right. */}
-        <header className="sticky top-0 z-20 border-b border-line bg-app pt-[env(safe-area-inset-top)] md:hidden print:hidden">
+        <header className="sticky top-0 z-20 border-b border-white/10 bg-white/[0.06] pt-[env(safe-area-inset-top)] backdrop-blur-2xl backdrop-saturate-150 md:hidden print:hidden">
           <div className="flex h-16 items-center justify-between gap-4 px-5">
             <Link
               href={admin ? "/home" : "/bookings"}
@@ -130,6 +139,7 @@ export function AppShell({ me, children }: { me: Me; children: ReactNode }) {
           </RefreshPage>
         </div>
         <RefreshAsk onRefresh={tools.refresh} />
+        <Resume />
 
         {/* Keeps the end of every page clear of the phone tab bar. */}
         <div
@@ -164,6 +174,7 @@ const SECTIONS: { label: string; items: Item[] }[] = [
     label: "Daily",
     items: [
       { href: "/home", label: "Home", icon: House },
+      { href: "/assistant", label: "AI assistant", icon: Sparkles },
       {
         href: "/bookings",
         label: "Lounge",
@@ -188,6 +199,8 @@ const SECTIONS: { label: string; items: Item[] }[] = [
         icon: Users,
       },
       { href: "/requests", label: "Booking requests", icon: ClipboardList },
+      { href: "/kennels", label: "Kennels", icon: Warehouse },
+      { href: "/checkouts", label: "Check outs", icon: DoorOpen },
       {
         href: "/enquiries/visits",
         label: "Visits",
@@ -223,6 +236,26 @@ const SECTIONS: { label: string; items: Item[] }[] = [
 ];
 const ALL = SECTIONS.flatMap((s) => s.items);
 
+// The rebuild groups the menu under the client's four areas. A page joins its
+// area as it is reopened; an area with nothing open yet stays hidden.
+const AREAS: { label: string; hrefs: string[] }[] = [
+  { label: "Internal reporting", hrefs: ["/home", "/assistant"] },
+  { label: "Business as usual", hrefs: [] },
+  {
+    label: "Pets",
+    hrefs: ["/reminders", "/requests", "/customers", "/kennels", "/checkouts"],
+  },
+  { label: "Broadcasting", hrefs: [] },
+];
+const MENU = ARCHIVED
+  ? AREAS.map((a) => ({
+      label: a.label,
+      items: a.hrefs
+        .map((h) => ALL.find((t) => t.href === h))
+        .filter((t): t is Item => !!t),
+    }))
+  : SECTIONS;
+
 // Everything staff who aren't owners can open; owners see every screen.
 const STAFF_SCREENS = [
   "/bookings",
@@ -232,7 +265,8 @@ const STAFF_SCREENS = [
   "/payments",
 ];
 const shows = (t: Item, admin: boolean) =>
-  admin || STAFF_SCREENS.includes(t.href);
+  (!ARCHIVED || OPEN_PAGES.includes(t.href)) &&
+  (admin || STAFF_SCREENS.includes(t.href));
 
 function useOn() {
   const path = usePathname();
@@ -240,18 +274,51 @@ function useOn() {
     isOn(path, t.href) || (t.also ?? []).some((h) => isOn(path, h));
 }
 
-function NavList({ admin, onPick }: { admin: boolean; onPick?: () => void }) {
+function NavList({
+  admin,
+  onPick,
+  folded,
+  onSearch,
+}: {
+  admin: boolean;
+  onPick?: () => void;
+  /** Icons only, each with its name beside it on hover. */
+  folded?: boolean;
+  /** Folded: the search icon opens the sidebar to type. */
+  onSearch?: () => void;
+}) {
   const on = useOn();
   return (
-    <nav aria-label="Main" className="grid gap-6">
-      {SECTIONS.map((sec) => {
+    <nav aria-label="Main" className={cn("grid", folded ? "gap-3" : "gap-6")}>
+      {admin &&
+        (!ARCHIVED || OPEN_PAGES.includes("/assistant")) &&
+        (folded ? (
+          <button
+            type="button"
+            onClick={onSearch}
+            aria-label="Ask anything"
+            className="group relative mx-auto grid size-10 cursor-pointer place-items-center rounded-full bg-white/[0.08] text-ink-soft hover:bg-white/[0.16] hover:text-ink"
+          >
+            <Sparkles className="size-[17px]" strokeWidth={1.8} />
+            <Tip>Ask anything</Tip>
+          </button>
+        ) : (
+          <div className="-mb-5">
+            <SideSearch onPick={onPick} />
+          </div>
+        ))}
+      {MENU.map((sec) => {
         const items = sec.items.filter((t) => shows(t, admin));
         if (items.length === 0) return null;
         return (
           <div key={sec.label}>
-            <p className="px-3 pb-1.5 text-[12px] font-medium text-ink-soft/70">
-              {sec.label}
-            </p>
+            {folded ? (
+              <div className="mx-auto mb-3 h-px w-6 bg-white/15" />
+            ) : (
+              <p className="px-3 pb-1.5 text-[12px] font-medium text-ink-soft/70">
+                {sec.label}
+              </p>
+            )}
             <ul className="grid gap-0.5">
               {items.map((t) => {
                 const lit = on(t);
@@ -263,10 +330,13 @@ function NavList({ admin, onPick }: { admin: boolean; onPick?: () => void }) {
                       onClick={onPick}
                       aria-current={lit ? "page" : undefined}
                       className={cn(
-                        "flex h-9 items-center gap-3 rounded-lg px-3 text-[14px] font-medium transition-colors",
+                        "group relative flex items-center text-[14px] font-medium transition-colors",
+                        folded
+                          ? "mx-auto size-10 justify-center rounded-full"
+                          : "h-10 gap-3 rounded-full px-3.5",
                         lit
-                          ? "bg-surface-2 text-ink"
-                          : "text-ink-soft hover:bg-surface hover:text-ink",
+                          ? "bg-white/[0.16] text-ink shadow-[inset_0_0_0_1px_rgba(255,255,255,0.22)]"
+                          : "text-ink-soft hover:bg-white/[0.07] hover:text-ink",
                       )}
                     >
                       <Icon
@@ -276,7 +346,11 @@ function NavList({ admin, onPick }: { admin: boolean; onPick?: () => void }) {
                         )}
                         strokeWidth={lit ? 2.2 : 1.8}
                       />
-                      <span className="truncate">{t.label}</span>
+                      {folded ? (
+                        <Tip>{t.label}</Tip>
+                      ) : (
+                        <span className="truncate">{t.label}</span>
+                      )}
                     </Link>
                   </li>
                 );
@@ -289,7 +363,22 @@ function NavList({ admin, onPick }: { admin: boolean; onPick?: () => void }) {
   );
 }
 
-/** From a tablet up, everything sits in one column on the left. */
+/** The name of an icon, shown beside it while the sidebar is folded. */
+function Tip({ children }: { children: ReactNode }) {
+  return (
+    <span className="pointer-events-none absolute top-1/2 left-full z-30 ml-3 hidden -translate-y-1/2 rounded-lg border border-white/15 bg-[#1b2530]/95 px-2.5 py-1 text-[12.5px] font-medium whitespace-nowrap text-ink shadow-lg group-hover:block">
+      {children}
+    </span>
+  );
+}
+
+const SIDE_OPEN = 244;
+const SIDE_FOLDED = 64;
+
+/**
+ * From a tablet up: a floating sheet of frosted glass on the left. It folds
+ * into a slim rail of icons and opens again from the small round arrow.
+ */
 function Sidebar({
   me,
   admin,
@@ -299,33 +388,99 @@ function Sidebar({
   admin: boolean;
   date: string;
 }) {
+  const [side, setSide] = useKept("sidebar", "open", ["open", "folded"]);
+  const folded = side === "folded";
+  const width = folded ? SIDE_FOLDED : SIDE_OPEN;
+  // The pages make room for it: its width and the gap on either side.
+  useEffect(() => {
+    document.documentElement.style.setProperty("--side-bar", `${width + 24}px`);
+    return () => {
+      document.documentElement.style.removeProperty("--side-bar");
+    };
+  }, [width]);
+  const open = () => {
+    setSide("open");
+    setTimeout(() => document.getElementById("ask-anything")?.focus(), 350);
+  };
   return (
-    <aside className="fixed inset-y-0 left-0 z-20 hidden w-(--side-bar) flex-col border-r border-line bg-app md:flex print:hidden">
-      <Link
-        href={admin ? "/home" : "/bookings"}
-        className="flex h-16 shrink-0 items-center gap-2.5 px-5"
+    <Moving>
+      <motion.aside
+        initial={false}
+        animate={{ width }}
+        transition={{ type: "spring", stiffness: 300, damping: 30 }}
+        className="fixed top-3 bottom-3 left-3 z-20 hidden flex-col rounded-[30px] border border-white/15 bg-white/[0.07] shadow-[inset_0_1px_0_rgba(255,255,255,0.14),0_24px_60px_-28px_rgba(0,0,0,0.7)] backdrop-blur-2xl backdrop-saturate-150 md:flex print:hidden"
       >
-        <Image src="/brand/mark.png" alt="" width={28} height={28} priority />
-        <span className="font-heading text-[15px] font-semibold tracking-[-0.01em] whitespace-nowrap text-ink">
-          Risho&rsquo;s Paw Lounge
-        </span>
-      </Link>
-      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pt-3 pb-6">
-        <NavList admin={admin} />
-      </div>
-      <div className="flex shrink-0 items-center gap-3 border-t border-line px-4 py-3">
-        <ProfileMenu me={me} />
-        <div className="min-w-0">
-          <p className="truncate text-[13.5px] font-medium text-ink">
-            {me.name}
-          </p>
-          <p className="truncate text-[12px] text-ink-soft">{date}</p>
+        <div
+          className={cn(
+            "flex shrink-0 items-center",
+            folded ? "flex-col gap-2 pt-4 pb-1" : "h-16 gap-2 pr-3 pl-4",
+          )}
+        >
+          <Link
+            href={admin ? "/home" : "/bookings"}
+            className="flex min-w-0 items-center gap-2.5 overflow-hidden"
+          >
+            <Image
+              src="/brand/mark.png"
+              alt=""
+              width={28}
+              height={28}
+              priority
+            />
+            {!folded && (
+              <span className="truncate font-heading text-[15px] font-semibold tracking-[-0.01em] text-ink">
+                Risho&rsquo;s Paw Lounge
+              </span>
+            )}
+          </Link>
+          {/* Sits inside the glass, clear of the name. */}
+          <button
+            type="button"
+            onClick={() => setSide(folded ? "open" : "folded")}
+            aria-label={folded ? "Expand the sidebar" : "Fold the sidebar"}
+            className={cn(
+              "group relative grid size-7 shrink-0 cursor-pointer place-items-center rounded-full border border-white/15 bg-white/[0.08] text-ink-soft hover:bg-white/[0.18] hover:text-ink",
+              !folded && "ml-auto",
+            )}
+          >
+            {folded ? (
+              <ChevronRight className="size-4" strokeWidth={2.2} />
+            ) : (
+              <ChevronLeft className="size-4" strokeWidth={2.2} />
+            )}
+            {folded && <Tip>Expand</Tip>}
+          </button>
         </div>
-        <span className="ml-auto">
-          <LogOutButton />
-        </span>
-      </div>
-    </aside>
+        <div
+          className={cn(
+            "min-h-0 flex-1 overscroll-contain pt-2 pb-6",
+            // Folded, nothing scrolls, so the names can show beside the icons.
+            folded ? "px-0" : "overflow-x-hidden overflow-y-auto px-2.5",
+          )}
+        >
+          <NavList admin={admin} folded={folded} onSearch={open} />
+        </div>
+        <div
+          className={cn(
+            "flex shrink-0 items-center border-t border-white/10 py-3",
+            folded ? "flex-col gap-2 px-0" : "gap-3 px-4",
+          )}
+        >
+          <ProfileMenu me={me} />
+          {!folded && (
+            <div className="min-w-0">
+              <p className="truncate text-[13.5px] font-medium text-ink">
+                {me.name}
+              </p>
+              <p className="truncate text-[12px] text-ink-soft">{date}</p>
+            </div>
+          )}
+          <span className={folded ? "" : "ml-auto"}>
+            <LogOutButton />
+          </span>
+        </div>
+      </motion.aside>
+    </Moving>
   );
 }
 
@@ -336,9 +491,10 @@ const PHONE_TABS = ["/home", "/bookings", "/updates", "/customers"];
 function BottomTabs({ admin }: { admin: boolean }) {
   const on = useOn();
   const [open, setOpen] = useState(false);
-  const tabs = admin
-    ? ALL.filter((t) => PHONE_TABS.includes(t.href))
-    : ALL.filter((t) => shows(t, false));
+  const tabs = ALL.filter(
+    (t) =>
+      shows(t, admin) && (ARCHIVED || !admin || PHONE_TABS.includes(t.href)),
+  );
   const menuLit = !tabs.some(on);
   return (
     <nav
@@ -502,7 +658,7 @@ function LogOutButton() {
         onClick={() => setAsking(true)}
         aria-label="Log out"
         title="Log out"
-        className="relative grid size-9 shrink-0 cursor-pointer place-items-center rounded-lg text-ink-soft hover:bg-surface-2 hover:text-[#ff6369]"
+        className="relative grid size-9 shrink-0 cursor-pointer place-items-center rounded-lg text-ink-soft hover:bg-white/[0.08] hover:text-[#ff6369]"
       >
         <LogOut className="size-[18px]" />
       </button>

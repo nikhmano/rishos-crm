@@ -119,4 +119,77 @@ http.route({
   }),
 });
 
+// WhatsApp (Meta Cloud API) calls this when a parent writes back. Set the
+// webhook in the Meta app to <convex site url>/whatsapp/webhook, subscribed
+// to "messages". Needs WHATSAPP_VERIFY_TOKEN (any phrase, typed into Meta
+// too) and WHATSAPP_APP_SECRET (the Meta app's secret) in Convex.
+http.route({
+  path: "/whatsapp/webhook",
+  method: "GET",
+  handler: httpAction(async (_ctx, req) => {
+    const q = new URL(req.url).searchParams;
+    const token = env.WHATSAPP_VERIFY_TOKEN;
+    if (
+      !token ||
+      q.get("hub.mode") !== "subscribe" ||
+      q.get("hub.verify_token") !== token
+    )
+      return new Response("Forbidden", { status: 403 });
+    return new Response(q.get("hub.challenge") ?? "");
+  }),
+});
+
+const YES = /^(yes|yep|yeah|ya|y|ok|okay|sure|haan|ha|coming|will come)\b/i;
+const NO = /^(no|nope|nah|n|nahi|not coming|not now|later)\b/i;
+
+http.route({
+  path: "/whatsapp/webhook",
+  method: "POST",
+  handler: httpAction(async (ctx, req) => {
+    const secret = env.WHATSAPP_APP_SECRET;
+    if (!secret) return new Response("Not set up", { status: 503 });
+    const body = await req.text();
+    const signature = (req.headers.get("x-hub-signature-256") ?? "").replace(
+      /^sha256=/,
+      "",
+    );
+    if (!(await signatureOk(body, signature, secret)))
+      return new Response("Bad signature", { status: 401 });
+    type Message = {
+      from?: string;
+      text?: { body?: string };
+      button?: { text?: string };
+      interactive?: { button_reply?: { title?: string } };
+    };
+    let messages: Message[] = [];
+    try {
+      const data = JSON.parse(body) as {
+        entry?: { changes?: { value?: { messages?: Message[] } }[] }[];
+      };
+      messages = (data.entry ?? []).flatMap((e) =>
+        (e.changes ?? []).flatMap((c) => c.value?.messages ?? []),
+      );
+    } catch {
+      return new Response("Bad body", { status: 400 });
+    }
+    for (const m of messages.slice(0, 20)) {
+      const said = (
+        m.text?.body ??
+        m.button?.text ??
+        m.interactive?.button_reply?.title ??
+        ""
+      ).trim();
+      const digits = (m.from ?? "").replace(/\D/g, "");
+      const phone =
+        digits.length === 12 && digits.startsWith("91")
+          ? digits.slice(2)
+          : digits;
+      const yes = YES.test(said);
+      if (phone.length !== 10 || (!yes && !NO.test(said))) continue;
+      await ctx.runMutation(internal.reminders.replied, { phone, yes });
+    }
+    return new Response("ok");
+  }),
+});
+
 export default http;

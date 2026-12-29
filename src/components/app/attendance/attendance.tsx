@@ -1170,7 +1170,8 @@ function AddMember({ onDone }: { onDone: () => void }) {
   const [phone, setPhone] = useState("");
   const [birthday, setBirthday] = useState(""); // YYYY-MM-DD from the picker
   const [pin, setPin] = useState("");
-  const [access, setAccess] = useState<"staff" | "admin">("staff");
+  // Most of the team never opens the app, so that is where it starts.
+  const [access, setAccess] = useState<"none" | "staff" | "admin">("none");
   const [photo, setPhoto] = useState<File | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
   const uploadUrl = useMutation(api.team.photoUploadUrl);
@@ -1179,7 +1180,7 @@ function AddMember({ onDone }: { onDone: () => void }) {
     name.trim() &&
     role.trim() &&
     Number(rupees) > 0 &&
-    /^\d{4}$/.test(pin) &&
+    (access === "none" || /^\d{4}$/.test(pin)) &&
     birthday &&
     phone.length === 10;
 
@@ -1209,8 +1210,8 @@ function AddMember({ onDone }: { onDone: () => void }) {
         phone,
         photoId,
         birthday: birthday.slice(5),
-        pin,
-        access,
+        pin: access === "none" ? undefined : pin,
+        access: access === "admin" ? "admin" : "staff",
       });
       toast(`${name.trim()} added to the team`);
       onDone();
@@ -1230,7 +1231,7 @@ function AddMember({ onDone }: { onDone: () => void }) {
     role.trim(),
     Number(rupees) > 0,
     birthday,
-    pin.length === 4,
+    access === "none" || pin.length === 4,
     phone.length === 10,
   ].filter(Boolean).length;
 
@@ -1428,9 +1429,17 @@ function AddMember({ onDone }: { onDone: () => void }) {
           </motion.div>
           <motion.div variants={rise}>
             <p className="mb-2 text-[13.5px] font-medium text-ink">
-              What they can see
+              App access
             </p>
             <div className="flex gap-2">
+              <button
+                type="button"
+                aria-pressed={access === "none"}
+                onClick={() => setAccess("none")}
+                className={pick(access === "none")}
+              >
+                None
+              </button>
               <button
                 type="button"
                 aria-pressed={access === "staff"}
@@ -1449,29 +1458,33 @@ function AddMember({ onDone }: { onDone: () => void }) {
               </button>
             </div>
             <p className="mt-1.5 text-[12.5px] text-ink-soft">
-              {access === "admin"
-                ? "Everything the owners see, money and settings included."
-                : "The daily work: pets, bookings, care and updates. No money."}
+              {access === "none"
+                ? "They're on the team for pay and birthdays, and can't sign in."
+                : access === "admin"
+                  ? "Everything the owners see, money and settings included."
+                  : "The daily work: pets, bookings, care and updates. No money."}
             </p>
           </motion.div>
-          <motion.div variants={rise}>
-            <Label htmlFor="tm-pin">Their sign-in PIN</Label>
-            <input
-              id="tm-pin"
-              type="password"
-              inputMode="numeric"
-              autoComplete="off"
-              value={pin}
-              onChange={(e) =>
-                setPin(e.target.value.replace(/\D/g, "").slice(0, 4))
-              }
-              placeholder="4 digits"
-              className={cn(field, "tracking-[0.4em] tabular-nums")}
-            />
-            <p className="mt-1.5 text-[12.5px] text-ink-soft">
-              Tell them in person. They sign in with their face and this PIN.
-            </p>
-          </motion.div>
+          {access !== "none" && (
+            <motion.div variants={rise}>
+              <Label htmlFor="tm-pin">Their sign-in PIN</Label>
+              <input
+                id="tm-pin"
+                type="password"
+                inputMode="numeric"
+                autoComplete="off"
+                value={pin}
+                onChange={(e) =>
+                  setPin(e.target.value.replace(/\D/g, "").slice(0, 4))
+                }
+                placeholder="4 digits"
+                className={cn(field, "tracking-[0.4em] tabular-nums")}
+              />
+              <p className="mt-1.5 text-[12.5px] text-ink-soft">
+                Tell them in person. They sign in with their face and this PIN.
+              </p>
+            </motion.div>
+          )}
           <motion.div variants={rise}>
             <Label htmlFor="tm-phone">Phone</Label>
             <input

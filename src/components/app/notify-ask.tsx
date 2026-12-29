@@ -82,7 +82,7 @@ export function NotifyAsk() {
     <div
       role="dialog"
       aria-label="Turn on notifications"
-      className="animate-in fade-in slide-in-from-bottom-2 fixed inset-x-3 bottom-[calc(var(--bottom-bar)+0.75rem)] z-40 rounded-2xl border border-line bg-surface p-4 shadow-[0_20px_50px_-20px_rgb(0_0_0/0.8)] duration-300 motion-reduce:animate-none md:inset-x-auto md:right-6 md:bottom-6 md:w-[380px]"
+      className="animate-in print:hidden fade-in slide-in-from-bottom-2 fixed inset-x-3 bottom-[calc(var(--bottom-bar)+0.75rem)] z-40 rounded-3xl border border-white/10 bg-[#141a22]/70 p-4 shadow-[0_20px_50px_-20px_rgb(0_0_0/0.8)] backdrop-blur-2xl duration-300 motion-reduce:animate-none md:inset-x-auto md:right-6 md:bottom-6 md:w-[380px]"
     >
       <div className="flex gap-3.5">
         <span className="grid size-10 shrink-0 place-items-center rounded-full bg-sunflower/15 text-sunflower">

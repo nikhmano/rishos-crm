@@ -96,7 +96,8 @@ export const toForm = (d: Draft): BookingForm => ({
     return rest as FormPet;
   }),
   want: d.kind === "visit" ? d.want : {},
-  pay: d.kind === "visit" ? d.pay : undefined,
+  // Pay now is picked for them until they choose the other.
+  pay: d.kind === "visit" ? (d.pay ?? "now") : undefined,
 });
 
 const petsBad = (d: Draft, now: string): Problems => {
