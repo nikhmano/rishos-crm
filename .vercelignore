@@ -4,3 +4,8 @@
 node_modules
 .convex
 *.zip
+node_modules.nosync
+.next.nosync
+.git
+.claude
+* 2.*
