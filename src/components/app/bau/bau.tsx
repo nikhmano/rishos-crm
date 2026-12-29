@@ -56,6 +56,19 @@ export function Bau() {
   const [open, setOpen] = useState<Set<string> | null>(null);
   const shown = open ?? new Set(current ? [current] : []);
   const [snap, setSnap] = useState<{ s: Stay; slot: Slot } | null>(null);
+  // The slot that's on now sits in the middle of the screen: when the page
+  // opens, and again when the clock moves on to the next slot.
+  const nowRow = useRef<HTMLButtonElement>(null);
+  const loaded = data !== undefined && checks !== undefined;
+  useEffect(() => {
+    if (!loaded || !current) return;
+    const t = setTimeout(
+      () =>
+        nowRow.current?.scrollIntoView({ block: "center", behavior: "smooth" }),
+      80,
+    );
+    return () => clearTimeout(t);
+  }, [loaded, current]);
 
   const order = new Map(
     [...(data?.rooms ?? [])]
@@ -129,6 +142,7 @@ export function Bau() {
             >
               <button
                 type="button"
+                ref={on ? nowRow : undefined}
                 aria-expanded={isOpen}
                 onClick={() => {
                   const next = new Set(shown);
