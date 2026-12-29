@@ -200,7 +200,7 @@ const SECTIONS: { label: string; items: Item[] }[] = [
       },
       { href: "/requests", label: "Booking requests", icon: ClipboardList },
       { href: "/kennels", label: "Kennels", icon: Warehouse },
-      { href: "/checkouts", label: "Check outs", icon: DoorOpen },
+      { href: "/checkouts", label: "Check in / out", icon: DoorOpen },
       {
         href: "/enquiries/visits",
         label: "Visits",
