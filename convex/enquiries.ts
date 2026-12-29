@@ -515,6 +515,8 @@ export const submit = mutation({
     website: v.optional(v.string()),
   },
   handler: async (ctx, { website, ...args }) => {
+    if (process.env.DEMO === "1")
+      throw new ConvexError("This is a demo. The form is off here.");
     if (website) return null; // quietly ignore bots
     // The form books a free visit, so a day and time are a must.
     if (!args.visitDate || !args.visitTime) {

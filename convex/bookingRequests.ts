@@ -155,6 +155,8 @@ export const submit = action({
     // One photo of each pet, and up to five pages of its booklet.
     const seen = new Map<string, number>();
     const ready = files.map((f) => {
+      if (process.env.DEMO === "1")
+        throw new ConvexError("This is a demo. The booking form is off here.");
       const key = f.kind === "id" ? "id" : `${f.kind}-${f.pet}`;
       const type = imageType(f.data);
       if (

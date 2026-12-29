@@ -22,6 +22,7 @@ import type * as checkAlerts from "../checkAlerts.js";
 import type * as checks from "../checks.js";
 import type * as crons from "../crons.js";
 import type * as customers from "../customers.js";
+import type * as demoSeed from "../demoSeed.js";
 import type * as desk from "../desk.js";
 import type * as earnings from "../earnings.js";
 import type * as enquiries from "../enquiries.js";
@@ -118,6 +119,7 @@ declare const fullApi: ApiFromModules<{
   checks: typeof checks;
   crons: typeof crons;
   customers: typeof customers;
+  demoSeed: typeof demoSeed;
   desk: typeof desk;
   earnings: typeof earnings;
   enquiries: typeof enquiries;

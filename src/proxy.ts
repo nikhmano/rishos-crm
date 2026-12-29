@@ -20,6 +20,12 @@ export function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
   if (SHARED.test(pathname)) return NextResponse.next();
 
+  // The demo copy shows the CRM only: no booking form, no parents' pages.
+  if (process.env.NEXT_PUBLIC_DEMO === "1" && pathname !== "/closed") {
+    if (PARENT_PAGES.test(pathname))
+      return NextResponse.rewrite(new URL("/closed", request.url));
+  }
+
   // The rebuild: only Home is open. Parents get a "back soon" page.
   if (ARCHIVED) {
     if (pathname === "/closed") return NextResponse.next();
