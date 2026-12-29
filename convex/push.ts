@@ -289,12 +289,25 @@ export const teamMove = internalAction({
   },
 });
 
-/** Each morning: who's coming in and who's going home today. */
+/**
+ * Each morning: who's coming in and who's going home today. To every team
+ * phone on WhatsApp (template "team_day_list": {{1}} the day, {{2}} coming
+ * in, {{3}} going home), and as an app notification.
+ */
 export const teamDay = internalAction({
   args: {},
   handler: async (ctx): Promise<Result> => {
     const job = await ctx.runQuery(internal.stayAlerts.dayJob, {});
     if (!job) return null;
+    // WhatsApp goes every day, so a quiet day is said too. One line each:
+    // Meta refuses line breaks inside a template's blanks.
+    for (const phone of job.phones)
+      await sendTemplate(env, phone, "team_day_list", [
+        job.day,
+        job.comingIn.slice(0, 900),
+        job.goingHome.slice(0, 900),
+      ]);
+    if (job.quiet || job.subs.length === 0) return null;
     return deliver(ctx, job.subs, {
       title: job.title,
       body: job.body,

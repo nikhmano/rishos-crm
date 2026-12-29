@@ -59,7 +59,15 @@ export const dayJob = internalQuery({
   handler: async (ctx) => {
     const { date } = istNow();
     const subs = await teamSubs(ctx);
-    if (subs.length === 0) return null;
+    // Everyone on the People page with a phone gets it on WhatsApp too.
+    const phones = [
+      ...new Set(
+        (await ctx.db.query("teamMembers").take(200))
+          .filter((m) => m.active && m.phone?.length === 10)
+          .map((m) => m.phone!),
+      ),
+    ];
+    if (subs.length === 0 && phones.length === 0) return null;
     const arriving = await ctx.db
       .query("bookings")
       .withIndex("by_status_checkIn", (q) =>
@@ -71,15 +79,29 @@ export const dayJob = internalQuery({
       .withIndex("by_status_checkIn", (q) => q.eq("status", "checked_in"))
       .take(300);
     const leaving = here.filter((b) => b.checkOut === date);
-    if (arriving.length === 0 && leaving.length === 0) return null;
     const list = async (bs: Doc<"bookings">[]) =>
       (await Promise.all(bs.map((b) => petsOf(ctx, b)))).join(", ");
     const parts = [
       arriving.length ? `Coming in: ${await list(arriving)}` : "",
       leaving.length ? `Going home: ${await list(leaving)}` : "",
     ].filter(Boolean);
+    const [y, m, d] = date.split("-").map(Number);
     return {
       subs,
+      phones,
+      quiet: arriving.length === 0 && leaving.length === 0,
+      day: new Date(Date.UTC(y, m - 1, d)).toLocaleDateString("en-IN", {
+        weekday: "short",
+        day: "numeric",
+        month: "short",
+        timeZone: "UTC",
+      }),
+      comingIn: arriving.length
+        ? `${arriving.length}: ${await list(arriving)}`
+        : "Nobody",
+      goingHome: leaving.length
+        ? `${leaving.length}: ${await list(leaving)}`
+        : "Nobody",
       title: `Today: ${arriving.length} in, ${leaving.length} out`,
       body: parts.join(". "),
       tag: `stay-day-${date}`,
