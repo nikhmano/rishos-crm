@@ -34,6 +34,8 @@ import { AnimatePresence, motion } from "motion/react";
 import { Moving } from "@/components/still";
 import { Ants, FILL, NEXT, RING, keepFocus, scrollToNext } from "../next-ring";
 import { toast } from "sonner";
+import { weekdayOf } from "@/convex/lib/repeat";
+import { Autopay, RepeatPicker, type Sub } from "./subscription";
 import { RecordPayment } from "../payments/record";
 import { api } from "@/convex/_generated/api";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
@@ -145,6 +147,13 @@ export function NewBooking({
   const [payFull, setPayFull] = useState(false);
   // Nothing now: the whole bill is paid when they pick the pet up.
   const [payLater, setPayLater] = useState(false);
+  // The booking repeats and Razorpay autopay collects for it.
+  const [subOn, setSubOn] = useState(false);
+  const [sub, setSub] = useState<Sub>({
+    repeat: { every: 1, unit: "week" },
+    ends: { kind: "never" },
+  });
+  const [autopay, setAutopay] = useState<Id<"bookings"> | null>(null);
   // "Discount?" has to be answered Yes or No before paying.
   const [offAsked, setOffAsked] = useState(false);
   const [discount, setDiscount] = useState("");
@@ -490,7 +499,7 @@ export function NewBooking({
     (partPaise === undefined ||
       partPaise <= 0 ||
       (due !== undefined && partPaise >= due));
-  const payChosen = payFull || payLater || (partOn && !partWrong);
+  const payChosen = payFull || payLater || subOn || (partOn && !partWrong);
   // On the price page, only the one thing to fill in next gets the ring.
   const payNext = !offAsked
     ? "ask"
@@ -590,11 +599,24 @@ export function NewBooking({
         notes: notes.trim() || undefined,
         discountPaise: offPaise > 0 ? offPaise : undefined,
         payAtPickup: payLater || undefined,
+        subscription: subOn
+          ? {
+              ends: sub.ends,
+              repeat:
+                sub.repeat.unit === "week" && !sub.repeat.weekdays?.length
+                  ? { ...sub.repeat, weekdays: [weekdayOf(from!)] }
+                  : sub.repeat,
+            }
+          : undefined,
         unitPricePaise:
           admin && rate.trim() !== ""
             ? Math.round(Number(rate) * 100)
             : undefined,
       });
+      if (subOn) {
+        setAutopay(id);
+        return;
+      }
       if (payLater) {
         toast(`Booked. They'll pay at pickup.`);
         onDone();
@@ -666,6 +688,7 @@ export function NewBooking({
     pickLead(opened);
   }
 
+  if (autopay) return <Autopay bookingId={autopay} onDone={onDone} />;
   if (paying)
     return (
       <div className="h-full">
@@ -2038,6 +2061,7 @@ export function NewBooking({
                                 : undefined,
                               () => {
                                 setPartOn(true);
+                                setSubOn(false);
                                 setPayFull(false);
                                 setPayLater(false);
                               },
@@ -2107,7 +2131,7 @@ export function NewBooking({
                                 apart, with the ring until it's chosen. */}
                             <div
                               className={cn(
-                                "flex items-end gap-2",
+                                "flex flex-wrap items-end gap-2 [&>button]:whitespace-nowrap",
                                 payNext === "pay" && FILL,
                               )}
                             >
@@ -2119,6 +2143,7 @@ export function NewBooking({
                                 aria-pressed={payFull}
                                 onClick={() => {
                                   setPayFull((on) => !on);
+                                  setSubOn(false);
                                   setPayLater(false);
                                   setPartOn(false);
                                   setPart("");
@@ -2150,6 +2175,7 @@ export function NewBooking({
                                 aria-pressed={payLater}
                                 onClick={() => {
                                   setPayLater((on) => !on);
+                                  setSubOn(false);
                                   setPayFull(false);
                                   setPartOn(false);
                                   setPart("");
@@ -2169,11 +2195,45 @@ export function NewBooking({
                                 )}
                                 Pay at pickup
                               </button>
+                              {/* It repeats, and autopay collects each round. */}
+                              <button
+                                type="button"
+                                aria-pressed={subOn}
+                                onClick={() => {
+                                  setSubOn((on) => !on);
+                                  setPayFull(false);
+                                  setPayLater(false);
+                                  setPartOn(false);
+                                  setPart("");
+                                  if (shown === "part") setShown(null);
+                                }}
+                                className={cn(
+                                  "inline-flex h-10 cursor-pointer items-center gap-2 rounded-xl border px-4 text-[14px] font-medium transition-colors",
+                                  subOn
+                                    ? "border-sunflower bg-sunflower/[0.08] text-sunflower"
+                                    : "border-line text-ink hover:bg-surface-2",
+                                )}
+                              >
+                                {subOn ? (
+                                  <Check className="size-4" strokeWidth={2.5} />
+                                ) : (
+                                  <Plus className="size-4" />
+                                )}
+                                Subscription
+                              </button>
                             </div>
                           </>
                         );
                       })()}
                     </div>
+                    {subOn && from && (
+                      <RepeatPicker
+                        start={from}
+                        value={sub}
+                        onChange={setSub}
+                        perVisitPaise={admin ? due : undefined}
+                      />
+                    )}
                     <AnimatePresence initial={false}>
                       {shown && (
                         <motion.div

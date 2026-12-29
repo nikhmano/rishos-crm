@@ -517,6 +517,7 @@ export const profile = query({
     const o = latest?.owner;
     return {
       name: owner.name,
+      customerId: cid ?? null,
       // No stay, no ID.
       code: stays.length ? customerCode(owner.num) : undefined,
       phone: owner.phone,

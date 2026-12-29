@@ -10,6 +10,7 @@ import { normalizePhone, requireName, requirePhone, tidy } from "./lib/clean";
 import { insertBooking } from "./bookings";
 import { diffDays } from "./lib/dates";
 import { checkRoom } from "./rooms";
+import { begin, endsValidator, repeatValidator } from "./subscriptions";
 import { speciesValidator } from "./schema";
 import type { BoardSize } from "./lib/prices";
 
@@ -71,6 +72,10 @@ export const save = mutation({
     discountPaise: v.optional(v.number()),
     // Nothing paid now: the whole bill is taken when they pick the pet up.
     payAtPickup: v.optional(v.boolean()),
+    // This booking repeats, and Razorpay autopay collects for each round.
+    subscription: v.optional(
+      v.object({ repeat: repeatValidator, ends: endsValidator }),
+    ),
   },
   handler: async (ctx, args) => {
     const me = await requireStaff(ctx);
@@ -188,7 +193,7 @@ export const save = mutation({
 
     // Off the Lounge until it's paid. The first stay carries the payment.
     // Pay at pickup goes straight on, owing the whole bill, and isn't swept.
-    if (!args.payAtPickup) {
+    if (!args.payAtPickup && !args.subscription) {
       for (const id of made)
         await ctx.db.patch("bookings", id, {
           unpaid: true,
@@ -225,6 +230,13 @@ export const save = mutation({
 
     // An advance paid while they were still an enquiry comes off this stay.
     await placeAdvances(ctx, customerId);
+    if (args.subscription)
+      await begin(ctx, me, {
+        customerId,
+        bookingIds: made,
+        repeat: args.subscription.repeat,
+        ends: args.subscription.ends,
+      });
     return bookingId;
   },
 });

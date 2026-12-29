@@ -49,8 +49,22 @@ http.route({
         payload?: {
           qr_code?: { entity?: { id?: string } };
           payment_link?: { entity?: { id?: string } };
+          subscription?: { entity?: { id?: string } };
         };
       };
+      // An autopay was approved, charged, halted or stopped.
+      const subId = event.payload?.subscription?.entity?.id;
+      if (subId) {
+        const id = await ctx.runQuery(internal.subscriptions.byRazorpayId, {
+          razorpayId: subId,
+        });
+        if (id)
+          await ctx.scheduler.runAfter(0, internal.subscriptions.sync, {
+            id,
+            once: true,
+          });
+        return new Response("ok");
+      }
       razorpayId =
         event.payload?.qr_code?.entity?.id ??
         event.payload?.payment_link?.entity?.id;

@@ -316,6 +316,8 @@ export default defineSchema({
     cancelledBy: v.optional(v.string()),
     // Made in Add booking and not paid yet. Kept off the Lounge and every
     // list until the money comes in, and removed if it never does.
+    // One visit of a subscription: a repeat booking paid by Razorpay autopay.
+    subscriptionId: v.optional(v.id("subscriptions")),
     unpaid: v.optional(v.boolean()),
     // The second stay of a two-stay booking is paid with the first.
     payWith: v.optional(v.id("bookings")),
@@ -972,6 +974,53 @@ export default defineSchema({
     expiresAt: v.number(),
     usedAt: v.optional(v.number()),
   }).index("by_token", ["token"]),
+
+  // A booking that repeats, paid by Razorpay autopay. The first visit is an
+  // ordinary booking; later ones are booked a week ahead once the parent has
+  // approved the autopay.
+  subscriptions: defineTable({
+    customerId: v.id("customers"),
+    bookingId: v.id("bookings"), // the first visit, and the pattern for the rest
+    startsOn: v.string(),
+    repeat: v.object({
+      every: v.number(),
+      unit: v.union(v.literal("day"), v.literal("week"), v.literal("month")),
+      weekdays: v.optional(v.array(v.number())),
+    }),
+    ends: v.union(
+      v.object({ kind: v.literal("never") }),
+      v.object({ kind: v.literal("count"), count: v.number() }),
+      v.object({ kind: v.literal("on"), date: v.string() }),
+    ),
+    perVisitPaise: v.number(),
+    chargePaise: v.number(), // what one autopay charge takes
+    // setting_up: asking Razorpay. waiting: the parent hasn't approved yet.
+    status: v.union(
+      v.literal("setting_up"),
+      v.literal("waiting"),
+      v.literal("active"),
+      v.literal("halted"),
+      v.literal("cancelled"),
+      v.literal("ended"),
+      v.literal("failed"),
+    ),
+    razorpayPlanId: v.optional(v.string()),
+    razorpayId: v.optional(v.string()),
+    shortUrl: v.optional(v.string()),
+    nextChargeAt: v.optional(v.number()),
+    paidCount: v.optional(v.number()),
+    // Visit dates already booked or looked at, so none is made twice.
+    booked: v.array(v.string()),
+    // Something a person has to sort out, in plain words.
+    problem: v.optional(v.string()),
+    checks: v.optional(v.number()),
+    createdBy: v.string(),
+    createdByName: v.string(),
+  })
+    .index("by_customer", ["customerId"])
+    .index("by_booking", ["bookingId"])
+    .index("by_razorpay", ["razorpayId"])
+    .index("by_status", ["status"]),
 
   // The doctor's report for one pet on one stay. Only a doctor writes and
   // signs it; once signed it is locked.

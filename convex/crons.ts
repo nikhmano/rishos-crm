@@ -30,4 +30,13 @@ crons.daily(
 // Schedule slots nobody ticked by their deadline: the owners hear about it.
 crons.interval("missed ticks", { minutes: 5 }, internal.checkAlerts.sweep, {});
 
+// Subscriptions: book the coming week's visits and look in on the autopay,
+// 5:30 am IST.
+crons.daily(
+  "subscriptions",
+  { hourUTC: 0, minuteUTC: 0 },
+  internal.subscriptions.bookAhead,
+  {},
+);
+
 export default crons;

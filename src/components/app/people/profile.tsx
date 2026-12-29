@@ -1,12 +1,16 @@
 "use client";
 
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useQuery } from "convex/react";
+import { useMutation, useQuery } from "convex/react";
+import { toast } from "sonner";
 import type { FunctionReturnType } from "convex/server";
 import { ArrowLeft, Download } from "lucide-react";
 import { api } from "@/convex/_generated/api";
+import type { Id } from "@/convex/_generated/dataModel";
+import { errorText } from "@/lib/convex-error";
+import { subState } from "../bookings/subscription";
 import { dayMonth, today } from "@/lib/day";
 import { cn } from "@/lib/utils";
 import { HeaderTools } from "../header-tools";
@@ -106,6 +110,8 @@ function Body({ p }: { p: Data }) {
           visits={p.visits}
         />
       </div>
+
+      {p.customerId && <Subs customerId={p.customerId as Id<"customers">} />}
 
       <div className="mt-3 grid gap-3 lg:grid-cols-[1.2fr_1fr]">
         <section className={cn(glass, "px-6 py-5")}>
@@ -515,6 +521,87 @@ const CONDITION: Record<string, string> = {
   fair: "Fair",
   poor: "Poor",
 };
+
+/** Their repeat bookings on Razorpay autopay, with a way to stop one. */
+function Subs({ customerId }: { customerId: Id<"customers"> }) {
+  const list = useQuery(api.subscriptions.forCustomer, { customerId });
+  const cancel = useMutation(api.subscriptions.cancel);
+  const [asking, setAsking] = useState<string | null>(null);
+  if (!list || list.length === 0) return null;
+  return (
+    <section className="mt-3">
+      <ul className="grid gap-2 lg:grid-cols-2">
+        {list.map((s) => {
+          const state = subState(s.status);
+          const live = !["cancelled", "ended", "failed"].includes(s.status);
+          return (
+            <li key={s.id} className={cn(glass, "rounded-2xl px-4 py-3")}>
+              <Row
+                left={`Subscription: ${s.repeat.toLowerCase()}`}
+                right={{ label: state.label, tone: state.tone }}
+              />
+              <p className="mt-0.5 text-[13.5px] text-ink-soft tabular-nums">
+                From {dayMonth(s.startsOn)}
+                {s.ends
+                  ? `, ends ${s.endsOn ? dayMonth(s.endsOn) : s.ends}`
+                  : ""}
+                {s.chargePaise !== null
+                  ? `, autopay ${rs(s.chargePaise / 100)} ${s.charge}`
+                  : ""}
+                {s.paidCount ? `, paid ${s.paidCount} times` : ""}
+              </p>
+              {live && s.next.length > 0 && (
+                <p className="mt-0.5 text-[12.5px] text-ink-soft">
+                  Next visits: {s.next.map(dayMonth).join(", ")}
+                </p>
+              )}
+              {s.problem && (
+                <p className="mt-1 text-[13px] text-terracotta">{s.problem}</p>
+              )}
+              {live && (
+                <div className="mt-2 flex items-center gap-3 text-[13px]">
+                  {asking === s.id ? (
+                    <>
+                      <span className="text-ink-soft">
+                        Stop it? Autopay ends. This can&apos;t be undone.
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          cancel({ id: s.id })
+                            .then(() => setAsking(null))
+                            .catch((err) => toast.error(errorText(err)))
+                        }
+                        className="cursor-pointer font-semibold text-terracotta underline-offset-[3px] hover:underline"
+                      >
+                        Yes, stop
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setAsking(null)}
+                        className="cursor-pointer text-ink-soft underline-offset-[3px] hover:underline"
+                      >
+                        Keep
+                      </button>
+                    </>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setAsking(s.id)}
+                      className="cursor-pointer text-ink-soft underline-offset-[3px] hover:text-terracotta hover:underline"
+                    >
+                      Stop subscription
+                    </button>
+                  )}
+                </div>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
 
 /** What the desk saved for a stay: photos, belongings, the doctor's report. */
 function Desk({ x }: { x: Data["visits"][number] }) {
