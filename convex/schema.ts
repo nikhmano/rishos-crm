@@ -296,6 +296,8 @@ export default defineSchema({
     ),
     checkedInBy: v.optional(v.string()),
     // A photo of each pet as it arrives and as it leaves, taken at the desk.
+    // The desk asked the doctor for the medical report at check-out.
+    doctorAsk: v.optional(v.object({ at: v.number(), byName: v.string() })),
     pics: v.optional(
       v.array(
         v.object({

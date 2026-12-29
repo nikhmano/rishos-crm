@@ -1,5 +1,6 @@
 "use client";
 
+import { firstName } from "@/lib/staff";
 import {
   Fragment,
   useCallback,
@@ -263,8 +264,7 @@ export function Assistant() {
               <div className="mt-[8vh] flex flex-col items-start gap-4">
                 <div>
                   <p className="font-heading text-[26px] font-semibold tracking-[-0.02em] text-ink">
-                    Hey {me.name.trim().split(/\s+/)[0]}, what&rsquo;s the
-                    scene?
+                    Hey {firstName(me.name)}, what&rsquo;s the scene?
                   </p>
                   <p className="mt-1 -rotate-1 font-hand text-[21px] leading-none text-ink-soft">
                     ask me anything about the lounge

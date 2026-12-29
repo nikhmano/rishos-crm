@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { Home } from "@/components/app/home";
 import { ARCHIVED, OPEN_PAGES } from "@/lib/archived";
 import { currentStaff } from "@/lib/session";
+import { screensFor } from "@/lib/staff";
 
 export const metadata: Metadata = { title: "Home · Risho's Paw Lounge" };
 
@@ -10,8 +11,9 @@ export const metadata: Metadata = { title: "Home · Risho's Paw Lounge" };
 export default async function HomePage() {
   const me = await currentStaff();
   if (me && me.access !== "admin") {
-    // During the rebuild they go to Reminders, the one page of theirs that is open.
-    if (ARCHIVED && OPEN_PAGES.includes("/reminders")) redirect("/reminders");
+    // During the rebuild they go to the first page of theirs that is open.
+    const first = (screensFor(me) ?? []).find((h) => OPEN_PAGES.includes(h));
+    if (ARCHIVED && first) redirect(first);
     if (ARCHIVED)
       return (
         <main className="px-6 py-16">

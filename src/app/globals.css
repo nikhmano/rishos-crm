@@ -247,6 +247,15 @@
     clip-path: inset(0 0 100% 0 round 12px);
   }
 }
+/* The heartbeat line while a check-out waits on the doctor. */
+@keyframes ecg {
+  from {
+    stroke-dashoffset: 640;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
 /* The tick when a payment comes in. */
 @keyframes pop {
   from {

@@ -1,5 +1,6 @@
 import { ConvexError, v } from "convex/values";
-import { mutation, query } from "./_generated/server";
+import { internal } from "./_generated/api";
+import { internalQuery, mutation, query } from "./_generated/server";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import type { Id } from "./_generated/dataModel";
 import { requireStaff } from "./lib/auth";
@@ -9,14 +10,32 @@ import { mediaValidator } from "./schema";
 import { tickWithPhoto } from "./checks";
 import { boardSizeFromKg, extrasQuote, priceItem } from "./lib/prices";
 import { settledOnStay } from "./lib/stayMoney";
+import { staff } from "../src/lib/staff";
 
 // The front desk: what is asked for when a pet checks in and checks out.
 
 /** A doctor is told apart by their job title on the team list. */
+const DOCTOR = /\b(vet|veterinarian|doctor|dr)\b/i;
 async function isDoctor(ctx: QueryCtx | MutationCtx) {
   const who = await ctx.auth.getUserIdentity();
   const role = typeof who?.role === "string" ? who.role : "";
-  return /\b(vet|veterinarian|doctor|dr)\b/i.test(role);
+  return DOCTOR.test(role);
+}
+
+/** Everyone on the team whose job title says doctor. */
+async function doctors(ctx: QueryCtx | MutationCtx) {
+  const team = await ctx.db.query("teamMembers").take(300);
+  return [
+    ...staff
+      .filter((x) => DOCTOR.test(x.role ?? ""))
+      .map((x) => ({ id: x.id as string, name: x.name })),
+    ...team
+      .filter((x) => x.active && DOCTOR.test(x.role))
+      .map((x) => ({
+        id: x._id as string,
+        name: /^dr\b/i.test(x.name) ? x.name : `Dr ${x.name}`,
+      })),
+  ];
 }
 
 async function stayOf(ctx: QueryCtx | MutationCtx, id: Id<"bookings">) {
@@ -96,6 +115,8 @@ export const stay = query({
           ? Math.max(0, b.totalPaise - paid)
           : null,
       doctor: await isDoctor(ctx),
+      doctorAsk: b.doctorAsk ?? null,
+      doctors: (await doctors(ctx)).map((x) => x.name),
     };
   },
 });
@@ -335,6 +356,83 @@ export const signReport = mutation({
       signedByName: me.name,
       signedAt: Date.now(),
     });
+  },
+});
+
+/** The desk hands the stay to the doctor for the medical report. */
+export const pushToDoctor = mutation({
+  args: { bookingId: v.id("bookings") },
+  handler: async (ctx, { bookingId }) => {
+    const me = await requireStaff(ctx);
+    const b = await stayOf(ctx, bookingId);
+    if (b.status !== "checked_in")
+      throw new ConvexError("Only a pet that is staying can go to the doctor.");
+    await ctx.db.patch("bookings", bookingId, {
+      doctorAsk: { at: Date.now(), byName: me.name },
+    });
+    await ctx.scheduler.runAfter(0, internal.push.doctorAsked, { bookingId });
+  },
+});
+
+/** Takes the stay back from the doctor's list. */
+export const pullFromDoctor = mutation({
+  args: { bookingId: v.id("bookings") },
+  handler: async (ctx, { bookingId }) => {
+    await requireStaff(ctx);
+    await stayOf(ctx, bookingId);
+    await ctx.db.patch("bookings", bookingId, { doctorAsk: undefined });
+  },
+});
+
+/** Of these stays, the ones still waiting on the doctor. */
+export const withDoctor = query({
+  args: { bookingIds: v.array(v.id("bookings")) },
+  handler: async (ctx, { bookingIds }) => {
+    await requireStaff(ctx);
+    const out: Id<"bookings">[] = [];
+    for (const id of bookingIds.slice(0, 200)) {
+      const b = await ctx.db.get("bookings", id);
+      if (!b?.doctorAsk) continue;
+      const reports = await ctx.db
+        .query("medicalReports")
+        .withIndex("by_booking", (q) => q.eq("bookingId", id))
+        .take(20);
+      if (
+        !b.petIds.every((p) => reports.some((r) => r.petId === p && r.signedAt))
+      )
+        out.push(id);
+    }
+    return out;
+  },
+});
+
+/** For push.doctorAsked: who to tell and what to say. */
+export const doctorJob = internalQuery({
+  args: { bookingId: v.id("bookings") },
+  handler: async (ctx, { bookingId }) => {
+    const b = await ctx.db.get("bookings", bookingId);
+    if (!b?.doctorAsk) return null;
+    const ids = (await doctors(ctx)).map((x) => x.id);
+    const subs = (await ctx.db.query("pushSubs").take(1000))
+      .filter((x) => x.staffId !== undefined && ids.includes(x.staffId))
+      .map((x) => ({
+        _id: x._id,
+        endpoint: x.endpoint,
+        p256dh: x.p256dh,
+        auth: x.auth,
+      }));
+    if (subs.length === 0) return null;
+    const pets = await Promise.all(
+      b.petIds.map((id) => ctx.db.get("pets", id)),
+    );
+    const who = pets.map((p) => p?.name ?? "A pet").join(", ");
+    return {
+      subs,
+      title: "Medical report needed",
+      body: `${who} is checking out. ${b.doctorAsk.byName} is waiting for your report.`,
+      tag: `doctor-${bookingId}`,
+      url: "/checkouts",
+    };
   },
 });
 

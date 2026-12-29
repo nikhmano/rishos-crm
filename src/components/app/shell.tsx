@@ -64,7 +64,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { cn } from "@/lib/utils";
 import { ARRIVE_KEY } from "@/lib/arrive";
 import { isPhone, isStandalone } from "@/components/parent/gate";
-import { employees, findStaff } from "@/lib/staff";
+import { employees, findStaff, isDoctorRole, screensFor } from "@/lib/staff";
 import { MeProvider, useMe, type Me } from "./me";
 import { NotifyAsk } from "./notify-ask";
 import { isOn } from "./section-switch";
@@ -268,18 +268,28 @@ const MENU = ARCHIVED
     }))
   : SECTIONS;
 
-// Everything staff who aren't owners can open; owners see every screen.
-const STAFF_SCREENS = [
-  "/bookings",
-  "/bau",
-  "/updates",
-  "/reminders",
-  "/enquiries/approvals",
-  "/payments",
-];
-const shows = (t: Item, admin: boolean) =>
+// Owners see every screen; everyone else the pages their job needs.
+const shows = (t: Item, allowed: string[] | null) =>
   (!ARCHIVED || OPEN_PAGES.includes(t.href)) &&
-  (admin || STAFF_SCREENS.includes(t.href));
+  (allowed === null || allowed.includes(t.href));
+
+/** The menu for whoever is signed in, in their own order and words. */
+function useScreens() {
+  const me = useMe();
+  const allowed = screensFor(me);
+  const doctor = allowed !== null && isDoctorRole(me.role);
+  return {
+    allowed,
+    order: (list: Item[]) =>
+      allowed === null
+        ? list
+        : [...list].sort(
+            (a, b) => allowed.indexOf(a.href) - allowed.indexOf(b.href),
+          ),
+    label: (t: Item) =>
+      doctor && t.href === "/checkouts" ? "Check out approval" : t.label,
+  };
+}
 
 function useOn() {
   const path = usePathname();
@@ -301,6 +311,7 @@ function NavList({
   onSearch?: () => void;
 }) {
   const on = useOn();
+  const screens = useScreens();
   return (
     <nav aria-label="Main" className={cn("grid", folded ? "gap-3" : "gap-6")}>
       {admin &&
@@ -321,7 +332,9 @@ function NavList({
           </div>
         ))}
       {MENU.map((sec) => {
-        const items = sec.items.filter((t) => shows(t, admin));
+        const items = screens.order(
+          sec.items.filter((t) => shows(t, screens.allowed)),
+        );
         if (items.length === 0) return null;
         return (
           <div key={sec.label}>
@@ -360,9 +373,9 @@ function NavList({
                         strokeWidth={lit ? 2.2 : 1.8}
                       />
                       {folded ? (
-                        <Tip>{t.label}</Tip>
+                        <Tip>{screens.label(t)}</Tip>
                       ) : (
-                        <span className="truncate">{t.label}</span>
+                        <span className="truncate">{screens.label(t)}</span>
                       )}
                       {t.href === "/reminders" && (
                         <RemindersCount dot={!!folded} />
@@ -509,10 +522,14 @@ const PHONE_TABS = ["/home", "/bookings", "/updates", "/customers"];
 
 function BottomTabs({ admin }: { admin: boolean }) {
   const on = useOn();
+  const screens = useScreens();
   const [open, setOpen] = useState(false);
-  const tabs = ALL.filter(
-    (t) =>
-      shows(t, admin) && (ARCHIVED || !admin || PHONE_TABS.includes(t.href)),
+  const tabs = screens.order(
+    ALL.filter(
+      (t) =>
+        shows(t, screens.allowed) &&
+        (ARCHIVED || !admin || PHONE_TABS.includes(t.href)),
+    ),
   );
   const menuLit = !tabs.some(on);
   return (
@@ -530,7 +547,7 @@ function BottomTabs({ admin }: { admin: boolean }) {
           <Tab
             key={t.href}
             href={admin ? t.href : (t.staffHref ?? t.href)}
-            label={t.label}
+            label={screens.label(t)}
             icon={t.icon}
             lit={on(t)}
           />

@@ -7,13 +7,13 @@ import {
   type QueryCtx,
 } from "./_generated/server";
 import { SCHEDULE, clockOf, deadlineOf, istNow } from "./lib/schedule";
-import { staff } from "../src/lib/staff";
+import { firstName, staff } from "../src/lib/staff";
 
 // Owners and the developer hear when the daily schedule slips: a box ticked
 // after its deadline, or a slot nobody ticked at all.
 
 const ADMINS = staff.filter((s) => s.access === "admin").map((s) => s.id);
-const first = (name: string) => name.trim().split(/\s+/)[0] ?? name;
+const first = firstName;
 
 async function adminSubs(ctx: QueryCtx) {
   const subs = await ctx.db.query("pushSubs").take(1000);

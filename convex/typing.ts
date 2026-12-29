@@ -1,3 +1,4 @@
+import { firstName } from "../src/lib/staff";
 import { v } from "convex/values";
 import {
   mutation,
@@ -47,7 +48,7 @@ export const team = mutation({
   args: { customerId: v.id("customers"), on: v.boolean() },
   handler: async (ctx, { customerId, on }) => {
     const me = await requireStaff(ctx);
-    await set(ctx, customerId, "team", me.name.split(" ")[0], on);
+    await set(ctx, customerId, "team", firstName(me.name), on);
   },
 });
 

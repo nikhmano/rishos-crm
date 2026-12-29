@@ -1,10 +1,18 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import QRCode from "qrcode";
-import { Camera, Check, Plus, QrCode, ShieldCheck, X } from "lucide-react";
+import {
+  Camera,
+  Check,
+  Plus,
+  QrCode,
+  ShieldCheck,
+  Stethoscope,
+  X,
+} from "lucide-react";
 import { toast } from "sonner";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
@@ -47,17 +55,25 @@ const names = (list: string[]) =>
 export function Desk({
   bookingId,
   coming,
+  reportOnly,
   onClose,
 }: {
   bookingId: Id<"bookings"> | null;
   coming: boolean;
+  /** The doctor's view: just the medical report, no desk steps. */
+  reportOnly?: boolean;
   onClose: () => void;
 }) {
   return (
     <Dialog open={!!bookingId} onOpenChange={(v) => !v && onClose()}>
       <DialogContent className="max-h-[92dvh] gap-0 overflow-y-auto rounded-3xl p-0 sm:max-w-2xl">
         {bookingId && (
-          <Steps bookingId={bookingId} coming={coming} onClose={onClose} />
+          <Steps
+            bookingId={bookingId}
+            coming={coming}
+            reportOnly={reportOnly}
+            onClose={onClose}
+          />
         )}
       </DialogContent>
     </Dialog>
@@ -67,10 +83,12 @@ export function Desk({
 function Steps({
   bookingId,
   coming,
+  reportOnly,
   onClose,
 }: {
   bookingId: Id<"bookings">;
   coming: boolean;
+  reportOnly?: boolean;
   onClose: () => void;
 }) {
   const d = useQuery(api.desk.stay, { bookingId });
@@ -84,6 +102,31 @@ function Steps({
   // Going home needs the tick that everything went back.
   const waiting = d?.belongings.filter((x) => !x.back) ?? [];
   const held = !coming && waiting.length > 0;
+  // Going home can wait on the doctor: once pushed, it opens when they sign.
+  const pushDoctor = useMutation(api.desk.pushToDoctor);
+  const pullDoctor = useMutation(api.desk.pullFromDoctor);
+  const signedAll = !!d && d.pets.every((p) => p.report?.signedAt);
+  const withDoctor = !coming && !!d?.doctorAsk && !signedAll;
+  const [peek, setPeek] = useState(false);
+  const wasWaiting = useRef(false);
+  useEffect(() => {
+    if (withDoctor) wasWaiting.current = true;
+    else if (wasWaiting.current && signedAll) {
+      wasWaiting.current = false;
+      toast("The doctor signed. Ready to check out.");
+    }
+  }, [withDoctor, signedAll]);
+
+  async function toDoctor() {
+    setBusy(true);
+    try {
+      await pushDoctor({ bookingId });
+      setPeek(false);
+    } catch (err) {
+      toast.error(errorText(err));
+    }
+    setBusy(false);
+  }
 
   async function go() {
     setBusy(true);
@@ -102,7 +145,12 @@ function Steps({
     <>
       <DialogHeader className="border-b border-white/10 px-6 pt-6 pb-4">
         <DialogTitle className="font-heading text-[22px] font-semibold text-ink">
-          {coming ? "Check in" : "Check out"} {who}
+          {reportOnly
+            ? "Medical report for"
+            : coming
+              ? "Check in"
+              : "Check out"}{" "}
+          {who}
         </DialogTitle>
         <DialogDescription className="text-[14px] text-ink-soft">
           {d
@@ -121,6 +169,27 @@ function Steps({
         <p className="px-6 py-10 text-[14.5px] text-ink-soft">
           This stay is gone.
         </p>
+      ) : reportOnly ? (
+        <div className="grid gap-3 px-6 py-6">
+          {d.pets.map((p) => (
+            <Report
+              key={p.id}
+              bookingId={bookingId}
+              pet={p}
+              doctor={d.doctor}
+            />
+          ))}
+        </div>
+      ) : withDoctor && !d.doctor && !peek ? (
+        <DoctorWait
+          d={d}
+          onPeek={() => setPeek(true)}
+          onPull={() =>
+            void pullDoctor({ bookingId }).catch((err) =>
+              toast.error(errorText(err)),
+            )
+          }
+        />
       ) : (
         <div className="grid gap-7 px-6 py-6">
           <Part n={1} title="Pet photo" note="one of each pet, as they are now">
@@ -166,6 +235,24 @@ function Steps({
                 note="written and signed by the doctor"
               >
                 <div className="grid gap-3">
+                  {!d.doctor && !signedAll && (
+                    <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-white/[0.045] p-4">
+                      <p className="min-w-0 text-[14px] text-ink-soft">
+                        {d.doctorAsk
+                          ? `Pushed to the doctor by ${d.doctorAsk.byName}.`
+                          : "Send this check-out to the doctor for the report."}
+                      </p>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={d.doctorAsk ? () => setPeek(false) : toDoctor}
+                        className={button.primary}
+                      >
+                        <Stethoscope className="size-4" strokeWidth={2} />
+                        {d.doctorAsk ? "Back to waiting" : "Push to doctor"}
+                      </button>
+                    </div>
+                  )}
                   {d.pets.map((p) => (
                     <Report
                       key={p.id}
@@ -183,32 +270,168 @@ function Steps({
 
       <div className="sticky bottom-0 flex items-center justify-between gap-3 border-t border-white/10 bg-[#141b24]/95 px-6 py-4 backdrop-blur">
         <p className="min-w-0 text-[13px] text-ink-soft">
-          {held
-            ? `Still to hand back: ${names(waiting.map((x) => x.name))}.`
-            : noPic.length > 0
-              ? `No photo yet for ${names(noPic.map((p) => p.name))}.`
-              : coming
-                ? "They will show as staying from now."
-                : "This action can't be undone."}
+          {reportOnly
+            ? "The desk's screen opens by itself once you sign."
+            : withDoctor
+              ? "Waiting for the doctor to sign."
+              : held
+                ? `Still to hand back: ${names(waiting.map((x) => x.name))}.`
+                : noPic.length > 0
+                  ? `No photo yet for ${names(noPic.map((p) => p.name))}.`
+                  : coming
+                    ? "They will show as staying from now."
+                    : "This action can't be undone."}
         </p>
         <div className="flex shrink-0 gap-2">
           <button type="button" onClick={onClose} className={button.quiet}>
-            Cancel
+            {reportOnly ? "Close" : "Cancel"}
           </button>
-          <button
-            type="button"
-            disabled={busy || !d || held}
-            onClick={go}
-            className={cn(
-              coming ? button.primary : button.go,
-              "disabled:opacity-40",
-            )}
-          >
-            {coming ? "Check in" : "Check out"}
-          </button>
+          {!reportOnly && (
+            <button
+              type="button"
+              disabled={busy || !d || held || withDoctor}
+              onClick={go}
+              className={cn(
+                coming ? button.primary : button.go,
+                "disabled:opacity-40",
+              )}
+            >
+              {coming ? "Check in" : "Check out"}
+            </button>
+          )}
         </div>
       </div>
     </>
+  );
+}
+
+const ago = (ms: number) => {
+  const min = Math.floor(ms / 60_000);
+  return min < 1
+    ? "just now"
+    : min < 60
+      ? `${min} min ago`
+      : `${Math.floor(min / 60)} h ${min % 60} min ago`;
+};
+
+/**
+ * Shown at the desk after a check-out is pushed to the doctor. It watches the
+ * reports and goes away by itself the moment the last one is signed.
+ */
+function DoctorWait({
+  d,
+  onPeek,
+  onPull,
+}: {
+  d: Data;
+  onPeek: () => void;
+  onPull: () => void;
+}) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const t = window.setInterval(() => setNow(Date.now()), 20_000);
+    return () => window.clearInterval(t);
+  }, []);
+  const ask = d.doctorAsk!;
+  const done = d.pets.filter((p) => p.report?.signedAt).length;
+  const who =
+    d.doctors.length > 0 ? names(d.doctors.slice(0, 2)) : "the doctor";
+
+  return (
+    <div className="flex flex-col items-center px-6 pt-10 pb-8 text-center">
+      <div className="relative grid size-24 place-items-center">
+        <span className="absolute inset-0 rounded-full bg-sunflower/15 motion-safe:animate-ping motion-safe:[animation-duration:2.4s]" />
+        <span className="absolute inset-3 rounded-full bg-sunflower/15" />
+        <span className="relative grid size-16 place-items-center rounded-full bg-sunflower text-black">
+          <Stethoscope className="size-7" strokeWidth={1.9} />
+        </span>
+      </div>
+
+      <svg
+        viewBox="0 0 320 48"
+        aria-hidden
+        className="mt-6 h-12 w-full max-w-sm text-sunflower"
+      >
+        <path
+          d="M0 24h92l10-14 12 30 12-36 12 28 8-8h46l8-10 10 20 10-10h88"
+          fill="none"
+          stroke="currentColor"
+          strokeOpacity="0.18"
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+        <path
+          d="M0 24h92l10-14 12 30 12-36 12 28 8-8h46l8-10 10 20 10-10h88"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2.5"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          strokeDasharray="120 520"
+          className="motion-safe:animate-[ecg_2.6s_linear_infinite]"
+        />
+      </svg>
+
+      <p className="mt-5 font-heading text-[24px] font-semibold tracking-[-0.02em] text-ink">
+        With {who}
+      </p>
+      <p className="mt-1 font-hand text-[22px] leading-tight text-ink-soft">
+        this opens by itself once the report is signed
+      </p>
+
+      <ul className="mt-6 grid w-full max-w-sm gap-2 text-left">
+        {d.pets.map((p) => {
+          const signed = !!p.report?.signedAt;
+          return (
+            <li
+              key={p.id}
+              className="flex items-center gap-3 rounded-2xl bg-white/[0.045] px-4 py-3"
+            >
+              <span
+                className={cn(
+                  "grid size-7 shrink-0 place-items-center rounded-full",
+                  signed
+                    ? "bg-lawn/20 text-lawn"
+                    : "bg-white/[0.07] text-ink-soft",
+                )}
+              >
+                {signed ? (
+                  <Check className="size-4" strokeWidth={2.5} />
+                ) : (
+                  <span className="size-2 rounded-full bg-sunflower motion-safe:animate-pulse" />
+                )}
+              </span>
+              <span className="min-w-0 flex-1 truncate text-[15px] font-semibold text-ink">
+                {p.name}
+              </span>
+              <span
+                className={cn(
+                  "shrink-0 text-[13px]",
+                  signed ? "text-lawn" : "text-ink-soft",
+                )}
+              >
+                {signed ? "Signed" : p.report ? "Being written" : "Waiting"}
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+
+      <p className="mt-5 text-[13px] text-ink-soft tabular-nums">
+        Pushed by {ask.byName}, {ago(now - ask.at)}
+        {d.pets.length > 1 ? `. ${done} of ${d.pets.length} signed.` : "."}
+      </p>
+
+      <div className="mt-6 flex flex-wrap justify-center gap-2">
+        <button type="button" onClick={onPeek} className={button.secondary}>
+          Back to the steps
+        </button>
+        <button type="button" onClick={onPull} className={button.quiet}>
+          Take it back from the doctor
+        </button>
+      </div>
+    </div>
   );
 }
 

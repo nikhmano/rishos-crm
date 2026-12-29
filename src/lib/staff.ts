@@ -22,6 +22,37 @@ export type StaffMember = {
   tone?: "blue" | "sunflower" | "terracotta" | "lawn";
 };
 
+/** A doctor is told apart by their job title. */
+export const isDoctorRole = (role: string) =>
+  /\b(vet|veterinarian|doctor|dr)\b/i.test(role);
+
+/** Pet handlers work from the BAU list and nothing else. */
+export const isHandlerRole = (role: string) => /\bhandler\b/i.test(role);
+
+/**
+ * The pages someone who is not an owner may open, in the order their menu
+ * shows them. Owners get null: every page.
+ */
+export function screensFor(m: { access: Access; role: string }) {
+  if (m.access === "admin") return null;
+  if (isDoctorRole(m.role)) return ["/bau", "/checkouts", "/payments"];
+  if (isHandlerRole(m.role)) return ["/bau"];
+  return [
+    "/reminders",
+    "/bau",
+    "/payments",
+    "/bookings",
+    "/updates",
+    "/enquiries/approvals",
+  ];
+}
+
+/** The name to greet someone by: "Kuldeep", or "Dr Poornima" for a doctor. */
+export function firstName(name: string): string {
+  const [a = name, b] = name.trim().split(/\s+/);
+  return /^dr\.?$/i.test(a) && b ? `Dr ${b}` : a;
+}
+
 /** Who can sign in. Kuldeep, Rihanshi and Nikhilesh share the admin view. */
 export const staff: readonly StaffMember[] = [
   {
@@ -49,7 +80,7 @@ export const staff: readonly StaffMember[] = [
   },
   {
     id: "poornima",
-    name: "Poornima",
+    name: "Dr Poornima",
     role: "Vet",
     access: "staff",
     photo: "/photos/team/poornima.jpg",

@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
-import { Cat, Dog, Warehouse } from "lucide-react";
+import { Cat, Dog, Stethoscope, Warehouse } from "lucide-react";
 import { api } from "@/convex/_generated/api";
 import { Desk } from "./desk";
 import { HeaderTools } from "@/components/app/header-tools";
@@ -18,7 +18,9 @@ import {
 import { formatInr } from "@/lib/inr";
 import { useKept } from "@/lib/kept";
 import { cn } from "@/lib/utils";
+import { isDoctorRole } from "@/lib/staff";
 import { Shimmer, button, formatPhone } from "../kit";
+import { useMe } from "../me";
 import { PageHeader, PageTitle } from "../page-header";
 import { Pills } from "../pills";
 
@@ -40,6 +42,91 @@ const names = (list: string[]) =>
  * everyone else staying, for when a parent comes early.
  */
 export function Checkouts() {
+  const me = useMe();
+  // The doctor comes here for the medical reports and nothing else.
+  return me.access !== "admin" && isDoctorRole(me.role) ? (
+    <DoctorDesk />
+  ) : (
+    <FrontDesk />
+  );
+}
+
+/** The doctor's list: check-outs the desk has pushed, waiting on a report. */
+function DoctorDesk() {
+  const day = today();
+  const board = useQuery(api.today.board, { date: day });
+  const hereIds = useMemo(() => board?.here.map((s) => s._id) ?? [], [board]);
+  const asked = useQuery(
+    api.desk.withDoctor,
+    hereIds.length > 0 ? { bookingIds: hereIds } : "skip",
+  );
+  const [open, setOpen] = useState<Stay | null>(null);
+  const rows =
+    board === undefined || (hereIds.length > 0 && asked === undefined)
+      ? undefined
+      : board.here.filter((s) => asked?.includes(s._id));
+
+  return (
+    <main className="mx-auto w-full max-w-[1180px] px-5 pt-4 pb-28 sm:px-8 lg:pt-8">
+      <PageHeader className="flex flex-wrap items-center justify-between gap-4">
+        <PageTitle>Check out approval</PageTitle>
+        <div className="flex items-center gap-2">
+          <HeaderTools />
+        </div>
+      </PageHeader>
+      <p className="mt-7 font-hand text-[24px] leading-none text-ink-soft">
+        {rows === undefined
+          ? "looking"
+          : rows.length === 0
+            ? "nobody is waiting on you"
+            : `${rows.length} waiting at the desk`}
+      </p>
+      <div className="mt-6">
+        {rows === undefined ? (
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+            {[0, 1, 2].map((i) => (
+              <Shimmer key={i} className="h-[150px] rounded-3xl" />
+            ))}
+          </div>
+        ) : (
+          <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+            {rows.map((s) => (
+              <li
+                key={s._id}
+                className="flex flex-col rounded-3xl border border-white/10 bg-white/[0.05] p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.07)] backdrop-blur-xl"
+              >
+                <p className="truncate px-1 font-heading text-[19px] leading-tight font-semibold tracking-[-0.015em] text-ink">
+                  {names(s.pets.map((p) => p.name))}
+                </p>
+                <p className="mt-1 px-1 text-[13.5px] text-ink-soft">
+                  {s.customer.name}, going home {dayMonth(s.checkOut)}
+                </p>
+                <div className="mt-auto flex justify-end pt-4">
+                  <button
+                    type="button"
+                    onClick={() => setOpen(s)}
+                    className={button.primary}
+                  >
+                    <Stethoscope className="size-4" strokeWidth={2} />
+                    Write report
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+      <Desk
+        bookingId={open?._id ?? null}
+        coming={false}
+        reportOnly
+        onClose={() => setOpen(null)}
+      />
+    </main>
+  );
+}
+
+function FrontDesk() {
   const day = today();
   const board = useQuery(api.today.board, { date: day });
   const kennels = useQuery(api.rooms.board, { from: day, to: day });
@@ -93,6 +180,13 @@ export function Checkouts() {
     );
     return (s: Stay) => left.get(s._id as string);
   }, [money]);
+
+  // Stays the desk has pushed to the doctor and that are not signed yet.
+  const hereIds = useMemo(() => board?.here.map((s) => s._id) ?? [], [board]);
+  const withDoctor = useQuery(
+    api.desk.withDoctor,
+    hereIds.length > 0 ? { bookingIds: hereIds } : "skip",
+  );
 
   const coming = side === "in";
   const earlyIn = coming && inTab === "early";
@@ -228,6 +322,7 @@ export function Checkouts() {
                   mode={earlyIn ? "soon" : coming ? "in" : tab}
                   kennels={kennelOf(s)}
                   left={dueOf(s)}
+                  doctor={!coming && !!withDoctor?.includes(s._id)}
                   onOut={() => setAsking(s)}
                 />
               </li>
@@ -251,6 +346,7 @@ function Card({
   mode,
   kennels,
   left,
+  doctor,
   onOut,
 }: {
   s: Stay;
@@ -258,6 +354,7 @@ function Card({
   mode: "in" | "soon" | Tab;
   kennels: string[];
   left: number | null | undefined;
+  doctor: boolean;
   onOut: () => void;
 }) {
   const arriving = mode === "in" || mode === "soon";
@@ -332,6 +429,12 @@ function Card({
           <Warehouse className="size-3.5 shrink-0" strokeWidth={1.75} />
           {kennels.length > 0 ? names(kennels) : "No kennel on record"}
         </p>
+        {doctor && (
+          <p className="flex items-center gap-2 text-[13px] font-medium text-sunflower">
+            <Stethoscope className="size-3.5 shrink-0" strokeWidth={1.75} />
+            With the doctor, report not signed yet
+          </p>
+        )}
       </div>
 
       <div className="mt-auto flex items-center justify-between gap-3 px-1 pt-4">

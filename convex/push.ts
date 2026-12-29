@@ -206,6 +206,17 @@ export const toAdmins = internalAction({
   },
 });
 
+/** The desk pushed a check-out to the doctor. */
+export const doctorAsked = internalAction({
+  args: { bookingId: v.id("bookings") },
+  handler: async (ctx, { bookingId }): Promise<Result> => {
+    const job = await ctx.runQuery(internal.desk.doctorJob, { bookingId });
+    if (!job) return null;
+    const { subs, ...note } = job;
+    return deliver(ctx, subs, note);
+  },
+});
+
 /** A schedule box ticked after its deadline. */
 export const lateTick = internalAction({
   args: { checkId: v.id("dailyChecks") },
