@@ -23,6 +23,17 @@ export function proxy(request: NextRequest) {
   // The rebuild: only Home is open. Parents get a "back soon" page.
   if (ARCHIVED) {
     if (pathname === "/closed") return NextResponse.next();
+    // The booking form is live: it lives on the parents' address and its
+    // leads land in Booking requests.
+    if (pathname === "/book") {
+      if (host === ADMIN)
+        return NextResponse.redirect(
+          new URL(`https://${PARENT}/book${search}`),
+        );
+      return NextResponse.next();
+    }
+    if (host === PARENT && pathname === "/")
+      return NextResponse.redirect(new URL(`/book${search}`, request.url));
     if (host === PARENT || PARENT_PAGES.test(pathname))
       return NextResponse.rewrite(new URL("/closed", request.url));
     if (!STILL_OPEN.test(pathname))
