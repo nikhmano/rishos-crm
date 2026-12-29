@@ -19,6 +19,7 @@ The vet gives you rough notes in plain English. Turn them into the report fields
 - treatment: what was given or done at the lounge.
 - advice: what the parent should do at home, as short plain steps.
 - condition: good, fair or poor, only if the notes make it clear.
+- flags: a list of anything in the notes that looks wrong or unsafe and that the vet should look at again, each as one short plain sentence: a reading no living dog or cat could have (say 200 degrees), a dose far outside the usual, notes that contradict each other, or words that make no sense. Leave a reading you flag as impossible out of the fields. An empty list when all is fine.
 - parentNote: a warm, plain message for the pet's parent, 2 to 4 short sentences, no jargon, no line breaks, no emojis. Say how the pet is, anything that was treated, and what to do at home. Use the pet's name.`;
 
 const SCHEMA = {
@@ -31,6 +32,7 @@ const SCHEMA = {
     treatment: { type: "string" },
     advice: { type: "string" },
     parentNote: { type: "string" },
+    flags: { type: "array", items: { type: "string" } },
   },
   required: [
     "weightKg",
@@ -40,6 +42,7 @@ const SCHEMA = {
     "treatment",
     "advice",
     "parentNote",
+    "flags",
   ],
   additionalProperties: false,
 };
@@ -52,6 +55,7 @@ type Draft = {
   treatment: string;
   advice: string;
   parentNote: string;
+  flags: string[];
 };
 
 export const draft = action({
@@ -123,6 +127,10 @@ export const draft = action({
         treatment: str(out.treatment, 1500),
         advice: str(out.advice, 1500),
         parentNote: str(out.parentNote, 900).replace(/\s+/g, " "),
+        flags: (Array.isArray(out.flags) ? out.flags : [])
+          .map((x) => str(x, 200))
+          .filter(Boolean)
+          .slice(0, 6),
       };
     } catch (err) {
       if (err instanceof ConvexError) throw err;

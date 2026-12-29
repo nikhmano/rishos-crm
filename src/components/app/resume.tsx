@@ -3,6 +3,7 @@
 import { Suspense, useEffect, useRef } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { lastPage, rememberPage } from "@/lib/kept";
+import { openerFor } from "@/lib/staff";
 import { useMe } from "./me";
 
 const OPENED = "rpl:opened";
@@ -29,6 +30,12 @@ function Watch() {
       } catch {
         // No memory in this window: stay on the page that opened.
       }
+      // Some people always start on one page, even if they never logged out.
+      const opener = openerFor(me);
+      if (fresh && opener) {
+        if (path !== opener) router.replace(opener);
+        return;
+      }
       const last = lastPage(me.id);
       if (fresh && path === "/home" && last && last !== at) {
         router.replace(last);
@@ -36,7 +43,7 @@ function Watch() {
       }
     }
     rememberPage(me.id, at);
-  }, [at, path, me.id, router]);
+  }, [at, path, me, router]);
   return null;
 }
 

@@ -363,6 +363,9 @@ export const signReport = mutation({
     if (r.signedAt) return;
     if (!r.condition || !r.findings)
       throw new ConvexError("Fill in the condition and findings first.");
+    const temp = r.temperature ? Number(r.temperature) : null;
+    if (temp !== null && Number.isFinite(temp) && (temp < 25 || temp > 45))
+      throw new ConvexError(`${r.temperature} °C can't be right. Check it.`);
     await ctx.db.patch("medicalReports", id, {
       signedBy: me.id,
       signedByName: me.name,

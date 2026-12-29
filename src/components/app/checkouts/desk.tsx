@@ -12,6 +12,7 @@ import {
   ShieldCheck,
   Sparkles,
   Stethoscope,
+  TriangleAlert,
   X,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -951,6 +952,48 @@ function Dues({
 const degrees = (t?: string) =>
   t && /^[\d.]+$/.test(t.trim()) ? `${t.trim()} °C` : t;
 
+/**
+ * Anything in the report that looks wrong. "stop" can't be true of a living
+ * pet and blocks signing; "check" is unusual and asks the doctor to look again.
+ */
+function oddities(
+  f: { weightKg: string; temperature: string; findings: string },
+  species: string,
+) {
+  const out: { level: "stop" | "check"; text: string }[] = [];
+  const t = f.temperature ? Number(f.temperature) : null;
+  if (t !== null) {
+    if (!Number.isFinite(t) || t < 25 || t > 45)
+      out.push({
+        level: "stop",
+        text: `${f.temperature} °C is not possible. A healthy ${species} is around 38 to 39.2 °C.`,
+      });
+    else if (t < 37.2 || t > 39.5)
+      out.push({
+        level: "check",
+        text: `${t} °C is ${t < 37.2 ? "low" : "a fever"} for a ${species}. Normal is 38 to 39.2 °C.`,
+      });
+  }
+  const w = f.weightKg ? Number(f.weightKg) : null;
+  const top = species === "cat" ? 12 : 90;
+  if (w !== null) {
+    if (!Number.isFinite(w) || w <= 0 || w >= 150)
+      out.push({ level: "stop", text: `${f.weightKg} kg is not possible.` });
+    else if (w < 0.8 || w > top)
+      out.push({
+        level: "check",
+        text: `${w} kg is unusual for a ${species}.`,
+      });
+  }
+  const words = f.findings.trim().split(/\s+/).filter(Boolean);
+  if (words.length > 0 && (words.length < 2 || !/[aeiou]/i.test(f.findings)))
+    out.push({
+      level: "check",
+      text: "The findings don't read like a sentence yet.",
+    });
+  return out;
+}
+
 const CONDITION = { good: "Good", fair: "Fair", poor: "Poor" } as const;
 
 /** One pet's medical report. Only the doctor can write and sign it. */
@@ -981,6 +1024,15 @@ function Report({
     parentNote: r?.parentNote ?? "",
   });
   const signed = !!r?.signedAt;
+  // What the AI found odd in the doctor's own words, and what we can see
+  // in the boxes. Signing with something unusual takes a second press.
+  const [aiFlags, setAiFlags] = useState<string[]>([]);
+  const [sure, setSure] = useState(false);
+  const odd = [
+    ...oddities(f, pet.species),
+    ...aiFlags.map((text) => ({ level: "check" as const, text })),
+  ];
+  const blocked = odd.some((o) => o.level === "stop");
 
   async function write(andSign: boolean) {
     setBusy(true);
@@ -1023,6 +1075,8 @@ function Report({
         advice: d.advice,
         parentNote: d.parentNote,
       }));
+      setAiFlags(d.flags);
+      setSure(false);
       toast("Report written. Read it once, then sign.");
     } catch (err) {
       toast.error(errorText(err));
@@ -1121,6 +1175,9 @@ function Report({
                     onChange={(e) =>
                       setF({ ...f, [k]: e.target.value.replace(/[^\d.]/g, "") })
                     }
+                    aria-invalid={odd.some(
+                      (o) => o.level === "stop" && o.text.includes(unit),
+                    )}
                     className={cn(field, "pr-12 tabular-nums")}
                   />
                   <span className="pointer-events-none absolute inset-y-0 right-3.5 flex items-center text-[14px] font-semibold text-ink-soft">
@@ -1220,6 +1277,22 @@ function Report({
                 "Nothing yet. Say it in your own words above and press Write the report."}
             </p>
           </div>
+          {odd.length > 0 && (
+            <div
+              role="alert"
+              className="grid gap-1.5 rounded-2xl border border-terracotta/40 bg-terracotta/10 px-4 py-3"
+            >
+              <p className="flex items-center gap-2 text-[13.5px] font-semibold text-terracotta">
+                <TriangleAlert className="size-4" strokeWidth={2} />
+                {blocked ? "Fix this before signing" : "Look at this once"}
+              </p>
+              <ul className="grid gap-1 text-[14px] leading-snug text-ink">
+                {odd.map((o) => (
+                  <li key={o.text}>{o.text}</li>
+                ))}
+              </ul>
+            </div>
+          )}
           <div className="flex justify-end gap-2">
             <button
               type="button"
@@ -1231,12 +1304,14 @@ function Report({
             </button>
             <button
               type="button"
-              disabled={busy || !f.condition || !f.findings.trim()}
-              onClick={() => write(true)}
+              disabled={busy || blocked || !f.condition || !f.findings.trim()}
+              onClick={() =>
+                odd.length > 0 && !sure ? setSure(true) : write(true)
+              }
               className={cn(button.go, "disabled:opacity-40")}
             >
               <ShieldCheck className="size-4" />
-              Sign
+              {odd.length > 0 && sure && !blocked ? "Sign anyway" : "Sign"}
             </button>
           </div>
           <p className="text-[12.5px] text-ink-soft">

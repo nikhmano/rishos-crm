@@ -47,6 +47,14 @@ export function screensFor(m: { access: Access; role: string }) {
   ];
 }
 
+/**
+ * The page that always opens first for this person, whatever they had open
+ * last. Null: they pick up where they left off.
+ */
+export function openerFor(m: { access: Access; role: string }) {
+  return m.access !== "admin" && isDoctorRole(m.role) ? "/checkouts" : null;
+}
+
 /** The name to greet someone by: "Kuldeep", or "Dr Poornima" for a doctor. */
 export function firstName(name: string): string {
   const [a = name, b] = name.trim().split(/\s+/);
