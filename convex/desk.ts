@@ -2,8 +2,8 @@ import { ConvexError, v } from "convex/values";
 import { internal } from "./_generated/api";
 import { internalQuery, mutation, query } from "./_generated/server";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
-import type { Id } from "./_generated/dataModel";
-import { requireStaff } from "./lib/auth";
+import type { Doc, Id } from "./_generated/dataModel";
+import { requireAdmin, requireStaff } from "./lib/auth";
 import { todayIst } from "./lib/dates";
 import { SCHEDULE, mediaOf } from "./lib/schedule";
 import { mediaValidator } from "./schema";
@@ -207,65 +207,99 @@ export const tickBelonging = mutation({
   },
 });
 
+const sizeArg = v.optional(
+  v.union(
+    v.literal("small"),
+    v.literal("medium"),
+    v.literal("large"),
+    v.literal("giant"),
+  ),
+);
+
+/** Prices one service for a pet and puts it on the stay's bill. */
+async function addLine(
+  ctx: MutationCtx,
+  b: Doc<"bookings">,
+  petId: Id<"pets">,
+  itemId: string,
+  size?: "small" | "medium" | "large" | "giant",
+) {
+  if (!b.petIds.includes(petId))
+    throw new ConvexError("That pet isn't on this stay.");
+  if (!priceItem(itemId))
+    throw new ConvexError("That isn't on the price list.");
+  const pet = await ctx.db.get("pets", petId);
+  let line;
+  try {
+    line = extrasQuote(
+      [
+        {
+          itemId,
+          qty: priceItem(itemId)!.item.minQty ?? 1,
+          species: pet?.species,
+          size: size ?? boardSizeFromKg(pet?.weightKg),
+        },
+      ],
+      0,
+    ).lines[0];
+  } catch (err) {
+    throw new ConvexError(
+      err instanceof Error ? err.message : "Can't add that.",
+    );
+  }
+  if ((b.extras ?? []).length >= 60)
+    throw new ConvexError("That's a lot of add-ons on one stay.");
+  await ctx.db.patch("bookings", b._id, {
+    extras: [
+      ...(b.extras ?? []),
+      {
+        itemId,
+        name: line.name,
+        petId,
+        qty: line.qty,
+        date: todayIst(),
+        amountPaise: line.amountPaise,
+      },
+    ],
+    totalPaise: (b.totalPaise ?? 0) + line.amountPaise,
+  });
+  return { name: line.name, rupees: line.amountPaise / 100 };
+}
+
 /** Adds one service from the price list to the stay's bill. */
 export const addExtra = mutation({
   args: {
     bookingId: v.id("bookings"),
     petId: v.id("pets"),
     itemId: v.string(),
-    size: v.optional(
-      v.union(
-        v.literal("small"),
-        v.literal("medium"),
-        v.literal("large"),
-        v.literal("giant"),
-      ),
-    ),
+    size: sizeArg,
   },
   handler: async (ctx, { bookingId, petId, itemId, size }) => {
     await requireStaff(ctx);
     const b = await stayOf(ctx, bookingId);
     if (b.status !== "booked" && b.status !== "checked_in")
       throw new ConvexError("This stay is closed.");
-    if (!b.petIds.includes(petId))
-      throw new ConvexError("That pet isn't on this stay.");
-    if (!priceItem(itemId))
-      throw new ConvexError("That isn't on the price list.");
-    const pet = await ctx.db.get("pets", petId);
-    let line;
-    try {
-      line = extrasQuote(
-        [
-          {
-            itemId,
-            qty: priceItem(itemId)!.item.minQty ?? 1,
-            species: pet?.species,
-            size: size ?? boardSizeFromKg(pet?.weightKg),
-          },
-        ],
-        0,
-      ).lines[0];
-    } catch (err) {
-      throw new ConvexError(
-        err instanceof Error ? err.message : "Can't add that.",
-      );
-    }
-    if ((b.extras ?? []).length >= 60)
-      throw new ConvexError("That's a lot of add-ons on one stay.");
-    await ctx.db.patch("bookings", bookingId, {
-      extras: [
-        ...(b.extras ?? []),
-        {
-          itemId,
-          name: line.name,
-          petId,
-          qty: line.qty,
-          date: todayIst(),
-          amountPaise: line.amountPaise,
-        },
-      ],
-      totalPaise: (b.totalPaise ?? 0) + line.amountPaise,
-    });
+    await addLine(ctx, b, petId, itemId, size);
+  },
+});
+
+/**
+ * From the customer profile: an extra service the customer took, put on one
+ * of their stays. Owners can add it even after the pet has gone home.
+ */
+export const addService = mutation({
+  args: {
+    bookingId: v.id("bookings"),
+    petId: v.id("pets"),
+    itemId: v.string(),
+    size: sizeArg,
+  },
+  handler: async (ctx, { bookingId, petId, itemId, size }) => {
+    await requireAdmin(ctx);
+    const b = await stayOf(ctx, bookingId);
+    if (b.status === "cancelled")
+      throw new ConvexError("That stay was cancelled.");
+    return await addLine(ctx, b, petId, itemId, size);
   },
 });
 

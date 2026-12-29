@@ -1,3 +1,4 @@
+import { settledOnStay } from "./lib/stayMoney";
 import { ConvexError, v } from "convex/values";
 import { giveCustomerNum } from "./lib/customerNum";
 import { internal } from "./_generated/api";
@@ -459,6 +460,36 @@ export const undoCheckIn = mutation({
 export const checkOut = mutation({
   args: { bookingId: v.id("bookings") },
   handler: async (ctx, { bookingId }) => {
+    // Every step at the desk is a must before a pet goes home.
+    const b = await ctx.db.get("bookings", bookingId);
+    if (b && b.status === "checked_in") {
+      const pics = b.pics ?? [];
+      if (
+        !b.petIds.every((id) =>
+          pics.some((k) => k.petId === id && k.at === "out"),
+        )
+      )
+        throw new ConvexError("Take each pet's photo first.");
+      if ((b.belongings ?? []).some((x) => !x.back))
+        throw new ConvexError("Tick every belonging as handed back first.");
+      if (
+        b.totalPaise !== undefined &&
+        b.totalPaise - (await settledOnStay(ctx, b)) > 0
+      )
+        throw new ConvexError("Clear the pending dues first.");
+      const reports = await ctx.db
+        .query("medicalReports")
+        .withIndex("by_booking", (q) => q.eq("bookingId", bookingId))
+        .take(50);
+      if (
+        !b.petIds.every((id) =>
+          reports.some((r) => r.petId === id && r.signedAt),
+        )
+      )
+        throw new ConvexError(
+          "The doctor has to sign the medical report first.",
+        );
+    }
     const me = await move(
       ctx,
       bookingId,

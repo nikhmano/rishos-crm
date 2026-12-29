@@ -5,6 +5,8 @@ import { diffDays, isIsoDate } from "./lib/dates";
 import type { Doc } from "./_generated/dataModel";
 import { board } from "./reminders";
 import { customerCode } from "./lib/customerNum";
+import { SCHEDULE } from "./lib/schedule";
+import { staff } from "../src/lib/staff";
 import { internalMutation } from "./_generated/server";
 
 const day = (ms: number) =>
@@ -414,6 +416,7 @@ export const profile = query({
         status: b.status,
         service: services.get(b.serviceId) ?? "Stay",
         pets: b.petIds.map((x) => petName.get(x) ?? "a pet"),
+        petIds: b.petIds.filter((x) => petName.has(x)) as string[],
         days:
           b.status === "checked_in"
             ? span(b.checkIn, today < b.checkIn ? b.checkIn : today)
@@ -616,5 +619,133 @@ export const numberEveryone = internalMutation({
       if (c.num !== num) await ctx.db.patch("customers", c._id, { num });
     }
     return { numbered: order.length, without: all.length - order.length };
+  },
+});
+
+/**
+ * Everything that happened on one stay, for the customer profile: who checked
+ * the pet in and out, each day's care with who did it, every photo and video
+ * sent, the care notes, the doctor hand-off and each payment.
+ */
+export const stayStory = query({
+  args: { bookingId: v.id("bookings") },
+  handler: async (ctx, { bookingId }) => {
+    await requireAdmin(ctx);
+    const b = await ctx.db.get("bookings", bookingId);
+    if (!b) return null;
+    const team = await ctx.db.query("teamMembers").take(300);
+    const who = (id?: string) =>
+      id === undefined
+        ? undefined
+        : (staff.find((x) => x.id === id)?.name ??
+          team.find((x) => (x._id as string) === id)?.name ??
+          undefined);
+    const stamp = (ms?: number) =>
+      ms === undefined
+        ? undefined
+        : new Date(ms + 5.5 * 36e5)
+            .toISOString()
+            .slice(0, 16)
+            .replace("T", " ");
+    const petName = new Map<string, string>();
+    for (const id of b.petIds)
+      petName.set(id, (await ctx.db.get("pets", id))?.name ?? "A pet");
+    const title = new Map<string, string>(
+      SCHEDULE.map((t) => [t.key, t.title]),
+    );
+
+    // The daily list: every box ticked for these pets on this stay.
+    const ticks = [];
+    for (const petId of b.petIds) {
+      const rows = await ctx.db
+        .query("dailyChecks")
+        .withIndex("by_pet_date", (q) => q.eq("petId", petId))
+        .take(2000);
+      for (const r of rows)
+        if (r.bookingId === bookingId)
+          ticks.push({
+            date: r.date,
+            task: title.get(r.task) ?? r.task,
+            order: SCHEDULE.findIndex((t) => t.key === r.task),
+            pet: petName.get(petId) ?? "A pet",
+            by: r.staffName,
+            at: stamp(r._creationTime)?.slice(11),
+          });
+    }
+    ticks.sort((x, y) => x.date.localeCompare(y.date) || x.order - y.order);
+
+    const updates = [];
+    for (const u of await ctx.db
+      .query("petUpdates")
+      .withIndex("by_booking", (q) => q.eq("bookingId", bookingId))
+      .take(500)) {
+      const media = [];
+      for (const m of u.media ?? []) {
+        const url = await ctx.storage.getUrl(m.storageId);
+        if (!url) continue;
+        media.push({
+          kind: m.kind,
+          url,
+          poster: m.posterId ? await ctx.storage.getUrl(m.posterId) : null,
+        });
+      }
+      updates.push({
+        id: u._id as string,
+        date: u.date,
+        message: u.message,
+        pets: u.petIds.map((id) => petName.get(id) ?? "A pet"),
+        by: u.sentByName,
+        media,
+      });
+    }
+    updates.sort((x, y) => x.date.localeCompare(y.date));
+
+    const notes = (
+      await ctx.db
+        .query("careLogs")
+        .withIndex("by_booking", (q) => q.eq("bookingId", bookingId))
+        .take(500)
+    )
+      .map((c) => ({
+        id: c._id as string,
+        date: c.date,
+        kind: c.kind as string,
+        note: c.note,
+        pet: petName.get(c.petId) ?? "A pet",
+        by: c.staffName,
+      }))
+      .sort((x, y) => x.date.localeCompare(y.date));
+
+    const payments = (
+      await ctx.db
+        .query("payments")
+        .withIndex("by_booking", (q) => q.eq("bookingId", bookingId))
+        .take(100)
+    )
+      .map((pay) => ({
+        id: pay._id as string,
+        ref: pay.ref,
+        date: pay.paidOn,
+        method: pay.method as string,
+        rupees: pay.amountPaise / 100,
+        by: pay.createdByName,
+      }))
+      .sort((x, y) => x.date.localeCompare(y.date));
+
+    return {
+      bookedFrom: b.checkIn,
+      bookedTo: b.checkOut,
+      cameAt: stamp(b.checkedInAt),
+      cameBy: who(b.checkedInBy),
+      leftAt: stamp(b.checkedOutAt),
+      leftBy: who(b.checkedOutBy),
+      doctor: b.doctorAsk
+        ? { by: b.doctorAsk.byName, at: stamp(b.doctorAsk.at) }
+        : null,
+      ticks,
+      updates,
+      notes,
+      payments,
+    };
   },
 });

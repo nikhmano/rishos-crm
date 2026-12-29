@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { useMutation, useQuery } from "convex/react";
 import { toast } from "sonner";
 import type { FunctionReturnType } from "convex/server";
-import { ArrowLeft, Download } from "lucide-react";
+import { ArrowLeft, ChevronDown, Download, Plus } from "lucide-react";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { errorText } from "@/lib/convex-error";
@@ -17,7 +17,8 @@ import { HeaderTools } from "../header-tools";
 import { CustomerValue } from "./value";
 import { SendInvoice } from "../invoices/send";
 import { PageHeader, PageTitle } from "../page-header";
-import { Shimmer, formatPhone } from "../kit";
+import { Shimmer, button, field, formatPhone } from "../kit";
+import { PRICE_LIST, isSized, type BoardSize } from "@/convex/lib/prices";
 
 type Data = NonNullable<FunctionReturnType<typeof api.people.profile>>;
 type Pet = Data["pets"][number];
@@ -175,6 +176,7 @@ function Body({ p }: { p: Data }) {
       <div className="mt-9">
         <section>
           <Heading>Visits</Heading>
+          <AddService p={p} />
           {p.visits.length === 0 ? (
             <p className="mt-2 text-[14.5px] text-ink-soft">No stay yet.</p>
           ) : (
@@ -222,6 +224,7 @@ function Body({ p }: { p: Data }) {
                       </p>
                     ))}
                   <Desk x={x} />
+                  <Story id={x.id} />
                 </li>
               ))}
             </ul>
@@ -703,6 +706,342 @@ function Desk({ x }: { x: Data["visits"][number] }) {
           </p>
         </div>
       ))}
+    </div>
+  );
+}
+
+/** An extra service the customer took, added to one of their stays. */
+function AddService({ p }: { p: Data }) {
+  const add = useMutation(api.desk.addService);
+  const stays = p.visits.filter((x) => x.petIds.length > 0);
+  const [open, setOpen] = useState(false);
+  const [stayId, setStayId] = useState("");
+  const [petId, setPetId] = useState("");
+  const [itemId, setItemId] = useState("");
+  const [size, setSize] = useState<BoardSize | "">("");
+  const [busy, setBusy] = useState(false);
+  if (stays.length === 0) return null;
+  // The stay they are on now, else the latest one.
+  const stay =
+    stays.find((x) => x.id === stayId) ??
+    stays.find((x) => x.status === "checked_in") ??
+    stays[0];
+  const pets = p.pets.filter((x) => stay.petIds.includes(x.id));
+  const pet = pets.find((x) => x.id === petId) ?? pets[0];
+  const groups = PRICE_LIST.map((g) => ({
+    ...g,
+    items: g.items.filter((i) => !i.species || i.species === pet?.species),
+  })).filter((g) => g.items.length > 0);
+  const item = groups.flatMap((g) => g.items).find((i) => i.id === itemId);
+  const needSize = !!item && isSized(item) && !pet?.weightKg;
+  const span = (x: (typeof stays)[number]) =>
+    `${dayMonth(x.from)}${x.to !== x.from ? ` to ${dayMonth(x.to)}` : ""}, ${x.pets.join(", ")}`;
+
+  async function go() {
+    if (!pet || !itemId) return;
+    setBusy(true);
+    try {
+      const done = await add({
+        bookingId: stay.id as Id<"bookings">,
+        petId: pet.id as Id<"pets">,
+        itemId,
+        size: needSize && size ? size : undefined,
+      });
+      toast(`${done.name} added, ${rs(done.rupees)} on the bill`);
+      setItemId("");
+      setOpen(false);
+    } catch (err) {
+      toast.error(errorText(err));
+    }
+    setBusy(false);
+  }
+
+  if (!open)
+    return (
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className={cn(button.secondary, "mt-3")}
+      >
+        <Plus className="size-4" />
+        Add a service
+      </button>
+    );
+  return (
+    <div className={cn(glass, "mt-3 grid gap-3 rounded-2xl px-4 py-3.5")}>
+      <p className="text-[14px] font-semibold text-ink">
+        Add a service they took
+      </p>
+      <div className="flex flex-wrap gap-2">
+        {stays.length > 1 && (
+          <select
+            value={stay.id}
+            onChange={(e) => {
+              setStayId(e.target.value);
+              setPetId("");
+              setItemId("");
+            }}
+            aria-label="Which stay"
+            className={cn(field, "w-auto")}
+          >
+            {stays.map((x) => (
+              <option key={x.id} value={x.id}>
+                {span(x)}
+              </option>
+            ))}
+          </select>
+        )}
+        {pets.length > 1 && (
+          <select
+            value={pet?.id}
+            onChange={(e) => {
+              setPetId(e.target.value);
+              setItemId("");
+            }}
+            aria-label="Which pet"
+            className={cn(field, "w-auto")}
+          >
+            {pets.map((x) => (
+              <option key={x.id} value={x.id}>
+                {x.name}
+              </option>
+            ))}
+          </select>
+        )}
+        <select
+          value={itemId}
+          onChange={(e) => setItemId(e.target.value)}
+          aria-label="Service"
+          className={cn(field, "min-w-0 flex-1")}
+        >
+          <option value="">Pick a service</option>
+          {groups.map((g) => (
+            <optgroup key={g.id} label={g.name}>
+              {g.items.map((i) => (
+                <option key={i.id} value={i.id}>
+                  {i.name}
+                </option>
+              ))}
+            </optgroup>
+          ))}
+        </select>
+        {needSize && (
+          <select
+            value={size}
+            onChange={(e) => setSize(e.target.value as BoardSize)}
+            aria-label="Dog's size"
+            className={cn(field, "w-auto")}
+          >
+            <option value="">Size</option>
+            <option value="small">Small</option>
+            <option value="medium">Medium</option>
+            <option value="large">Large</option>
+          </select>
+        )}
+      </div>
+      <p className="text-[12.5px] text-ink-soft">
+        Goes on the bill for {stays.length > 1 ? "that stay" : span(stay)}, at
+        the price list rate.
+      </p>
+      <div className="flex justify-end gap-2">
+        <button
+          type="button"
+          onClick={() => setOpen(false)}
+          className={button.quiet}
+        >
+          Cancel
+        </button>
+        <button
+          type="button"
+          disabled={busy || !itemId || (needSize && !size)}
+          onClick={go}
+          className={cn(button.primary, "disabled:opacity-40")}
+        >
+          Add to the bill
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * The whole stay, opened on demand: who checked the pet in and out, each
+ * day's care with who did it, what was sent to the parent, and the money.
+ */
+function Story({ id }: { id: string }) {
+  const [open, setOpen] = useState(false);
+  const d = useQuery(
+    api.people.stayStory,
+    open ? { bookingId: id as Id<"bookings"> } : "skip",
+  );
+  const when = (at?: string) =>
+    at ? `${dayMonth(at.slice(0, 10))}, ${at.slice(11)}` : "";
+  const days = d ? [...new Set(d.ticks.map((t) => t.date))] : [];
+  const empty =
+    d &&
+    !d.cameAt &&
+    !d.leftAt &&
+    !d.doctor &&
+    d.ticks.length + d.updates.length + d.notes.length + d.payments.length ===
+      0;
+  const sub = "text-[11.5px] text-ink-soft";
+  return (
+    <div className="mt-3 border-t border-white/10 pt-2.5">
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setOpen((v) => !v)}
+        className="flex w-full items-center justify-between gap-3 text-left text-[13.5px] font-medium text-sunflower"
+      >
+        Everything from this stay
+        <ChevronDown
+          className={cn("size-4 transition-transform", open && "rotate-180")}
+          strokeWidth={2}
+        />
+      </button>
+      {open && d === undefined && <Shimmer className="mt-3 h-16 rounded-xl" />}
+      {open && empty && (
+        <p className="mt-2 text-[13px] text-ink-soft">
+          Nothing was recorded on this stay yet.
+        </p>
+      )}
+      {open && d && !empty && (
+        <div className="mt-3 grid gap-4">
+          {(d.cameAt || d.leftAt || d.doctor) && (
+            <div className="grid gap-0.5 text-[13px] text-ink">
+              {d.cameAt && (
+                <p>
+                  Checked in {when(d.cameAt)}
+                  {d.cameBy ? ` by ${d.cameBy}` : ""}
+                </p>
+              )}
+              {d.doctor && (
+                <p>
+                  Sent to the doctor {when(d.doctor.at)} by {d.doctor.by}
+                </p>
+              )}
+              {d.leftAt && (
+                <p>
+                  Checked out {when(d.leftAt)}
+                  {d.leftBy ? ` by ${d.leftBy}` : ""}
+                </p>
+              )}
+            </div>
+          )}
+          {days.length > 0 && (
+            <div>
+              <p className={sub}>Daily care</p>
+              <div className="mt-1.5 grid gap-2.5">
+                {days.map((day) => (
+                  <div key={day}>
+                    <p className="text-[13px] font-semibold text-ink">
+                      {dayMonth(day)}
+                    </p>
+                    <ul className="mt-0.5 grid gap-0.5">
+                      {d.ticks
+                        .filter((t) => t.date === day)
+                        .map((t) => (
+                          <li
+                            key={`${t.task}${t.pet}`}
+                            className="flex items-baseline justify-between gap-3 text-[13px]"
+                          >
+                            <span className="text-ink">
+                              {t.task}
+                              {d.ticks.some((o) => o.pet !== t.pet)
+                                ? `, ${t.pet}`
+                                : ""}
+                            </span>
+                            <span className="shrink-0 text-[12px] text-ink-soft tabular-nums">
+                              {t.by}
+                              {t.at ? `, ${t.at}` : ""}
+                            </span>
+                          </li>
+                        ))}
+                    </ul>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+          {d.updates.length > 0 && (
+            <div>
+              <p className={sub}>Sent to the parent</p>
+              <ul className="mt-1.5 grid gap-2.5">
+                {d.updates.map((u) => (
+                  <li key={u.id}>
+                    <p className="text-[13px] text-ink">{u.message}</p>
+                    <p className="text-[12px] text-ink-soft">
+                      {dayMonth(u.date)}, {u.pets.join(", ")}, by {u.by}
+                    </p>
+                    {u.media.length > 0 && (
+                      <div className="mt-1.5 flex flex-wrap gap-2">
+                        {u.media.map((m) =>
+                          m.kind === "video" ? (
+                            <video
+                              key={m.url}
+                              src={m.url}
+                              poster={m.poster ?? undefined}
+                              controls
+                              controlsList="nodownload"
+                              disablePictureInPicture
+                              preload="none"
+                              className="h-24 rounded-2xl border border-white/10"
+                            />
+                          ) : (
+                            // eslint-disable-next-line @next/next/no-img-element
+                            <img
+                              key={m.url}
+                              src={m.url}
+                              alt={u.message}
+                              draggable={false}
+                              className="size-24 rounded-2xl border border-white/10 object-cover"
+                            />
+                          ),
+                        )}
+                      </div>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {d.notes.length > 0 && (
+            <div>
+              <p className={sub}>Care notes</p>
+              <ul className="mt-1.5 grid gap-1">
+                {d.notes.map((n) => (
+                  <li key={n.id} className="text-[13px] text-ink">
+                    {dayMonth(n.date)}, {n.pet}: {n.kind.replace(/_/g, " ")}
+                    {n.note ? `, ${n.note}` : ""}
+                    <span className="text-ink-soft"> by {n.by}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {d.payments.length > 0 && (
+            <div>
+              <p className={sub}>Payments</p>
+              <ul className="mt-1.5 grid gap-0.5">
+                {d.payments.map((pay) => (
+                  <li
+                    key={pay.id}
+                    className="flex items-baseline justify-between gap-3 text-[13px]"
+                  >
+                    <span className="text-ink tabular-nums">
+                      {rs(pay.rupees)} by {pay.method.replace(/_/g, " ")},{" "}
+                      {dayMonth(pay.date)}
+                    </span>
+                    <span className="shrink-0 text-[12px] text-ink-soft tabular-nums">
+                      {[pay.ref, pay.by].filter(Boolean).join(", ")}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }

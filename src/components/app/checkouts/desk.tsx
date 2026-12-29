@@ -11,6 +11,7 @@ import {
   QrCode,
   ShieldCheck,
   Sparkles,
+  Lock,
   Stethoscope,
   TriangleAlert,
   X,
@@ -109,6 +110,19 @@ function Steps({
   const pullDoctor = useMutation(api.desk.pullFromDoctor);
   const signedAll = !!d && d.pets.every((p) => p.report?.signedAt);
   const withDoctor = !coming && !!d?.doctorAsk && !signedAll;
+  // Going home: every step is a must, in order. The first one still open.
+  const stuck = coming
+    ? 0
+    : noPic.length > 0
+      ? 1
+      : held
+        ? 2
+        : (d?.leftPaise ?? 0) > 0
+          ? 3
+          : !signedAll
+            ? 4
+            : 0;
+  const shut = (n: number) => (stuck > 0 && stuck < n ? stuck : undefined);
   const [peek, setPeek] = useState(false);
   const wasWaiting = useRef(false);
   useEffect(() => {
@@ -202,7 +216,12 @@ function Steps({
         />
       ) : (
         <div className="grid gap-7 px-6 py-6">
-          <Part n={1} title="Pet photo" note="one of each pet, as they are now">
+          <Part
+            n={1}
+            title="Pet photo"
+            note="one of each pet, as they are now"
+            done={!coming && noPic.length === 0}
+          >
             <div className="grid gap-3 sm:grid-cols-2">
               {d.pets.map((p) => (
                 <Photo key={p.id} bookingId={bookingId} pet={p} at={at} />
@@ -233,16 +252,25 @@ function Steps({
                 n={2}
                 title="Belongings"
                 note="tick each one as it goes home"
+                after={shut(2)}
+                done={stuck === 0 || stuck > 2}
               >
                 <Back bookingId={bookingId} d={d} />
               </Part>
-              <Part n={3} title="Pending dues">
+              <Part
+                n={3}
+                title="Pending dues"
+                after={shut(3)}
+                done={stuck === 0 || stuck > 3}
+              >
                 <Dues bookingId={bookingId} left={d.leftPaise} />
               </Part>
               <Part
                 n={4}
                 title="Medical report"
                 note="written and signed by the doctor"
+                after={shut(4)}
+                done={stuck === 0}
               >
                 <div className="grid gap-3">
                   {!d.doctor && !signedAll && (
@@ -284,13 +312,17 @@ function Steps({
             ? "The desk's screen opens by itself once you sign."
             : withDoctor
               ? "Waiting for the doctor to sign."
-              : held
-                ? `Still to hand back: ${names(waiting.map((x) => x.name))}.`
-                : noPic.length > 0
-                  ? `No photo yet for ${names(noPic.map((p) => p.name))}.`
-                  : coming
-                    ? "They will show as staying from now."
-                    : "This action can't be undone."}
+              : noPic.length > 0
+                ? `No photo yet for ${names(noPic.map((p) => p.name))}.`
+                : held
+                  ? `Still to hand back: ${names(waiting.map((x) => x.name))}.`
+                  : stuck === 3
+                    ? "The dues have to be cleared first."
+                    : stuck === 4
+                      ? "The doctor has to sign the report first."
+                      : coming
+                        ? "They will show as staying from now."
+                        : "All four steps done. This can't be undone."}
         </p>
         <div className="flex shrink-0 gap-2">
           <button type="button" onClick={onClose} className={button.quiet}>
@@ -299,7 +331,7 @@ function Steps({
           {!reportOnly && (
             <button
               type="button"
-              disabled={busy || !d || held || withDoctor}
+              disabled={busy || !d || stuck > 0 || withDoctor}
               onClick={go}
               className={cn(
                 coming ? button.primary : button.go,
@@ -449,18 +481,45 @@ function Part({
   n,
   title,
   note,
+  after,
+  done,
   children,
 }: {
   n: number;
   title: string;
   note?: string;
+  /** Set to the step that has to be finished first: this one stays shut. */
+  after?: number;
+  done?: boolean;
   children: React.ReactNode;
 }) {
+  if (after)
+    return (
+      <section className="opacity-45">
+        <h3 className="flex items-baseline gap-2.5">
+          <span className="grid size-6 shrink-0 translate-y-[3px] place-items-center rounded-full bg-white/12 text-[12.5px] font-semibold text-ink-soft">
+            {n}
+          </span>
+          <span className="font-heading text-[16.5px] font-semibold text-ink">
+            {title}
+          </span>
+          <span className="flex items-center gap-1.5 text-[13px] text-ink-soft">
+            <Lock className="size-3.5" strokeWidth={2} />
+            finish step {after} first
+          </span>
+        </h3>
+      </section>
+    );
   return (
     <section>
       <h3 className="mb-3 flex items-baseline gap-2.5">
-        <span className="grid size-6 shrink-0 translate-y-[3px] place-items-center rounded-full bg-sunflower text-[12.5px] font-semibold text-black">
-          {n}
+        <span
+          className={cn(
+            "grid size-6 shrink-0 translate-y-[3px] place-items-center rounded-full text-[12.5px] font-semibold",
+            done ? "bg-lawn text-white" : "bg-sunflower text-black",
+          )}
+        >
+          {done ? <Check className="size-3.5" strokeWidth={3} /> : n}
         </span>
         <span className="font-heading text-[16.5px] font-semibold text-ink">
           {title}
