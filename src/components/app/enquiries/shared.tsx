@@ -1048,8 +1048,11 @@ export function DatesField({
             showOutsideDays={false}
             className="bg-transparent"
           />
-          {from && (
-            <div className="mt-2 flex justify-end border-t border-line pt-3">
+          <div className="mt-2 flex items-center gap-2 border-t border-line pt-3">
+            <p className="mr-auto text-[13px] text-ink-soft">
+              {anchor ? "Now tap the last day" : "Tap the first day"}
+            </p>
+            {from && !anchor && (
               <button
                 type="button"
                 onClick={() => {
@@ -1059,10 +1062,22 @@ export function DatesField({
                 }}
                 className="h-9 cursor-pointer rounded-lg px-3 text-[13.5px] font-medium text-ink-soft hover:bg-surface-2 hover:text-ink"
               >
-                Clear dates
+                Clear
               </button>
-            </div>
-          )}
+            )}
+            <button
+              type="button"
+              disabled={!anchor && !from}
+              onClick={() => {
+                // One day tapped and OK pressed: that day alone.
+                if (anchor) pick(anchor);
+                else setOpen(false);
+              }}
+              className="h-9 cursor-pointer rounded-lg bg-sunflower px-4 text-[13.5px] font-semibold text-[#171717] disabled:cursor-default disabled:opacity-40"
+            >
+              OK
+            </button>
+          </div>
         </PopoverContent>
       </Popover>
     </div>
