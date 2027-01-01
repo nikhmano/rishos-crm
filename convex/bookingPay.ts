@@ -161,10 +161,18 @@ export const settle = internalMutation({
     razorpayPaymentId: v.string(),
   },
   handler: async (ctx, a) => {
-    const r = await ctx.db
+    const request = await ctx.db
       .query("bookingRequests")
       .withIndex("by_payOrder", (q) => q.eq("payOrderId", a.orderId))
       .unique();
+    // The short form at /book keeps its orders in its own table.
+    const quick = request
+      ? null
+      : await ctx.db
+          .query("quickBookings")
+          .withIndex("by_payOrder", (q) => q.eq("payOrderId", a.orderId))
+          .unique();
+    const r = request ?? quick;
     if (!r || r.paidPaymentId) return null;
     const via = a.method in METHOD || a.method === "" ? "" : ` (${a.method})`;
     // An advance on the lead. It moves to the stay when the request is
@@ -173,7 +181,7 @@ export const settle = internalMutation({
       ref: await newPaymentRef(ctx),
       transId: a.razorpayPaymentId,
       enquiryId: r.enquiryId,
-      customerId: r.enquiryId ? undefined : r.customerId,
+      customerId: r.enquiryId ? undefined : request?.customerId,
       amountPaise: a.amountPaise,
       method: METHOD[a.method] ?? "upi",
       paidOn: todayIst(),
@@ -182,16 +190,17 @@ export const settle = internalMutation({
       createdBy: "booking form",
       createdByName: "Booking form",
     });
-    await ctx.db.patch("bookingRequests", r._id, {
-      paidPaymentId: paymentId,
-      paidPaise: a.amountPaise,
-    });
+    const paid = { paidPaymentId: paymentId, paidPaise: a.amountPaise };
+    if (request) await ctx.db.patch("bookingRequests", request._id, paid);
+    else await ctx.db.patch("quickBookings", quick!._id, paid);
     if (r.enquiryId) await placeAdvance(ctx, paymentId);
     await ctx.scheduler.runAfter(0, internal.push.toAdmins, {
-      title: `Paid ₹${(a.amountPaise / 100).toLocaleString("en-IN")}: ${r.owner.name}`,
-      body: "Paid online on the booking form. Check the dates and accept the request.",
+      title: `Paid ₹${(a.amountPaise / 100).toLocaleString("en-IN")}: ${request ? request.owner.name : quick!.name}`,
+      body: request
+        ? "Paid online on the booking form. Check the dates and accept the request."
+        : "Paid online on the booking form. Call to confirm the booking.",
       tag: `request-paid-${r._id}`,
-      url: "/requests",
+      url: request ? "/requests" : "/enquiries/leads",
     });
     return null;
   },

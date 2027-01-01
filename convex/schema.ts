@@ -7,6 +7,7 @@ import {
   wantValidator,
   payValidator,
 } from "./lib/bookingForm";
+import { quickValidator } from "./lib/quickBook";
 
 export const speciesValidator = v.union(
   v.literal("dog"),
@@ -383,6 +384,20 @@ export default defineSchema({
     .index("by_status", ["status"])
     .index("by_payOrder", ["payOrderId"])
     .index("by_phone", ["phone"]),
+
+  // Sent from the short booking form at /book. Each one is a lead too (see
+  // enquiryId); the team calls to confirm it.
+  quickBookings: defineTable({
+    ...quickValidator.fields, // phone is digits only here
+    amountPaise: v.number(), // the price shown on the form
+    enquiryId: v.optional(v.id("enquiries")),
+    // Pay now: the Razorpay order, and the payment once it arrived.
+    payOrderId: v.optional(v.string()),
+    paidPaymentId: v.optional(v.id("payments")),
+    paidPaise: v.optional(v.number()),
+  })
+    .index("by_phone", ["phone"])
+    .index("by_payOrder", ["payOrderId"]),
 
   // Money received, for a booking (paid in parts if need be) or as an advance
   // from an enquiry. Admins only.
